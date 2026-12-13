@@ -5,6 +5,12 @@
  * pixels back, and classifies the nine stickers by hue. If the picture a user
  * sees disagrees with `CubeState`, the solver and the screen would diverge —
  * which is the costliest class of bug in a cube project, so it is tested.
+ *
+ * It also asserts that the cube's shadow actually lands on the virtual desktop.
+ * That sounds trivial, but the shadow silently disappears if the key light is
+ * moved onto the camera's side (the shadow hides behind the cube) or if the
+ * desk material becomes specular-dominated (the shadow has almost no diffuse
+ * term to remove), and neither failure is obvious in code review.
  */
 import * as THREE from 'three';
 import { FACES, FACE_LAYOUT, FACE_NORMAL, type CubeState, type Face } from '../src/cube/CubeState.ts';
@@ -78,11 +84,9 @@ export function checkRenderedFaces(
 
   scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    if (
-      mesh.isMesh &&
-      (mesh.material as THREE.Material & { isShadowMaterial?: boolean })?.isShadowMaterial &&
-      object.visible
-    ) {
+    const material = mesh.material as (THREE.Material & { isShadowMaterial?: boolean }) | undefined;
+    const hideable = material?.isShadowMaterial === true || object.userData.hideInRenderCheck === true;
+    if (mesh.isMesh && hideable && object.visible) {
       object.visible = false;
       hidden.push(object);
     }
@@ -91,6 +95,27 @@ export function checkRenderedFaces(
   // A flat magenta background makes stray pixels obvious during read-back.
   scene.background = new THREE.Color(0xff00ff);
   scene.fog = null;
+
+  /**
+   * Neutral lighting for the colour check.
+   *
+   * This check answers "which colour is where", not "is the shading pretty", so
+   * it must not depend on where the key light happens to point. With the real
+   * rig, stickers that fall under a specular highlight or into the key light's
+   * shadow occasionally read as a different hue (one sticker in ~54, at random
+   * — which is exactly the flaky failure this replaces). Hiding the directional
+   * lights and adding a plain white ambient makes the render colour-driven.
+   */
+  const fill = new THREE.AmbientLight(0xffffff, 2.2);
+  const directional: { light: THREE.DirectionalLight; visible: boolean }[] = [];
+  scene.traverse((object) => {
+    const light = object as THREE.DirectionalLight;
+    if (light.isDirectionalLight) {
+      directional.push({ light, visible: light.visible });
+      light.visible = false;
+    }
+  });
+  scene.add(fill);
 
   const pixels = new Uint8Array(SIZE * SIZE * 4);
   const project = new THREE.Vector3();
@@ -150,8 +175,109 @@ export function checkRenderedFaces(
     target.dispose();
     scene.background = previousBackground;
     scene.fog = previousFog;
+    scene.remove(fill);
+    for (const entry of directional) entry.light.visible = entry.visible;
     for (const object of hidden) object.visible = true;
   }
 
   return results;
+}
+
+export interface ShadowCheck {
+  /** True when the shadow covers a believable share of the visible desk. */
+  ok: boolean;
+  /** Desk pixels darkened by the cube, and the share of the visible desk. */
+  shadowPixels: number;
+  deskPixels: number;
+  /** Strongest darkening in 0..255; a hidden or washed-out shadow stays low. */
+  maxDrop: number;
+}
+
+/**
+ * Asserts that the cube casts a readable shadow onto the desktop.
+ *
+ * Renders three frames at a fixed camera (so the result does not depend on
+ * wherever the user orbited to): cube + desk, desk only, and neither. Comparing
+ * them separates "desk pixel" from "background" and "shadow" from "lit", which
+ * is what makes the numbers meaningful instead of counting the cube itself.
+ */
+export function checkDesktopShadow(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+): ShadowCheck {
+  const width = 320;
+  const height = 200;
+  const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 60);
+  camera.position.set(5.0, 4.25, 6.35);
+  camera.lookAt(0, -0.42, 0);
+  camera.updateMatrixWorld();
+
+  const cube = scene.getObjectByName('cube');
+  const desk = scene.getObjectByName('desktop:surface');
+  const previousBackground = scene.background;
+  const previousFog = scene.fog;
+
+  // A magenta backdrop makes "no desk here" unambiguous.
+  scene.background = new THREE.Color(0xff00ff);
+  scene.fog = null;
+
+  const pixels = new Uint8Array(width * height * 4);
+  const grab = (): Uint8Array => {
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    return Uint8Array.from(pixels);
+  };
+
+  const cubeVisible = cube?.visible ?? false;
+  const deskVisible = desk?.visible ?? false;
+
+  try {
+    if (desk) desk.visible = true;
+    if (cube) cube.visible = true;
+    const withCube = grab();
+
+    if (cube) cube.visible = false;
+    const deskOnly = grab();
+
+    if (desk) desk.visible = false;
+    const neither = grab();
+
+    const luminance = (data: Uint8Array, i: number) =>
+      0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    const difference = (a: Uint8Array, b: Uint8Array, i: number) =>
+      Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+
+    let deskPixels = 0;
+    let shadowPixels = 0;
+    let maxDrop = 0;
+
+    for (let i = 0; i < withCube.length; i += 4) {
+      // Desk pixels are the ones the desk actually draws, not the backdrop.
+      if (difference(deskOnly, neither, i) < 4) continue;
+      deskPixels++;
+
+      const drop = luminance(deskOnly, i) - luminance(withCube, i);
+      if (drop > 8) shadowPixels++;
+      if (drop > maxDrop) maxDrop = drop;
+    }
+
+    const share = shadowPixels / Math.max(1, deskPixels);
+    return {
+      ok: deskPixels > 1000 && share > 0.05 && maxDrop > 15,
+      shadowPixels,
+      deskPixels,
+      maxDrop,
+    };
+  } finally {
+    renderer.setRenderTarget(null);
+    target.dispose();
+    scene.background = previousBackground;
+    scene.fog = previousFog;
+    if (cube) cube.visible = cubeVisible;
+    if (desk) desk.visible = deskVisible;
+  }
 }
