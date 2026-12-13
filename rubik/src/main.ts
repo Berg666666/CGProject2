@@ -22,7 +22,7 @@ import { solveLayerByLayer } from './solver/beginner.ts';
 import { createCamera, createControls, CameraTween, ORBIT_TARGET, VIEW_PRESETS } from './scene/camera.ts';
 import { addShadowCatcher, setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
-import { mountPanel } from './ui/panel.ts';
+import { mountPanel, type PlanPhase } from './ui/panel.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('canvas #stage not found');
@@ -51,9 +51,13 @@ interface PlaybackPlan {
   cursor: number;
   /** State the plan starts from, so the cursor can be moved backwards. */
   base: CubeState;
+  /** Stage boundaries, used to colour and label the timeline. */
+  phases: PlanPhase[];
 }
 
 let plan: PlaybackPlan | null = null;
+/** True while the animator is playing `plan` on its own. */
+let playing = false;
 let baseSpeed = 2;
 /** Set while a worker solve is in flight, so input cannot race it. */
 let solving = false;
@@ -79,6 +83,16 @@ twoPhase.onProgress = (label, fraction) => {
   if (!solving) return;
   panel.setStatus(`构建剪枝表 ${label} ${Math.round(fraction * 100)}%`, 'busy');
 };
+twoPhase.onReady = (stats) => {
+  // Handy during development and when writing the report: the numbers come
+  // from the same build the search will use.
+  if (import.meta.env.DEV) {
+    console.info(
+      `[two-phase] ${(stats.bytes / 1e6).toFixed(1)} MB, ${stats.buildMs.toFixed(0)} ms`,
+      stats.diameters,
+    );
+  }
+};
 
 const panel = mountPanel({
   scramble: () => scramble(),
@@ -88,6 +102,8 @@ const panel = mountPanel({
   explode: () => toggleExplode(),
   setView: (preset) => applyViewPreset(preset),
   seek: (index) => seek(index),
+  playPause: () => togglePlay(),
+  step: (delta) => stepPlan(delta),
   setSpeed: (speed) => {
     baseSpeed = speed;
     applySpeed();
@@ -96,7 +112,7 @@ const panel = mountPanel({
 
 function toggleExplode(): void {
   if (solving || comparison.active) return;
-  if (animator.isBusy || plan) return;
+  if (animator.isBusy) return;
 
   explodeTarget = explodeTarget > 0.5 ? 0 : 1;
   panel.setExploded(explodeTarget > 0.5);
@@ -116,19 +132,98 @@ function applyViewPreset(preset: string): void {
 
 /** Solutions play faster than manual turns, otherwise 130 moves drag on. */
 function applySpeed(): void {
-  animator.speed = baseSpeed * (plan ? 3 : 1);
+  animator.speed = baseSpeed * (playing ? 3 : 1);
 }
 
 function clearPlan(): void {
   plan = null;
+  playing = false;
   panel.setPlan(null);
+  panel.setPlaying(false);
   applySpeed();
+}
+
+/** Pushes the current cursor to the timeline without rebuilding the chips. */
+function publishPlan(): void {
+  if (!plan) return;
+  panel.setPlan({ moves: plan.labels, cursor: plan.cursor, phases: plan.phases });
+}
+
+/** Stage boundaries of the layer method, one entry per non-empty stage. */
+function stagesOf(solution: { stages: { name: string; moves: number }[] }): PlanPhase[] {
+  return solution.stages
+    .filter((stage) => stage.moves > 0)
+    .map((stage) => ({ label: stage.name, length: stage.moves }));
+}
+
+/** Phase 1 drives the cube into G1; phase 2 finishes inside it. */
+function twoPhasePhases(split: number, total: number): PlanPhase[] {
+  const boundary = Math.max(0, Math.min(split, total));
+  const phases: PlanPhase[] = [];
+  if (boundary > 0) phases.push({ label: '进入 G1', length: boundary });
+  if (total > boundary) phases.push({ label: 'G1 内收尾', length: total - boundary });
+  return phases;
+}
+
+/** Continues the plan from its cursor, restarting from the top at the end. */
+function resumePlan(): void {
+  if (!plan) return;
+
+  if (plan.cursor >= plan.moves.length) seek(0);
+  if (!plan) return;
+
+  const remaining = plan.moves.slice(plan.cursor);
+  if (remaining.length === 0) return;
+
+  collapseExplode();
+  animator.cancel();
+  playing = true;
+  applySpeed();
+  panel.setPlaying(true);
+  panel.setStatus(`回放 ${remaining.length} 步`, 'busy');
+  animator.enqueueMoves(remaining);
+}
+
+/** Stops after the quarter turn in flight, so the cursor stays exact. */
+function pausePlan(): void {
+  if (!playing) return;
+  playing = false;
+  applySpeed();
+  panel.setPlaying(false);
+  animator.clearQueue();
+}
+
+/**
+ * Space. With a plan on screen it is play/pause; with nothing to play it
+ * scrambles. In comparison mode it leaves, matching Escape.
+ */
+function togglePlay(): void {
+  if (solving) return;
+
+  if (comparison.active) {
+    exitCompare();
+    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
+    return;
+  }
+
+  if (!plan) {
+    scramble();
+    return;
+  }
+
+  if (playing) pausePlan();
+  else resumePlan();
+}
+
+function seekEdge(edge: 'start' | 'end'): void {
+  if (!plan) return;
+  seek(edge === 'start' ? 0 : plan.moves.length);
 }
 
 animator.onTurnApplied = (turn: Turn) => {
   if (plan) {
     plan.cursor++;
-    panel.setPlan({ moves: plan.labels, cursor: plan.cursor });
+    publishPlan();
     return;
   }
 
@@ -137,9 +232,21 @@ animator.onTurnApplied = (turn: Turn) => {
 };
 
 animator.onIdle = () => {
+  playing = false;
+  applySpeed();
+  panel.setPlaying(false);
+
   const solved = state.isSolved();
-  if (solved) clearPlan();
-  panel.setStatus(solved ? '已还原' : '未还原', solved ? 'solved' : 'idle');
+  if (solved) {
+    // Keep the step count on screen: the solution summary is otherwise lost
+    // the moment playback ends, which is exactly when it is most useful.
+    panel.setStatus(plan ? `已还原 · ${plan.moves.length} 步` : '已还原', 'solved');
+    return;
+  }
+
+  // The plan stays on screen after it ends so the timeline can still be
+  // scrubbed; report the cursor rather than a bare "not solved".
+  panel.setStatus(plan ? `第 ${plan.cursor} / ${plan.moves.length} 步` : '未还原', 'idle');
 };
 
 /** Rebuilds the cube at move `index` of the active plan, without animating. */
@@ -149,18 +256,27 @@ function seek(index: number): void {
   const clamped = Math.max(0, Math.min(plan.moves.length, index));
   collapseExplode();
   animator.cancel();
+  playing = false;
+  applySpeed();
+
   state.copyFrom(plan.base);
   state.applyMoves(plan.moves.slice(0, clamped));
   view.sync();
 
   plan.cursor = clamped;
-  panel.setPlan({ moves: plan.labels, cursor: plan.cursor });
+  publishPlan();
+  panel.setPlaying(false);
 
   const solved = state.isSolved();
   panel.setStatus(
     solved ? '已还原' : `第 ${clamped} / ${plan.moves.length} 步`,
     solved ? 'solved' : 'idle',
   );
+}
+
+function stepPlan(delta: number): void {
+  if (!plan) return;
+  seek(plan.cursor + delta);
 }
 
 function scramble(): void {
@@ -175,15 +291,18 @@ function scramble(): void {
 }
 
 /** Shared tail of both solvers: turn a move list into the replay plan. */
-function play(moves: Move[], summary: string): void {
+function play(moves: Move[], summary: string, phases: PlanPhase[] = []): void {
   plan = {
     moves,
     labels: moves.map(formatMove),
     cursor: 0,
     base: state.clone(),
+    phases,
   };
-  panel.setPlan({ moves: plan.labels, cursor: 0 });
+  playing = true;
   applySpeed();
+  panel.setPlan({ moves: plan.labels, cursor: 0, phases });
+  panel.setPlaying(true);
   panel.setStatus(summary, 'busy');
   animator.enqueueMoves(moves);
 }
@@ -222,7 +341,11 @@ function solve(): void {
     .filter((stage) => stage.moves > 0)
     .map((stage) => stage.moves)
     .join('+');
-  play(solution.moves, `${solution.moves.length} 步（${stageSummary}）· ${elapsed.toFixed(0)}ms`);
+  play(
+    solution.moves,
+    `${solution.moves.length} 步（${stageSummary}）· ${elapsed.toFixed(0)}ms`,
+    stagesOf(solution),
+  );
 }
 
 async function solveTwoPhase(): Promise<void> {
@@ -236,9 +359,13 @@ async function solveTwoPhase(): Promise<void> {
 
     if (state.isSolved()) return;
 
+    // Report post-merge counts so the two numbers add up to the total.
+    const split = result.split;
+    const detail = result.truncated ? ' · 预算耗尽' : '';
     play(
       result.moves.map(toMove),
-      `${result.length} 步（${result.phase1}+${result.phase2}）· ${result.searchMs.toFixed(0)}ms`,
+      `${result.length} 步（${split}+${result.length - split}）· ${result.searchMs.toFixed(0)}ms${detail}`,
+      twoPhasePhases(split, result.length),
     );
   } catch (error) {
     console.error(error);
@@ -275,6 +402,8 @@ function reset(): void {
 
 /** Last cursor pair pushed to the overlay, so the DOM is only touched on change. */
 let compareKey = '';
+/** Set once the comparison has been reported, so the status is not rewritten every frame. */
+let compareReported = false;
 /** Camera position before comparison widened the view. */
 let savedCameraPosition: THREE.Vector3 | null = null;
 
@@ -344,6 +473,7 @@ async function startCompare(): Promise<void> {
     );
 
     compareKey = '';
+    compareReported = false;
     widenForCompare();
     panel.setCompare(comparison.progress);
     panel.setStatus(
@@ -363,6 +493,7 @@ function exitCompare(): void {
   comparison.stop();
   panel.setCompare(null);
   compareKey = '';
+  compareReported = false;
   restoreAfterCompare();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -393,12 +524,17 @@ bindDragTurn({
 
 bindKeyboard({
   onMove: (move) => turn(move),
-  onScramble: () => {
-    if (comparison.active) {
-      exitCompare();
-      panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
+  onPlayPause: () => togglePlay(),
+  onStep: (delta) => stepPlan(delta),
+  onSeekEdge: (edge) => seekEdge(edge),
+  onDoubleArmed: (armed) => {
+    if (armed) {
+      panel.setStatus('双转待命：按面键转 180°（再按 2 取消）', 'busy');
+      return;
     }
-    scramble();
+    if (animator.isBusy) return;
+    const solved = state.isSolved();
+    panel.setStatus(solved ? '已还原' : '未还原', solved ? 'solved' : 'idle');
   },
   onSolve: () => {
     if (comparison.active) return;
@@ -441,7 +577,8 @@ renderer.setAnimationLoop((timestamp) => {
       panel.setCompare(progress);
     }
 
-    if (comparison.finished) {
+    if (comparison.finished && !compareReported) {
+      compareReported = true;
       panel.setStatus(
         `对比完成：${progress.left.total} 步 vs ${progress.right.total} 步`,
         'solved',

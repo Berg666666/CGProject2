@@ -46,6 +46,8 @@ export const DEFAULT_LIMITS: SearchLimits = {
 export interface RawSolution {
   /** Global move indices, already merged where two turns of one face met. */
   moves: number[];
+  /** How many of `moves` come from phase 1, for annotating the replay. */
+  split: number;
   phase1: number;
   phase2: number;
   nodes: number;
@@ -54,20 +56,43 @@ export interface RawSolution {
   truncated: boolean;
 }
 
-/** Merges consecutive turns of the same face. */
-export function simplifyMoves(moves: readonly number[]): number[] {
+/**
+ * Merges consecutive turns of the same face and reports how many of the
+ * resulting moves came from the first `split` inputs.
+ *
+ * The two-phase search concatenates a phase-1 path with a phase-2 path; when
+ * the last move of one and the first move of the other share a face they merge,
+ * so the reported boundary is exact only after this function has run.
+ */
+export function simplifyWithSplit(
+  moves: readonly number[],
+  split: number,
+): { moves: number[]; split: number } {
   const out: number[] = [];
-  for (const move of moves) {
+  const fromFirst: boolean[] = [];
+
+  for (let i = 0; i < moves.length; i++) {
+    const move = moves[i];
     const last = out.length > 0 ? out[out.length - 1] : -1;
+
     if (last >= 0 && (last / 3 | 0) === (move / 3 | 0)) {
       const turns = (((last % 3) + 1 + (move % 3) + 1) % 4);
       out.pop();
-      if (turns !== 0) out.push((last / 3 | 0) * 3 + (turns - 1));
+      const first = fromFirst.pop()!;
+      if (turns !== 0) {
+        out.push((last / 3 | 0) * 3 + (turns - 1));
+        fromFirst.push(first);
+      }
     } else {
       out.push(move);
+      fromFirst.push(i < split);
     }
   }
-  return out;
+
+  let boundary = 0;
+  for (const first of fromFirst) if (first) boundary++;
+
+  return { moves: out, split: boundary };
 }
 
 export function searchTwoPhase(
@@ -241,8 +266,11 @@ export function searchTwoPhase(
 
   if (!found.best) return null;
 
+  const merged = simplifyWithSplit([...found.best.p1, ...found.best.p2], found.best.p1.length);
+
   return {
-    moves: simplifyMoves([...found.best.p1, ...found.best.p2]),
+    moves: merged.moves,
+    split: merged.split,
     phase1: found.best.p1.length,
     phase2: found.best.p2.length,
     nodes,

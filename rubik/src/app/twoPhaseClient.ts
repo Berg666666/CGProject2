@@ -8,6 +8,8 @@ import type { FastCube } from '../solver/fastCube.ts';
 
 export interface TwoPhaseSolution {
   moves: string[];
+  /** Moves from phase 1, after the two paths have been merged. */
+  split: number;
   phase1: number;
   phase2: number;
   length: number;
@@ -25,7 +27,7 @@ export interface TableStats {
 type WorkerMessage =
   | { type: 'progress'; label: string; fraction: number }
   | { type: 'ready'; buildMs: number; bytes: number; diameters: Record<string, number> }
-  | { type: 'solved'; id: number; moves: string[]; phase1: number; phase2: number; length: number; nodes: number; searchMs: number; truncated: boolean }
+  | { type: 'solved'; id: number; moves: string[]; split: number; phase1: number; phase2: number; length: number; nodes: number; searchMs: number; truncated: boolean }
   | { type: 'error'; id?: number; message: string };
 
 interface Pending {
@@ -35,23 +37,16 @@ interface Pending {
 
 export class TwoPhaseClient {
   onProgress: ((label: string, fraction: number) => void) | null = null;
+  /** Fired once when the pruning tables have been built. */
+  onReady: ((stats: TableStats) => void) | null = null;
 
   private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
 
-  private readyPromise: Promise<TableStats> | null = null;
-  private markReady: ((stats: TableStats) => void) | null = null;
-  private failReady: ((error: Error) => void) | null = null;
-
   /** Starts the worker (and its table build) without waiting. */
   warmUp(): void {
     this.ensureWorker();
-  }
-
-  whenReady(): Promise<TableStats> {
-    this.ensureWorker();
-    return this.readyPromise!;
   }
 
   solve(cube: FastCube): Promise<TwoPhaseSolution> {
@@ -65,20 +60,23 @@ export class TwoPhaseClient {
   }
 
   dispose(): void {
-    for (const [, pending] of this.pending) pending.reject(new Error('solver disposed'));
+    this.fail(new Error('solver disposed'));
+  }
+
+  /**
+   * Rejects everything in flight and drops the worker, so a later `solve`
+   * starts a fresh one instead of posting into a dead worker and hanging the
+   * UI on a promise that can never settle.
+   */
+  private fail(error: Error): void {
+    for (const [, pending] of this.pending) pending.reject(error);
     this.pending.clear();
     this.worker?.terminate();
     this.worker = null;
-    this.readyPromise = null;
   }
 
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
-
-    this.readyPromise = new Promise<TableStats>((resolve, reject) => {
-      this.markReady = resolve;
-      this.failReady = reject;
-    });
 
     const worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), {
       type: 'module',
@@ -86,10 +84,7 @@ export class TwoPhaseClient {
 
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => this.handle(event.data);
     worker.onerror = (event) => {
-      const error = new Error(event.message || 'solver worker failed');
-      this.failReady?.(error);
-      for (const [, pending] of this.pending) pending.reject(error);
-      this.pending.clear();
+      this.fail(new Error(event.message || 'solver worker failed'));
     };
 
     this.worker = worker;
@@ -104,7 +99,7 @@ export class TwoPhaseClient {
         return;
 
       case 'ready':
-        this.markReady?.({
+        this.onReady?.({
           buildMs: message.buildMs,
           bytes: message.bytes,
           diameters: message.diameters,
@@ -117,6 +112,7 @@ export class TwoPhaseClient {
         this.pending.delete(message.id);
         pending.resolve({
           moves: message.moves,
+          split: message.split,
           phase1: message.phase1,
           phase2: message.phase2,
           length: message.length,
@@ -130,9 +126,7 @@ export class TwoPhaseClient {
       case 'error': {
         const error = new Error(message.message);
         if (message.id === undefined) {
-          this.failReady?.(error);
-          for (const [, pending] of this.pending) pending.reject(error);
-          this.pending.clear();
+          this.fail(error);
           return;
         }
         const pending = this.pending.get(message.id);

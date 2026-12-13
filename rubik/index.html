@@ -8,7 +8,7 @@
     <title>三阶魔方 · 自动还原</title>
   </head>
   <body>
-    <canvas id="stage"></canvas>
+    <canvas id="stage" aria-label="3D 三阶魔方：左键拖拽转动某一层，右键拖拽旋转视角"></canvas>
 
     <header class="hud hud--top">
       <div class="brand">
@@ -18,7 +18,7 @@
           <p>Three.js · PBR · 层先法 / 两阶段</p>
         </div>
       </div>
-      <div class="status" id="status" data-tone="solved">已还原</div>
+      <div class="status" id="status" data-tone="solved" role="status" aria-live="polite">已还原</div>
     </header>
 
     <aside class="hud hud--help">
@@ -29,7 +29,9 @@
         <div><dt>滚轮</dt><dd>缩放</dd></div>
         <div><dt>U D L R F B</dt><dd>顺时针转层</dd></div>
         <div><dt>Shift + 键</dt><dd>逆时针转层</dd></div>
-        <div><dt>Space</dt><dd>打乱</dd></div>
+        <div><dt>2</dt><dd>双转待命（如 R2）</dd></div>
+        <div><dt>Space</dt><dd>播放 / 暂停（无解时打乱）</dd></div>
+        <div><dt>← →</dt><dd>单步跳转</dd></div>
         <div><dt>S</dt><dd>求解并回放</dd></div>
         <div><dt>C</dt><dd>两种解法同屏对比</dd></div>
         <div><dt>T</dt><dd>爆炸视图</dd></div>
@@ -57,6 +59,13 @@
 
     <footer class="hud hud--bottom">
       <div class="plan" id="plan" hidden>
+        <div class="plan__controls">
+          <button id="plan-first" type="button" title="回到开始">⏮</button>
+          <button id="plan-prev" type="button" title="上一步">‹</button>
+          <button id="plan-play" type="button" title="播放 / 暂停">▶</button>
+          <button id="plan-next" type="button" title="下一步">›</button>
+          <button id="plan-last" type="button" title="跳到还原">⏭</button>
+        </div>
         <div class="plan__track" id="plan-track"></div>
         <span class="plan__counter" id="plan-counter"></span>
       </div>
@@ -75,9 +84,7 @@
             <option value="kociemba">两阶段</option>
           </select>
         </label>
-        <button id="btn-scramble" type="button">
-          打乱 <kbd>Space</kbd>
-        </button>
+        <button id="btn-scramble" type="button">打乱</button>
         <button id="btn-reset" type="button">复位</button>
         <button id="btn-explode" type="button">
           爆炸 <kbd>T</kbd>
