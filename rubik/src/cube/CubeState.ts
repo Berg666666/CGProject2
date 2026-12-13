@@ -168,7 +168,8 @@ export const FACE_LAYOUT: Record<Face, { origin: Vec3; u: Vec3; v: Vec3 }> = {
   B: { origin: [1, 1, -1], u: [-1, 0, 0], v: [0, -1, 0] },
 };
 
-function faceletIndex(face: Face, pos: Vec3): number {
+/** Index of the sticker at `pos` within `face`, in reading order (0..8). */
+export function faceletIndexOf(face: Face, pos: Vec3): number {
   const { origin, u, v } = FACE_LAYOUT[face];
   const d: Vec3 = [pos[0] - origin[0], pos[1] - origin[1], pos[2] - origin[2]];
   const col = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
@@ -249,7 +250,7 @@ export class CubeState {
         }
         const sticker = STICKER_NORMALS.find((n) => vecEquals(matVec(cubie.rot, n), outward));
         if (!sticker) continue;
-        facelets[f * 9 + faceletIndex(face, cubie.pos)] = homeFaceOf(sticker);
+        facelets[f * 9 + faceletIndexOf(face, cubie.pos)] = homeFaceOf(sticker);
       }
     }
 

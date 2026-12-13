@@ -16,6 +16,7 @@ import {
   type Turn,
 } from './cube/CubeState.ts';
 import { CubeView } from './cube/CubeView.ts';
+import { fromFacelets } from './cube/codec.ts';
 import { TurnAnimator } from './cube/TurnAnimator.ts';
 import { FastCube } from './solver/fastCube.ts';
 import { solveLayerByLayer } from './solver/beginner.ts';
@@ -107,6 +108,7 @@ const panel = mountPanel({
   playPause: () => togglePlay(),
   step: (delta) => stepPlan(delta),
   setInspect: (mode) => inspector.apply(mode as InspectMode),
+  importState: () => importFacelets(),
   setSpeed: (speed) => {
     baseSpeed = speed;
     applySpeed();
@@ -403,6 +405,30 @@ function reset(): void {
   panel.setStatus('已还原', 'solved');
 }
 
+/** Loads a state from a pasted URFDLB facelet string. */
+function importFacelets(): void {
+  if (solving) return;
+
+  const text = window.prompt('粘贴 54 位面片串（URFDLB 顺序，可含空格）');
+  if (!text) return;
+
+  try {
+    const next = fromFacelets(text);
+    collapseExplode();
+    animator.cancel();
+    clearPlan();
+    history.length = 0;
+    panel.setMoves(history);
+    state.copyFrom(next);
+    view.sync();
+
+    const solved = state.isSolved();
+    panel.setStatus(solved ? '已还原' : '已导入状态', solved ? 'solved' : 'idle');
+  } catch (error) {
+    panel.setStatus(`状态非法：${(error as Error).message}`, 'busy');
+  }
+}
+
 /** Last cursor pair pushed to the overlay, so the DOM is only touched on change. */
 let compareKey = '';
 /** Set once the comparison has been reported, so the status is not rewritten every frame. */
@@ -627,6 +653,7 @@ if (import.meta.env.DEV) {
     scene,
     comparison,
     inspector,
+    fromFacelets,
     startCompare: () => startCompare(),
     exitCompare: () => exitCompare(),
     seek: (index: number) => seek(index),

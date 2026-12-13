@@ -8,7 +8,6 @@
  */
 import * as THREE from 'three';
 import { FACES, FACE_LAYOUT, FACE_NORMAL, type CubeState, type Face } from '../src/cube/CubeState.ts';
-import { STICKER_COLORS } from '../src/cube/Cubie.ts';
 
 const SIZE = 192;
 const DISTANCE = 9;
@@ -155,9 +154,4 @@ export function checkRenderedFaces(
   }
 
   return results;
-}
-
-/** Allowed sticker colours, handy for asserting the palette stays in gamut. */
-export function stickerPalette(): Record<Face, number> {
-  return STICKER_COLORS;
 }

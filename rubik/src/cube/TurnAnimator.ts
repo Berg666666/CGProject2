@@ -52,10 +52,6 @@ export class TurnAnimator {
     return this.active !== null || this.queue.length > 0;
   }
 
-  get pending(): number {
-    return this.queue.length + (this.active ? 1 : 0);
-  }
-
   enqueue(turn: Turn, options: { instant?: boolean } = {}): void {
     const quarterTurns = Math.abs(turn.turns);
     const duration = options.instant ? 0 : BASE_DURATION_MS * (quarterTurns === 2 ? 1.45 : 1);
