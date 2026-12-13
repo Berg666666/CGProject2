@@ -58,6 +58,13 @@ export interface Panel {
   /** Pass null to leave comparison mode. */
   setCompare(view: CompareView | null): void;
   setExploded(on: boolean): void;
+  /** Steps the speed slider one notch and applies it. */
+  nudgeSpeed(direction: 1 | -1): void;
+  /** Currently selected view preset, for cycling with the keyboard. */
+  getView(): string;
+  setView(preset: string): void;
+  /** Toggles the shortcut card; returns true when it becomes visible. */
+  toggleHelp(): boolean;
 }
 const MAX_VISIBLE_MOVES = 16;
 
@@ -140,6 +147,11 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   speedInput.addEventListener('input', applySpeed);
   speedInput.addEventListener('change', () => speedInput.blur());
   applySpeed();
+
+  /** Slider bounds, read from the markup so they can only be defined once. */
+  const speedMin = Number(speedInput.min) || 0.25;
+  const speedMax = Number(speedInput.max) || 4;
+  const speedStep = Number(speedInput.step) || 0.25;
 
   const paintRow = (row: typeof compareRows.left, data: CompareRow) => {
     row.name.textContent = data.name;
@@ -276,6 +288,27 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     setExploded(on) {
       explodeButton.setAttribute('aria-pressed', String(on));
       explodeButton.classList.toggle('is-on', on);
+    },
+
+    nudgeSpeed(direction) {
+      const next = Number((Number(speedInput.value) + direction * speedStep).toFixed(2));
+      speedInput.value = String(Math.min(speedMax, Math.max(speedMin, next)));
+      applySpeed();
+    },
+
+    getView() {
+      return viewSelect.value;
+    },
+
+    setView(preset) {
+      if (viewSelect.value === preset) return;
+      viewSelect.value = preset;
+      handlers.setView(preset);
+    },
+
+    toggleHelp() {
+      const hidden = document.body.classList.toggle('is-help-hidden');
+      return !hidden;
     },
   };
 }
