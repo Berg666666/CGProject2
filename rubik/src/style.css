@@ -124,16 +124,28 @@ body.is-ready #stage {
 /* ---------- help card ---------- */
 
 .hud--help {
-  top: 50%;
+  /* Anchored between the top bar and the tools card so a long shortcut list
+     can never overlap either of them, at any window height. */
+  top: 92px;
   right: 30px;
-  width: 212px;
-  padding: 16px 18px 17px;
-  transform: translateY(-50%);
+  width: 216px;
+  max-height: calc(100vh - 272px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 15px 17px 16px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
   backdrop-filter: blur(18px);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+  scrollbar-width: thin;
+  /* The card scrolls, so it has to accept the pointer itself; it is drawn on
+     top of the canvas anyway. */
+  pointer-events: auto;
+}
+
+body.is-help-hidden .hud--help {
+  display: none;
 }
 
 .hud--help h2 {
@@ -156,9 +168,7 @@ body.is-ready #stage {
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-}
-
-.hud--help dt {
+}.hud--help dt {
   color: var(--text);
 }
 

@@ -200,16 +200,11 @@ function pausePlan(): void {
 
 /**
  * Space. With a plan on screen it is play/pause; with nothing to play it
- * scrambles. In comparison mode it leaves, matching Escape.
+ * scrambles. Comparison mode owns playback while it runs, so Space is left
+ * alone there and Escape is the single way out.
  */
 function togglePlay(): void {
-  if (solving) return;
-
-  if (comparison.active) {
-    exitCompare();
-    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
-    return;
-  }
+  if (solving || comparison.active) return;
 
   if (!plan) {
     scramble();
@@ -220,9 +215,40 @@ function togglePlay(): void {
   else resumePlan();
 }
 
+/** Escape: the one "back out" key. Never destructive. */
+function handleEscape(): void {
+  if (comparison.active) {
+    exitCompare();
+    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
+    return;
+  }
+
+  if (playing) {
+    pausePlan();
+    panel.setStatus(plan ? `已暂停 · ${plan.cursor} / ${plan.moves.length}` : '已暂停', 'idle');
+  }
+}
+
 function seekEdge(edge: 'start' | 'end'): void {
-  if (!plan) return;
+  if (!plan) {
+    panel.setStatus('还没有可回放的解法：先按 S 求解', 'idle');
+    return;
+  }
   seek(edge === 'start' ? 0 : plan.moves.length);
+}
+
+/** Cycles iso -> front -> top, so the camera can be driven without the mouse. */
+function cycleView(): void {
+  if (comparison.active) return;
+
+  const order = Object.keys(VIEW_PRESETS);
+  const next = order[(order.indexOf(panel.getView()) + 1) % order.length];
+  panel.setView(next);
+}
+
+function toggleHelp(): void {
+  const visible = panel.toggleHelp();
+  panel.setStatus(visible ? '快捷键已展开' : '快捷键已收起（按 ? 恢复）', 'idle');
 }
 
 animator.onTurnApplied = (turn: Turn) => {
@@ -556,14 +582,19 @@ bindKeyboard({
   onPlayPause: () => togglePlay(),
   onStep: (delta) => stepPlan(delta),
   onSeekEdge: (edge) => seekEdge(edge),
+  onSpeed: (delta) => panel.nudgeSpeed(delta),
+  onCycleView: () => cycleView(),
+  onToggleHelp: () => toggleHelp(),
+  onEscape: () => handleEscape(),
   onDoubleArmed: (armed) => {
     if (armed) {
-      panel.setStatus('双转待命：按面键转 180°（再按 2 取消）', 'busy');
+      panel.setStatus('双转待命：下一个面键转 180°（2 或 Esc 取消）', 'busy');
       return;
     }
-    if (animator.isBusy) return;
+    if (playing || solving || comparison.active) return;
     const solved = state.isSolved();
-    panel.setStatus(solved ? '已还原' : '未还原', solved ? 'solved' : 'idle');
+    panel.setStatus(plan ? `第 ${plan.cursor} / ${plan.moves.length} 步` : solved ? '已还原' : '未还原',
+      solved ? 'solved' : 'idle');
   },
   onSolve: () => {
     if (comparison.active) return;
@@ -573,13 +604,6 @@ bindKeyboard({
     void startCompare();
   },
   onExplode: () => toggleExplode(),
-});
-
-window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && comparison.active) {
-    exitCompare();
-    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
-  }
 });
 
 window.addEventListener('resize', () => {

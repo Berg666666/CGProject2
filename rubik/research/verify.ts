@@ -22,6 +22,7 @@ import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
 import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import { resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
 
 let failures = 0;
 
@@ -433,6 +434,70 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
   }
   check('split stays inside the solution', badSplit === 0, `${badSplit} out of range`);
   check('replaying phase 1 lands in G1', notInG1 === 0, `${notInG1} not in G1`);
+}
+
+console.log('\n[11] keyboard mapping');
+{
+  const key = (
+    k: string,
+    extra: Partial<KeyEventLike> = {},
+    doubleArmed = false,
+  ): KeyAction => resolveKey({ key: k, ...extra }, { doubleArmed });
+
+  const turnOf = (action: KeyAction): string => {
+    if (action.type !== 'turn') return action.type;
+    const { face, turns } = action.move;
+    return `${face}${turns === 2 ? '2' : turns === 3 ? "'" : ''}`;
+  };
+
+  check('r turns R', turnOf(key('r')) === 'R');
+  check('Shift+R turns R\'', turnOf(key('R', { shiftKey: true })) === "R'");
+  check('armed r turns R2', turnOf(key('r', {}, true)) === 'R2');
+  check('Shift wins over the armed double', turnOf(key('R', { shiftKey: true }, true)) === "R'");
+  check('CapsLock R still means R', turnOf(key('R')) === 'R');
+
+  check('Ctrl+R is left to the browser', key('r', { ctrlKey: true }).type === 'none');
+  check('Meta+R is left to the browser', key('r', { metaKey: true }).type === 'none');
+  check('Alt+R is left to the browser', key('r', { altKey: true }).type === 'none');
+  check('an IME composition is ignored', key('r', { isComposing: true }).type === 'none');
+  check('autorepeat does not spam turns', key('r', { repeat: true }).type === 'none');
+  const scrub = key('ArrowRight', { repeat: true });
+  check('autorepeat does scrub the timeline', scrub.type === 'step' && scrub.delta === 1);
+  check(
+    'a focused form control keeps its keys',
+    key('r', { target: { tagName: 'INPUT' } }).type === 'none',
+  );
+  check(
+    'Escape still works while a control has focus',
+    key('Escape', { target: { tagName: 'SELECT' } }).type === 'escape',
+  );
+
+  check('Space is play/pause', key(' ').type === 'playPause');
+  check('Escape is the single way out', key('Escape').type === 'escape');
+  check('? toggles the card', key('?', { shiftKey: true }).type === 'toggleHelp');
+  check('2 arms a half turn', key('2').type === 'armDouble');
+  check('Shift+2 (i.e. @) does not arm', key('@', { shiftKey: true }).type === 'none');
+
+  const step = (k: string): number => {
+    const action = key(k);
+    return action.type === 'step' ? action.delta : 0;
+  };
+  check('arrow keys step by one', step('ArrowLeft') === -1 && step('ArrowRight') === 1);
+  check('PageUp/PageDown step by ten', step('PageUp') === -10 && step('PageDown') === 10);
+
+  const edge = (k: string): string => {
+    const action = key(k);
+    return action.type === 'seekEdge' ? action.edge : 'none';
+  };
+  check('Home/End seek the edges', edge('Home') === 'start' && edge('End') === 'end');
+
+  const speed = key(']');
+  check('brackets nudge the speed', speed.type === 'speed' && speed.delta === 1);
+
+  check('v cycles the view', key('v').type === 'cycleView');
+  check('s/c/t reach the three commands',
+    key('s').type === 'solve' && key('c').type === 'compare' && key('t').type === 'explode');
+  check('an unmapped key does nothing', key('q').type === 'none');
 }
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);
