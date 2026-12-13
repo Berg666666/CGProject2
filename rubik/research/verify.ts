@@ -14,8 +14,9 @@ import {
   parseMoves,
   type Move,
 } from '../src/cube/CubeState.ts';
-import { type Vec3 } from '../src/cube/math.ts';
+import { vecEquals, type Vec3 } from '../src/cube/math.ts';
 import { resolveDragTurn } from '../src/cube/turnPick.ts';
+import { fromFacelets } from '../src/cube/codec.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
@@ -356,8 +357,66 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   );
 }
 
-console.log('\n[10] two-phase split marks the real G1 boundary');
+console.log('\n[10] facelet decoding, legality checks, G1 split');
 {
+  const solved = fromFacelets(SOLVED_FACELETS);
+  check('the solved string decodes to a solved state', solved.isSolved());
+
+  let differences = 0;
+  for (let i = 0; i < 200; i++) {
+    const state = new CubeState();
+    state.applyMoves(randomScramble({ length: 30 }));
+
+    const back = fromFacelets(state.toFacelets());
+    for (let k = 0; k < state.cubies.length; k++) {
+      const before = state.cubies[k];
+      const after = back.cubies[k];
+      // Centres are single-colour pieces; a spun centre is invisible and the
+      // codec leaves them at identity, so only corners and edges are compared.
+      if (Math.abs(before.home[0]) + Math.abs(before.home[1]) + Math.abs(before.home[2]) === 1) continue;
+      if (!vecEquals(before.pos, after.pos)) differences++;
+      for (let m = 0; m < 9; m++) if (before.rot[m] !== after.rot[m]) differences++;
+    }
+    if (back.toFacelets() !== state.toFacelets()) differences++;
+  }
+  check('200 random states decode back identically', differences === 0, `${differences} differences`);
+
+  const swap = (text: string, a: number, b: number): string => {
+    const letters = text.split('');
+    [letters[a], letters[b]] = [letters[b], letters[a]];
+    return letters.join('');
+  };
+  const rejected = (label: string, text: string) => {
+    let threw = false;
+    try {
+      fromFacelets(text);
+    } catch {
+      threw = true;
+    }
+    check(label, threw);
+  };
+
+  // A single flipped edge: U face (row 2, col 1) <-> F face (row 0, col 1).
+  rejected('a single flipped edge is rejected', swap(SOLVED_FACELETS, 7, 19));
+
+  // A single twisted corner: cycle the three stickers of the URF corner.
+  const twisted = (() => {
+    const letters = SOLVED_FACELETS.split('');
+    const held = letters[8];
+    letters[8] = letters[9];
+    letters[9] = letters[20];
+    letters[20] = held;
+    return letters.join('');
+  })();
+  rejected('a single twisted corner is rejected', twisted);
+
+  // Swapping two whole edges breaks permutation parity.
+  const parity = swap(swap(SOLVED_FACELETS, 7, 5), 19, 10);
+  rejected('two swapped edges are rejected (parity)', parity);
+
+  rejected('a 53-character string is rejected', SOLVED_FACELETS.slice(0, 53));
+  rejected('an unknown colour is rejected', `X${SOLVED_FACELETS.slice(1)}`);
+
   // `split` must mark the real G1 boundary, so the chip colouring is honest.
   let badSplit = 0;
   let notInG1 = 0;

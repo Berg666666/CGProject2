@@ -1,16 +1,5 @@
 import { INVERSE_MOVE, type FastCube } from './fastCube.ts';
 
-export interface FastSearchStats {
-  nodes: number;
-  elapsedMs: number;
-}
-
-let stats: FastSearchStats = { nodes: 0, elapsedMs: 0 };
-
-export function fastSearchStats(): FastSearchStats {
-  return stats;
-}
-
 /**
  * Iterative deepening over a move subset on the compact state.
  *
@@ -23,17 +12,10 @@ export function searchFast(
   moves: readonly number[],
   maxDepth: number,
 ): number[] | null {
-  const started = performance.now();
-  stats = { nodes: 0, elapsedMs: 0 };
-
-  if (goal(start)) {
-    stats.elapsedMs = performance.now() - started;
-    return [];
-  }
+  if (goal(start)) return [];
 
   const work = start.clone();
   const path: number[] = [];
-  let nodes = 0;
 
   const dfs = (depth: number, lastFace: number): boolean => {
     if (depth === 0) return false;
@@ -41,7 +23,6 @@ export function searchFast(
     for (const move of moves) {
       if (Math.floor(move / 3) === lastFace) continue;
 
-      nodes++;
       work.applyMove(move);
       path.push(move);
 
@@ -54,15 +35,11 @@ export function searchFast(
     return false;
   };
 
-  try {
-    for (let depth = 1; depth <= maxDepth; depth++) {
-      path.length = 0;
-      if (dfs(depth, -1)) return [...path];
-    }
-    return null;
-  } finally {
-    stats = { nodes, elapsedMs: performance.now() - started };
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    path.length = 0;
+    if (dfs(depth, -1)) return [...path];
   }
+  return null;
 }
 
 export interface Macro {

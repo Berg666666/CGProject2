@@ -168,12 +168,3 @@ function maxOf(table: Uint8Array): number {
   for (let i = 0; i < table.length; i++) if (table[i] !== UNVISITED && table[i] > max) max = table[i];
   return max;
 }
-
-/** Rebuilds tables from a serialised copy (e.g. out of IndexedDB). */
-export function adoptPruningTables(tables: PruningTables, stats: PruningStats): void {
-  cached = { tables, stats };
-}
-
-export function clearPruningTables(): void {
-  cached = null;
-}

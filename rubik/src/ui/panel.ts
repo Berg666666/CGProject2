@@ -14,6 +14,8 @@ export interface PanelHandlers {
   step(delta: number): void;
   /** Switch the debug rendering mode. */
   setInspect(mode: string): void;
+  /** Ask the user for a facelet string and load that state. */
+  importState(): void;
 }
 
 /** One contiguous run of moves, used to colour the timeline. */
@@ -77,6 +79,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const planNext = require<HTMLButtonElement>('#plan-next');
   const planLast = require<HTMLButtonElement>('#plan-last');
   const inspectSelect = require<HTMLSelectElement>('#inspect');
+  const importButton = require<HTMLButtonElement>('#btn-state');
   const solveButton = require<HTMLButtonElement>('#btn-solve');
   const scrambleButton = require<HTMLButtonElement>('#btn-scramble');
   const compareButton = require<HTMLButtonElement>('#btn-compare');
@@ -118,6 +121,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     // focus, and a select would otherwise keep swallowing arrows and Space.
     inspectSelect.blur();
   });
+  importButton.addEventListener('click', () => handlers.importState());
   solverSelect.addEventListener('change', () => solverSelect.blur());
 
   // Timeline transport. `planRef` is kept in sync in `setPlan`, so the "last"

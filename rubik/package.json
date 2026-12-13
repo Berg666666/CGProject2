@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.research.json && vite build",
     "preview": "vite preview",
-    "check": "node --experimental-strip-types research/verify.ts",
+    "typecheck": "tsc -p tsconfig.research.json",
+    "check": "tsc -p tsconfig.research.json && node --experimental-strip-types research/verify.ts",
     "evaluate": "node --experimental-strip-types research/evaluate.ts"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
