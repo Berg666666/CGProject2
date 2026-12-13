@@ -170,6 +170,54 @@ body.is-ready #stage {
 
 /* ---------- tools card ---------- */
 
+.hud--tools {
+  right: 30px;
+  bottom: 118px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.36);
+  pointer-events: auto;
+}
+
+.hud--tools .tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hud--tools select {
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hud--tools select:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.hud--tools option {
+  background: #12161f;
+  color: var(--text);
+}
+
+.hud--tools button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
 /* ---------- bottom dock ---------- */
 
 .hud--bottom {
@@ -568,6 +616,11 @@ button kbd {
 @media (max-width: 900px) {
   .hud--help {
     display: none;
+  }
+
+  .hud--tools {
+    right: 18px;
+    bottom: 150px;
   }
 
 

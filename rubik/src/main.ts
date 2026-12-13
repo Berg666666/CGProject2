@@ -20,6 +20,7 @@ import { TurnAnimator } from './cube/TurnAnimator.ts';
 import { FastCube } from './solver/fastCube.ts';
 import { solveLayerByLayer } from './solver/beginner.ts';
 import { createCamera, createControls, CameraTween, ORBIT_TARGET, VIEW_PRESETS } from './scene/camera.ts';
+import { createInspector, type InspectMode } from './scene/inspect.ts';
 import { addShadowCatcher, setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
 import { mountPanel, type PlanPhase } from './ui/panel.ts';
@@ -32,8 +33,9 @@ const scene = createScene();
 const camera = createCamera(window.innerWidth / window.innerHeight);
 const controls = createControls(camera, canvas);
 
-setupLighting(scene, renderer);
-addShadowCatcher(scene);
+const rig = setupLighting(scene, renderer);
+const shadowCatcher = addShadowCatcher(scene);
+const inspector = createInspector(scene, rig, shadowCatcher);
 
 const state = new CubeState();
 const view = new CubeView(state);
@@ -104,6 +106,7 @@ const panel = mountPanel({
   seek: (index) => seek(index),
   playPause: () => togglePlay(),
   step: (delta) => stepPlan(delta),
+  setInspect: (mode) => inspector.apply(mode as InspectMode),
   setSpeed: (speed) => {
     baseSpeed = speed;
     applySpeed();
@@ -623,6 +626,7 @@ if (import.meta.env.DEV) {
     renderer,
     scene,
     comparison,
+    inspector,
     startCompare: () => startCompare(),
     exitCompare: () => exitCompare(),
     seek: (index: number) => seek(index),

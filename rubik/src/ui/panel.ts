@@ -12,6 +12,8 @@ export interface PanelHandlers {
   playPause(): void;
   /** Move the cursor by `delta` steps without animating. */
   step(delta: number): void;
+  /** Switch the debug rendering mode. */
+  setInspect(mode: string): void;
 }
 
 /** One contiguous run of moves, used to colour the timeline. */
@@ -74,6 +76,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const planPlay = require<HTMLButtonElement>('#plan-play');
   const planNext = require<HTMLButtonElement>('#plan-next');
   const planLast = require<HTMLButtonElement>('#plan-last');
+  const inspectSelect = require<HTMLSelectElement>('#inspect');
   const solveButton = require<HTMLButtonElement>('#btn-solve');
   const scrambleButton = require<HTMLButtonElement>('#btn-scramble');
   const compareButton = require<HTMLButtonElement>('#btn-compare');
@@ -108,6 +111,12 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   viewSelect.addEventListener('change', () => {
     handlers.setView(viewSelect.value);
     viewSelect.blur();
+  });
+  inspectSelect.addEventListener('change', () => {
+    handlers.setInspect(inspectSelect.value);
+    // Hand the keyboard back: shortcuts are ignored while a form control has
+    // focus, and a select would otherwise keep swallowing arrows and Space.
+    inspectSelect.blur();
   });
   solverSelect.addEventListener('change', () => solverSelect.blur());
 

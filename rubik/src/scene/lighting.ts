@@ -4,6 +4,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 export interface LightingRig {
   keyLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
+  bounce: THREE.DirectionalLight;
+  ambient: THREE.HemisphereLight;
+  /** The PMREM environment, kept so a debug view can switch IBL off. */
+  environment: THREE.Texture;
 }
 
 /**
@@ -51,7 +55,7 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   const ambient = new THREE.HemisphereLight(0xc6d4ff, 0x2b2a28, 0.5);
   scene.add(ambient);
 
-  return { keyLight, rimLight };
+  return { keyLight, rimLight, bounce, ambient, environment };
 }
 
 /** Invisible plane that only receives shadow, so the cube appears grounded. */
