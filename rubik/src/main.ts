@@ -139,6 +139,9 @@ function applyViewPreset(preset: string): void {
 /** Solutions play faster than manual turns, otherwise 130 moves drag on. */
 function applySpeed(): void {
   animator.speed = baseSpeed * (playing ? 3 : 1);
+  // Comparison mode owns its own animators, so the slider has to reach them
+  // too — otherwise moving it mid-comparison changes nothing.
+  comparison.setSpeed(baseSpeed);
 }
 
 function clearPlan(): void {
@@ -312,7 +315,7 @@ function stepPlan(delta: number): void {
 }
 
 function scramble(): void {
-  if (solving) return;
+  if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
   clearPlan();
@@ -340,7 +343,10 @@ function play(moves: Move[], summary: string, phases: PlanPhase[] = []): void {
 }
 
 function solve(): void {
-  if (solving) return;
+  // `canTurn` is the single gate for commands that rebuild the cube: while a
+  // comparison is running the main cube is hidden, so solving it instead would
+  // drive a state machine the user cannot see.
+  if (!canTurn()) return;
 
   collapseExplode();
   animator.cancel();
@@ -421,7 +427,7 @@ function toMove(label: string): Move {
 }
 
 function reset(): void {
-  if (solving) return;
+  if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
   clearPlan();
@@ -434,7 +440,7 @@ function reset(): void {
 
 /** Loads a state from a pasted URFDLB facelet string. */
 function importFacelets(): void {
-  if (solving) return;
+  if (!canTurn()) return;
 
   const text = window.prompt('粘贴 54 位面片串（URFDLB 顺序，可含空格）');
   if (!text) return;
@@ -563,7 +569,16 @@ function canTurn(): boolean {
 function turn(move: Move): void {
   if (!canTurn()) return;
   collapseExplode();
-  clearPlan();
+
+  // A manual turn means "I take over". Cancelling drops the rest of the queued
+  // solution; without it the remaining moves keep playing behind the input for
+  // seconds while the status sits on "转动中…". Only done when a plan exists,
+  // so two quick key presses still queue two turns.
+  if (plan) {
+    animator.cancel();
+    clearPlan();
+  }
+
   panel.setStatus('转动中…', 'busy');
   animator.enqueueMove(move);
 }

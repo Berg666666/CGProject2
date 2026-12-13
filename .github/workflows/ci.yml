@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Type check, self-check, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rubik
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rubik/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check (src + research)
+        run: npm run typecheck
+
+      - name: Logic self-check
+        run: npm run check
+
+      - name: Production build
+        run: npm run build
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: rubik
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rubik/package-lock.json
+
+      - run: npm ci
+
+      # A project page is served from /<repo>/, so the asset URLs need that
+      # prefix; vite.config.ts switches on this flag.
+      - name: Production build (GitHub Pages base)
+        run: npm run build
+        env:
+          GITHUB_PAGES: 'true'
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: rubik/dist
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

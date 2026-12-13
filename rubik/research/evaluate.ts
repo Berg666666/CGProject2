@@ -9,14 +9,28 @@
  *
  * Results go to research/out/evaluation.json so the report's charts can be
  * regenerated without re-running the benchmark by hand.
+ *
+ * The scrambles come from a seeded generator, so the exact numbers in the
+ * report can be reproduced: `npm run evaluate -- 800 --seed 539365921`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { CubeState, formatMoves } from '../src/cube/CubeState.ts';
 import { solveLayerByLayer, type Solution } from '../src/solver/beginner.ts';
 import { prepareKociemba, solveKociemba, type KociembaSolution } from '../src/solver/kociemba/index.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import { mulberry32 } from './rng.ts';
 
-const TRIALS = Number(process.argv[2] ?? 200);
+const args = process.argv.slice(2);
+const flag = (name: string): number | null => {
+  const index = args.indexOf(`--${name}`);
+  return index >= 0 && args[index + 1] !== undefined ? Number(args[index + 1]) : null;
+};
+/** Positional arguments: `npm run evaluate -- 800` is still the sample count. */
+const positional = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
+
+const TRIALS = Number(positional[0] ?? 200);
+const SEED = flag('seed') ?? 0x2026_1221;
+const random = mulberry32(SEED);
 const OUT_DIR = new URL('./out/', import.meta.url);
 
 interface Sample {
@@ -56,7 +70,7 @@ function fmt(value: number, digits = 1): string {
   return value.toFixed(digits);
 }
 
-console.log(`\n三阶魔方求解器评测 · ${TRIALS} 个随机 20 步打乱\n`);
+console.log(`\n三阶魔方求解器评测 · ${TRIALS} 个随机 20 步打乱 · 种子 ${SEED}\n`);
 
 // ------------------------------------------------------------------ tables
 
@@ -79,7 +93,7 @@ let failures = 0;
 let replayFailures = 0;
 
 for (let i = 0; i < TRIALS; i++) {
-  const scramble = randomScramble();
+  const scramble = randomScramble({ random });
   const state = new CubeState();
   state.applyMoves(scramble);
 
@@ -193,6 +207,7 @@ if (failures > 0 || replayFailures > 0) {
 mkdirSync(OUT_DIR, { recursive: true });
 const payload = {
   trials: TRIALS,
+  seed: SEED,
   generatedAt: new Date().toISOString(),
   tables: { buildMs, bytes: tables.stats.bytes, diameters: tables.stats.diameters },
   summary: {
@@ -224,7 +239,7 @@ const payload = {
 };
 
 writeFileSync(new URL('evaluation.json', OUT_DIR), JSON.stringify(payload, null, 1), 'utf8');
-console.log(`\n原始数据已写入 research/out/evaluation.json`);
+console.log(`\n原始数据已写入 research/out/evaluation.json（复现：npm run evaluate -- ${TRIALS} --seed ${SEED}）`);
 
 // A solved cube must not produce moves; a tiny sanity check against regressions.
 const identity = new CubeState();
