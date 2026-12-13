@@ -1,0 +1,357 @@
+/**
+ * Logic self-check for the cube state model. Run with:
+ *   node --experimental-strip-types research/verify.ts
+ *
+ * Covers the three failure modes that cost the most time in a cube project:
+ * facelet layout, turn direction, and state/animation divergence.
+ */
+import {
+  CubeState,
+  FACES,
+  FACE_AXIS,
+  SOLVED_FACELETS,
+  formatMoves,
+  parseMoves,
+  type Move,
+} from '../src/cube/CubeState.ts';
+import { axisRotation, matVec, type Vec3 } from '../src/cube/math.ts';
+import { resolveDragTurn } from '../src/cube/turnPick.ts';import { solveLayerByLayer } from '../src/solver/beginner.ts';
+import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
+import { randomScramble } from '../src/app/scramble.ts';
+
+let failures = 0;
+
+function replaySolves(state: CubeState, moves: readonly Move[]): boolean {
+  const replay = state.clone();
+  replay.applyMoves(moves);
+  return replay.isSolved();
+}
+
+function check(name: string, condition: boolean, detail = ''): void {
+  if (condition) {
+    console.log(`  ok   ${name}`);
+  } else {
+    failures++;
+    console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+function faceOf(facelets: string, face: string, row: number, col: number): string {
+  const base = 'URFDLB'.indexOf(face) * 9;
+  return facelets[base + row * 3 + col];
+}
+
+console.log('\n[1] solved cube produces the canonical facelet string');
+{
+  const state = new CubeState();
+  check('facelets match SOLVED_FACELETS', state.toFacelets() === SOLVED_FACELETS, state.toFacelets());
+  check('isSolved', state.isSolved());
+}
+
+console.log('\n[2] R turns the front-right column up onto the U face');
+{
+  const state = new CubeState();
+  state.applyMove({ face: 'R', turns: 1 });
+  const facelets = state.toFacelets();
+
+  // U face right column must now show F colour, back to front.
+  check('U row0 col2 is F', faceOf(facelets, 'U', 0, 2) === 'F', faceOf(facelets, 'U', 0, 2));
+  check('U row1 col2 is F', faceOf(facelets, 'U', 1, 2) === 'F', faceOf(facelets, 'U', 1, 2));
+  check('U row2 col2 is F', faceOf(facelets, 'U', 2, 2) === 'F', faceOf(facelets, 'U', 2, 2));
+  // F face right column must now show D colour.
+  check('F row0 col2 is D', faceOf(facelets, 'F', 0, 2) === 'D', faceOf(facelets, 'F', 0, 2));
+  check('F row1 col2 is D', faceOf(facelets, 'F', 1, 2) === 'D', faceOf(facelets, 'F', 1, 2));
+  check('F row2 col2 is D', faceOf(facelets, 'F', 2, 2) === 'D', faceOf(facelets, 'F', 2, 2));
+  // R face keeps its own colour (it just spins).
+  check(
+    'R face is uniformly R',
+    Array.from({ length: 9 }, (_, i) => facelets[9 + i]).every((c) => c === 'R'),
+  );
+  check('state is not solved', !state.isSolved());
+}
+
+console.log('\n[3] every face turn matches its inverse, both orders');
+for (const face of FACES) {
+  for (const turns of [1, 2, 3] as const) {
+    const state = new CubeState();
+    const forward: Move = { face, turns };
+    const back: Move = { face, turns: (4 - turns) as 1 | 2 | 3 };
+    state.applyMoves([forward, forward, forward, forward]);
+    const four = state.isSolved();
+    state.applyMoves([back, forward]);
+    check(`${face}${turns}: 4 turns is identity and inverse undoes it`, four && state.isSolved());
+  }
+}
+
+console.log('\n[4] facelet round-trip over 2000 random scrambles');
+{
+  let mismatch = 0;
+  let unknown = 0;
+  for (let i = 0; i < 2000; i++) {
+    const state = new CubeState();
+    const scramble = randomScramble();
+    state.applyMoves(scramble);
+
+    const facelets = state.toFacelets();
+    if (facelets.includes('?')) unknown++;
+
+    // Each colour must appear exactly nine times on a legal state.
+    for (const color of 'URFDLB') {
+      if (facelets.split(color).length - 1 !== 9) mismatch++;
+    }
+
+    // Undoing the scramble must solve it again.
+    const undoSelf = state.clone();
+    undoSelf.applyMoves([...scramble].reverse().map((m) => ({
+      face: m.face,
+      turns: (4 - m.turns) as 1 | 2 | 3,
+    })));
+    if (!undoSelf.isSolved()) mismatch++;
+  }
+  check('all 2000 scrambles yield 9 stickers per colour', mismatch === 0, `${mismatch} bad`);
+  check('no unknown facelets', unknown === 0, `${unknown} had '?'`);
+}
+
+console.log('\n[5] position and orientation stay on the integer grid');
+{
+  const state = new CubeState();
+  let offGrid = 0;
+  let badRotation = 0;
+  for (let i = 0; i < 500; i++) {
+    state.applyMoves(randomScramble({ length: 30 }));
+    for (const cubie of state.cubies) {
+      if (cubie.pos.some((v) => v !== -1 && v !== 0 && v !== 1)) offGrid++;
+      if (cubie.rot.some((v) => v !== -1 && v !== 0 && v !== 1)) badRotation++;
+    }
+  }
+  check('positions stay in {-1,0,1}', offGrid === 0, `${offGrid} bad`);
+  check('rotation matrices stay in {-1,0,1}', badRotation === 0, `${badRotation} bad`);
+}
+
+console.log('\n[6] move notation round-trips');
+{
+  const text = "R U' F2 L D' B2 R2 U2 F'";
+  check('parse then format is stable', formatMoves(parseMoves(text)) === text, formatMoves(parseMoves(text)));
+}
+
+console.log('\n[7] layer-by-layer solver');
+{
+  const solved = solveLayerByLayer(new CubeState());
+  check('solved cube needs no moves', solved.moves.length === 0, `${solved.moves.length} moves`);
+
+  const oneMove = new CubeState();
+  oneMove.applyMove({ face: 'R', turns: 1 });
+  const trivial = solveLayerByLayer(oneMove);
+  check('single-turn scramble is solved', replaySolves(oneMove, trivial.moves), formatMoves(trivial.moves));
+
+  const trials = 300;
+  let failures = 0;
+  let totalMoves = 0;
+  let minMoves = Infinity;
+  let maxMoves = 0;
+  let worstMs = 0;
+  const started = performance.now();
+
+  for (let i = 0; i < trials; i++) {
+    const state = new CubeState();
+    state.applyMoves(randomScramble());
+
+    const solution = solveLayerByLayer(state);
+    if (!replaySolves(state, solution.moves)) failures++;
+
+    totalMoves += solution.moves.length;
+    minMoves = Math.min(minMoves, solution.moves.length);
+    maxMoves = Math.max(maxMoves, solution.moves.length);
+    worstMs = Math.max(worstMs, solution.stages.reduce((sum, stage) => sum + stage.elapsedMs, 0));
+  }
+
+  const elapsed = performance.now() - started;
+  const mean = totalMoves / trials;
+  check(`${trials} random scrambles all solve`, failures === 0, `${failures} failed`);
+  check(
+    'mean solution length matches the human method (90-160)',
+    mean >= 90 && mean <= 160,
+    `${mean.toFixed(1)} (range ${minMoves}..${maxMoves})`,
+  );
+  check('no solution exceeds 200 moves', maxMoves <= 200, `${maxMoves}`);
+  console.log(
+    `       mean ${mean.toFixed(1)} moves, ${(elapsed / trials).toFixed(1)}ms per solve, worst ${worstMs.toFixed(0)}ms`,
+  );
+}
+
+console.log('\n[8] two-phase (Kociemba) solver');
+{
+  const buildStarted = performance.now();
+  const tables = prepareKociemba();
+  const buildMs = performance.now() - buildStarted;
+  console.log(
+    `       tables: ${(tables.stats.bytes / 1e6).toFixed(1)}MB in ${buildMs.toFixed(0)}ms, ` +
+      `diameters ${JSON.stringify(tables.stats.diameters)}`,
+  );
+
+  const trivialSolved = solveKociemba(new CubeState());
+  check('solved cube needs no moves', trivialSolved.length === 0, `${trivialSolved.length}`);
+
+  const single = new CubeState();
+  single.applyMove({ face: 'R', turns: 1 });
+  check('single-turn scramble is solved', replaySolves(single, solveKociemba(single).moves));
+
+  // Phase 1 must land in G1: check the split is reported consistently.
+  const trials = 40;
+  let solveFailures = 0;
+  let overLength = 0;
+  let totalLength = 0;
+  let maxLength = 0;
+  let worstMs = 0;
+
+  for (let i = 0; i < trials; i++) {
+    const state = new CubeState();
+    state.applyMoves(randomScramble());
+
+    const solution = solveKociemba(state);
+    if (!replaySolves(state, solution.moves)) solveFailures++;
+
+    if (solution.length > 22) overLength++;
+    totalLength += solution.length;
+    maxLength = Math.max(maxLength, solution.length);
+    worstMs = Math.max(worstMs, solution.searchMs);
+  }
+
+  const mean = totalLength / trials;
+  check(`${trials} random scrambles all solve`, solveFailures === 0, `${solveFailures} failed`);
+  check('every solution is at most 22 moves', overLength === 0, `${overLength} over`);
+  check('mean length beats the layer method by more than 5x', mean > 0 && mean < 122 / 5, mean.toFixed(1));
+  console.log(`       mean ${mean.toFixed(2)} moves, max ${maxLength}, worst search ${worstMs.toFixed(0)}ms`);
+}
+
+console.log('\n[9] drag direction resolves to the turn the user sees');
+{
+  const state = new CubeState();
+
+  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a: readonly number[], b: readonly number[]): Vec3 => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+
+  const findCubie = (pos: readonly number[]) =>
+    state.cubies.findIndex((c) => c.pos.every((v, i) => v === pos[i]));
+
+  const label = (resolved: ReturnType<typeof resolveDragTurn>) =>
+    resolved ? `${resolved.move.face}${resolved.move.turns === 3 ? "'" : resolved.move.turns === 2 ? '2' : ''}` : 'none';
+
+  // Hand-derived golden cases: one per visible face, checked against the motion
+  // a person sees (front edge of U goes right under U', and so on).
+  const golden: { name: string; pos: number[]; normal: Vec3; point: Vec3; drag: Vec3; want: string }[] = [
+    { name: 'U front edge dragged +x', pos: [0, 1, 1], normal: [0, 1, 0], point: [0, 1.5, 1], drag: [1, 0, 0], want: "U'" },
+    { name: 'U right edge dragged +z', pos: [1, 1, 0], normal: [0, 1, 0], point: [1, 1.5, 0], drag: [0, 0, 1], want: 'U' },
+    { name: 'F top edge dragged +x', pos: [0, 1, 1], normal: [0, 0, 1], point: [0, 1, 1.5], drag: [1, 0, 0], want: 'F' },
+    { name: 'R front edge dragged up', pos: [1, 0, 1], normal: [1, 0, 0], point: [1.5, 0, 1], drag: [0, 1, 0], want: 'R' },
+    { name: 'D front edge dragged +x', pos: [0, -1, 1], normal: [0, -1, 0], point: [0, -1.5, 1], drag: [1, 0, 0], want: 'D' },
+    { name: 'B top edge dragged +x', pos: [0, 1, -1], normal: [0, 0, -1], point: [0, 1, -1.5], drag: [1, 0, 0], want: "B'" },
+  ];
+
+  let goldenFailures = 0;
+  for (const item of golden) {
+    const index = findCubie(item.pos);
+    const result = resolveDragTurn(state, index, item.normal, item.point, item.drag);
+    const got = label(result);
+    if (got !== item.want) {
+      goldenFailures++;
+      console.log(`       ${item.name}: want ${item.want}, got ${got}`);
+    }
+  }
+  check('golden drag cases match hand-derived turns', goldenFailures === 0, `${goldenFailures} wrong`);
+
+  // Structural properties over every sticker and every in-plane direction.
+  const NORMALS: Vec3[] = [
+    [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
+  ];
+
+  let cases = 0;
+  let unresolved = 0;
+  let wrongFace = 0;
+  let notOdd = 0;
+  let leftLayer = 0;
+  let radialAccepted = 0;
+  let radialCases = 0;
+
+  for (let index = 0; index < state.cubies.length; index++) {
+    const cubie = state.cubies[index];
+
+    for (const normal of NORMALS) {
+      if (dot(normal, cubie.pos) !== 1) continue;
+
+      const tangentA: Vec3 = Math.abs(normal[0]) === 1 ? [0, 1, 0] : [1, 0, 0];
+      const tangentB = cross(normal, tangentA);
+
+      const point: Vec3 = [
+        cubie.pos[0] + normal[0] * 0.5 + tangentA[0] * 0.45,
+        cubie.pos[1] + normal[1] * 0.5 + tangentA[1] * 0.45,
+        cubie.pos[2] + normal[2] * 0.5 + tangentA[2] * 0.45,
+      ];
+
+      for (const sign of [1, -1]) {
+        const direction: Vec3 = [tangentB[0] * sign, tangentB[1] * sign, tangentB[2] * sign];
+        const resolved = resolveDragTurn(state, index, normal, point, direction);
+        const reverse = resolveDragTurn(state, index, normal, point, [
+          -direction[0],
+          -direction[1],
+          -direction[2],
+        ]);
+        cases++;
+
+        if (!resolved || !reverse) {
+          unresolved++;
+          continue;
+        }
+
+        // Grabbing a sticker always turns that sticker's own face.
+        const info = FACE_AXIS[resolved.move.face];
+        if (info.axis === 0 && normal[0] !== info.layer) wrongFace++;
+        if (info.axis === 1 && normal[1] !== info.layer) wrongFace++;
+        if (info.axis === 2 && normal[2] !== info.layer) wrongFace++;
+
+        // Reversing the drag must invert the turn.
+        if ((resolved.move.turns + reverse.move.turns) % 4 !== 0) notOdd++;
+
+        // The piece must stay in the layer that was turned.
+        const after = state.clone();
+        after.applyMove(resolved.move);
+        if (after.cubies[index].pos[info.axis] !== cubie.pos[info.axis]) leftLayer++;
+      }
+
+      // Dragging straight out along the radius has no rotation direction at
+      // all; it must be refused rather than silently turning something.
+      const inPlane: Vec3 = [
+        point[0] - normal[0] * dot(point, normal),
+        point[1] - normal[1] * dot(point, normal),
+        point[2] - normal[2] * dot(point, normal),
+      ];
+      const radius = Math.hypot(inPlane[0], inPlane[1], inPlane[2]);
+      if (radius > 0.2) {
+        radialCases++;
+        const radial = resolveDragTurn(state, index, normal, point, [
+          inPlane[0] / radius,
+          inPlane[1] / radius,
+          inPlane[2] / radius,
+        ]);
+        if (radial) radialAccepted++;
+      }
+    }
+  }
+
+  check(`${cases} drag cases all resolve`, unresolved === 0, `${unresolved} unresolved`);
+  check('a drag always turns the face that was grabbed', wrongFace === 0, `${wrongFace} wrong face`);
+  check('reversing the drag inverts the turn', notOdd === 0, `${notOdd} not inverted`);
+  check('the grabbed piece stays inside the turned layer', leftLayer === 0, `${leftLayer} escaped`);
+  check(
+    `a purely radial drag is refused (${radialCases} cases)`,
+    radialAccepted === 0,
+    `${radialAccepted} accepted`,
+  );
+}
+
+console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);
+process.exit(failures === 0 ? 0 : 1);

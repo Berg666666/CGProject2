@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#05070b" />
+    <title>三阶魔方 · 自动还原</title>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+
+    <header class="hud hud--top">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <div>
+          <h1>三阶魔方</h1>
+          <p>Three.js · PBR · 层先法 / 两阶段</p>
+        </div>
+      </div>
+      <div class="status" id="status" data-tone="solved">已还原</div>
+    </header>
+
+    <aside class="hud hud--help">
+      <h2>操作</h2>
+      <dl>
+        <div><dt>左键拖拽魔方</dt><dd>转动该层</dd></div>
+        <div><dt>右键拖拽</dt><dd>旋转视角</dd></div>
+        <div><dt>滚轮</dt><dd>缩放</dd></div>
+        <div><dt>U D L R F B</dt><dd>顺时针转层</dd></div>
+        <div><dt>Shift + 键</dt><dd>逆时针转层</dd></div>
+        <div><dt>Space</dt><dd>打乱</dd></div>
+        <div><dt>S</dt><dd>求解并回放</dd></div>
+        <div><dt>C</dt><dd>两种解法同屏对比</dd></div>
+        <div><dt>T</dt><dd>爆炸视图</dd></div>
+      </dl>
+    </aside>
+
+    <div class="compare" id="compare" hidden aria-live="polite">
+      <div class="compare__side">
+        <div class="compare__head">
+          <span class="compare__name" id="cmp-left-name"></span>
+          <span class="compare__detail" id="cmp-left-detail"></span>
+        </div>
+        <div class="compare__bar"><i id="cmp-left-bar"></i></div>
+        <span class="compare__count" id="cmp-left-count"></span>
+      </div>
+      <div class="compare__side compare__side--right">
+        <div class="compare__head">
+          <span class="compare__name" id="cmp-right-name"></span>
+          <span class="compare__detail" id="cmp-right-detail"></span>
+        </div>
+        <div class="compare__bar"><i id="cmp-right-bar"></i></div>
+        <span class="compare__count" id="cmp-right-count"></span>
+      </div>
+    </div>
+
+    <footer class="hud hud--bottom">
+      <div class="plan" id="plan" hidden>
+        <div class="plan__track" id="plan-track"></div>
+        <span class="plan__counter" id="plan-counter"></span>
+      </div>
+      <div class="moves" id="moves"></div>
+      <div class="dock">
+        <button id="btn-solve" type="button" class="primary">
+          求解 <kbd>S</kbd>
+        </button>
+        <button id="btn-compare" type="button">
+          对比 <kbd>C</kbd>
+        </button>
+        <label class="solver">
+          <span>解法</span>
+          <select id="solver">
+            <option value="layer">层先法</option>
+            <option value="kociemba">两阶段</option>
+          </select>
+        </label>
+        <button id="btn-scramble" type="button">
+          打乱 <kbd>Space</kbd>
+        </button>
+        <button id="btn-reset" type="button">复位</button>
+        <button id="btn-explode" type="button">
+          爆炸 <kbd>T</kbd>
+        </button>
+        <label class="solver">
+          <span>视角</span>
+          <select id="view">
+            <option value="iso">等轴</option>
+            <option value="front">正面</option>
+            <option value="top">俯视</option>
+          </select>
+        </label>
+        <label class="speed">
+          <span>速度</span>
+          <input id="speed" type="range" min="0.25" max="4" step="0.25" value="2" />
+          <output id="speed-value">2.0×</output>
+        </label>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

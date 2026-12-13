@@ -1,0 +1,21 @@
+# Course material, not part of the project
+CG26FinalProject.pdf
+
+# Dependencies and build output (also ignored inside rubik/)
+node_modules/
+dist/
+dist-ssr/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# Scratch
+*.log
+*.local
