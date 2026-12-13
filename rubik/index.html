@@ -38,6 +38,19 @@
       </dl>
     </aside>
 
+    <aside class="hud hud--tools">
+      <label class="tool">
+        <span>渲染</span>
+        <select id="inspect" title="逐项拆开渲染方程">
+          <option value="normal">完整</option>
+          <option value="direct">仅直接光</option>
+          <option value="ibl">仅 IBL</option>
+          <option value="no-shadow">无阴影</option>
+          <option value="normals">法线</option>
+        </select>
+      </label>
+    </aside>
+
     <div class="compare" id="compare" hidden aria-live="polite">
       <div class="compare__side">
         <div class="compare__head">
