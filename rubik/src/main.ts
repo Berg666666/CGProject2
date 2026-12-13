@@ -22,7 +22,8 @@ import { FastCube } from './solver/fastCube.ts';
 import { solveLayerByLayer } from './solver/beginner.ts';
 import { createCamera, createControls, CameraTween, ORBIT_TARGET, VIEW_PRESETS } from './scene/camera.ts';
 import { createInspector, type InspectMode } from './scene/inspect.ts';
-import { addShadowCatcher, setupLighting } from './scene/lighting.ts';
+import { createDesktop } from './scene/desktop.ts';
+import { setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
 import { mountPanel, type PlanPhase } from './ui/panel.ts';
 
@@ -35,8 +36,8 @@ const camera = createCamera(window.innerWidth / window.innerHeight);
 const controls = createControls(camera, canvas);
 
 const rig = setupLighting(scene, renderer);
-const shadowCatcher = addShadowCatcher(scene);
-const inspector = createInspector(scene, rig, shadowCatcher);
+const desktop = createDesktop(scene);
+const inspector = createInspector(scene, rig, desktop.group);
 
 const state = new CubeState();
 const view = new CubeView(state);
@@ -663,7 +664,6 @@ window.setTimeout(() => twoPhase.warmUp(), 1200);
 
 if (import.meta.env.DEV) {
   const loadCheck = () => import('../research/renderCheck.ts');
-
   // Verification hook: lets a headless self-check read the logical state and
   // drive the camera, which a pixel test needs in order to compare renders.
   (window as unknown as Record<string, unknown>).__cube = {
@@ -725,7 +725,7 @@ if (import.meta.env.DEV) {
   // logical state, over the solved cube and a batch of random scrambles.
   if (new URLSearchParams(location.search).has('check')) {
     void (async () => {
-      const { checkRenderedFaces } = await loadCheck();
+      const { checkRenderedFaces, checkDesktopShadow } = await loadCheck();
       const results: string[] = [];
       let total = 0;
 
@@ -753,6 +753,16 @@ if (import.meta.env.DEV) {
       const compareOk = compared.left === SOLVED_FACELETS && compared.right === SOLVED_FACELETS;
       if (!compareOk) total++;
       results.push(`对比模式 → ${compareOk ? 'ok' : 'not solved'}`);
+      console.log(results[results.length - 1]);
+
+      // The floating cube must actually leave a shadow on the desk. This is the
+      // only check that would catch a light moved onto the camera's side, where
+      // the shadow hides behind the cube and disappears with no error at all.
+      const shadow = checkDesktopShadow(renderer, scene);
+      if (!shadow.ok) total++;
+      results.push(
+        `桌面投影 → ${shadow.ok ? 'ok' : 'missing'}（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255）`,
+      );
       console.log(results[results.length - 1]);
 
       state.reset();

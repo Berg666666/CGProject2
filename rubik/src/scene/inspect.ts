@@ -23,7 +23,8 @@ export interface Inspector {
 export function createInspector(
   scene: THREE.Scene,
   rig: LightingRig,
-  shadowCatcher: THREE.Object3D,
+  /** The desk the cube sits on; hidden in normal-view mode. */
+  desktop: THREE.Object3D,
 ): Inspector {
   const normalMaterial = new THREE.MeshNormalMaterial();
 
@@ -49,7 +50,7 @@ export function createInspector(
     rig.ambient.visible = base.ambient;
     rig.keyLight.castShadow = base.castShadow;
     scene.environment = base.environment;
-    shadowCatcher.visible = true;
+    desktop.visible = true;
 
     switch (mode) {
       case 'direct':
@@ -67,7 +68,7 @@ export function createInspector(
         break;
       case 'normals':
         scene.overrideMaterial = normalMaterial;
-        shadowCatcher.visible = false;
+        desktop.visible = false;
         break;
       default:
         break;

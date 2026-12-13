@@ -27,16 +27,24 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
 
   pmrem.dispose();
 
+  // Key light. Deliberately placed behind and to the right of the cube
+  // (azimuth ~120 deg, i.e. opposite the camera in z) so the shadow it throws
+  // lands *in front of* the cube where the camera can see it. A light on the
+  // camera's side lights R/F nicely but hides the shadow completely behind the
+  // cube — which is what the previous position did.
   const keyLight = new THREE.DirectionalLight(0xfff3e0, 1.45);
-  keyLight.position.set(5.5, 8.5, 6);
+  keyLight.position.set(6.1, 7.1, -3.5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 28;
-  keyLight.shadow.camera.left = -5;
-  keyLight.shadow.camera.right = 5;
-  keyLight.shadow.camera.top = 5;
-  keyLight.shadow.camera.bottom = -5;
+  // The desk now sits far below the cube, so the shadow is projected well past
+  // the orbit centre; the frustum has to cover that offset or the shadow gets
+  // clipped into a hard-edged rectangle.
+  keyLight.shadow.camera.far = 44;
+  keyLight.shadow.camera.left = -9;
+  keyLight.shadow.camera.right = 9;
+  keyLight.shadow.camera.top = 9;
+  keyLight.shadow.camera.bottom = -9;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.02;
   keyLight.shadow.radius = 4;
@@ -56,18 +64,4 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   scene.add(ambient);
 
   return { keyLight, rimLight, bounce, ambient, environment };
-}
-
-/** Invisible plane that only receives shadow, so the cube appears grounded. */
-export function addShadowCatcher(scene: THREE.Scene, y = -1.52): THREE.Mesh {
-  const geometry = new THREE.PlaneGeometry(40, 40);
-  const material = new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.42, transparent: true });
-
-  const plane = new THREE.Mesh(geometry, material);
-  plane.rotation.x = -Math.PI / 2;
-  plane.position.y = y;
-  plane.receiveShadow = true;
-  scene.add(plane);
-
-  return plane;
 }
