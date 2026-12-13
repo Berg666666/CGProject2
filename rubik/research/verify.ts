@@ -15,7 +15,8 @@ import {
   type Move,
 } from '../src/cube/CubeState.ts';
 import { axisRotation, matVec, type Vec3 } from '../src/cube/math.ts';
-import { resolveDragTurn } from '../src/cube/turnPick.ts';import { solveLayerByLayer } from '../src/solver/beginner.ts';
+import { resolveDragTurn } from '../src/cube/turnPick.ts';
+import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
 import { randomScramble } from '../src/app/scramble.ts';
 
