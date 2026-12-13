@@ -8,6 +8,23 @@ export interface PanelHandlers {
   setSpeed(speed: number): void;
   /** Jump the replay cursor to `index` without animating. */
   seek(index: number): void;
+  /** Play or pause the active plan. */
+  playPause(): void;
+  /** Move the cursor by `delta` steps without animating. */
+  step(delta: number): void;
+}
+
+/** One contiguous run of moves, used to colour the timeline. */
+export interface PlanPhase {
+  label: string;
+  length: number;
+}
+
+export interface PlanView {
+  moves: readonly string[];
+  cursor: number;
+  /** Optional stage boundaries; omitted for a plain move list. */
+  phases?: readonly PlanPhase[];
 }
 
 export type SolverKind = 'layer' | 'kociemba';
@@ -30,7 +47,9 @@ export interface Panel {
   setStatus(text: string, tone?: StatusTone): void;
   setMoves(moves: readonly string[]): void;
   /** Shows the solution with `cursor` marking the move about to play. */
-  setPlan(plan: { moves: readonly string[]; cursor: number } | null): void;
+  setPlan(plan: PlanView | null): void;
+  /** Reflects playback state on the play/pause button. */
+  setPlaying(playing: boolean): void;
   getSolver(): SolverKind;
   /** Pass null to leave comparison mode. */
   setCompare(view: CompareView | null): void;
@@ -50,6 +69,11 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const planStrip = require<HTMLElement>('#plan');
   const planTrack = require<HTMLElement>('#plan-track');
   const planCounter = require<HTMLElement>('#plan-counter');
+  const planFirst = require<HTMLButtonElement>('#plan-first');
+  const planPrev = require<HTMLButtonElement>('#plan-prev');
+  const planPlay = require<HTMLButtonElement>('#plan-play');
+  const planNext = require<HTMLButtonElement>('#plan-next');
+  const planLast = require<HTMLButtonElement>('#plan-last');
   const solveButton = require<HTMLButtonElement>('#btn-solve');
   const scrambleButton = require<HTMLButtonElement>('#btn-scramble');
   const compareButton = require<HTMLButtonElement>('#btn-compare');
@@ -81,7 +105,19 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   compareButton.addEventListener('click', () => handlers.compare());
   explodeButton.addEventListener('click', () => handlers.explode());
   resetButton.addEventListener('click', () => handlers.reset());
-  viewSelect.addEventListener('change', () => handlers.setView(viewSelect.value));
+  viewSelect.addEventListener('change', () => {
+    handlers.setView(viewSelect.value);
+    viewSelect.blur();
+  });
+  solverSelect.addEventListener('change', () => solverSelect.blur());
+
+  // Timeline transport. `planRef` is kept in sync in `setPlan`, so the "last"
+  // button always knows how many moves the current solution has.
+  planFirst.addEventListener('click', () => handlers.seek(0));
+  planPrev.addEventListener('click', () => handlers.step(-1));
+  planPlay.addEventListener('click', () => handlers.playPause());
+  planNext.addEventListener('click', () => handlers.step(1));
+  planLast.addEventListener('click', () => handlers.seek(planRef ? planRef.length : 0));
 
   const applySpeed = () => {
     const speed = Number(speedInput.value);
@@ -89,6 +125,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     handlers.setSpeed(speed);
   };
   speedInput.addEventListener('input', applySpeed);
+  speedInput.addEventListener('change', () => speedInput.blur());
   applySpeed();
 
   const paintRow = (row: typeof compareRows.left, data: CompareRow) => {
@@ -102,6 +139,28 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   // Plan strip state, rebuilt only when the plan identity changes.
   let planRef: readonly string[] | null = null;
   let chips: HTMLSpanElement[] = [];
+
+  /** Hues for stage tinting; seven stages of the layer method need seven. */
+  const PHASE_HUES = [212, 244, 276, 308, 340, 20, 52];
+
+  /**
+   * Tints each chip by the stage it belongs to and marks the first chip of a
+   * stage, so "phase 1 then phase 2" is visible at a glance. Chips past the
+   * last phase (when the solver's counts do not add up) stay untinted.
+   */
+  const paintPhases = (labels: readonly string[], phases: readonly PlanPhase[]) => {
+    let index = 0;
+    phases.forEach((phase, phaseIndex) => {
+      const hue = PHASE_HUES[phaseIndex % PHASE_HUES.length];
+      for (let k = 0; k < phase.length && index < labels.length; k++, index++) {
+        const chip = chips[index];
+        chip.dataset.phase = String(phaseIndex);
+        chip.style.setProperty('--phase-hue', String(hue));
+        if (k === 0) chip.dataset.first = 'true';
+        chip.title = `${phase.label} · 回放到第 ${index} 步`;
+      }
+    });
+  };
 
   /** Scrolls just enough to keep the active chip inside the track. */
   const revealChip = (chip: HTMLElement) => {
@@ -164,6 +223,8 @@ export function mountPanel(handlers: PanelHandlers): Panel {
         done.addEventListener('click', () => handlers.seek(plan.moves.length));
         chips.push(done);
 
+        if (plan.phases && plan.phases.length > 0) paintPhases(plan.moves, plan.phases);
+
         planTrack.replaceChildren(...chips);
         planStrip.hidden = false;
       }
@@ -180,7 +241,14 @@ export function mountPanel(handlers: PanelHandlers): Panel {
 
       planCounter.textContent = `${plan.cursor} / ${plan.moves.length}`;
       const active = chips[Math.min(plan.cursor, chips.length - 1)];
-      if (active) revealChip(active);    },
+      if (active) revealChip(active);
+    },
+
+    setPlaying(playing) {
+      planPlay.textContent = playing ? '⏸' : '▶';
+      planPlay.dataset.playing = String(playing);
+      planPlay.setAttribute('aria-label', playing ? '暂停' : '播放');
+    },
 
     setCompare(view) {
       const comparing = view !== null;

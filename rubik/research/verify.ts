@@ -14,10 +14,12 @@ import {
   parseMoves,
   type Move,
 } from '../src/cube/CubeState.ts';
-import { axisRotation, matVec, type Vec3 } from '../src/cube/math.ts';
+import { type Vec3 } from '../src/cube/math.ts';
 import { resolveDragTurn } from '../src/cube/turnPick.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
+import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
+import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
 
 let failures = 0;
@@ -352,6 +354,26 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
     radialAccepted === 0,
     `${radialAccepted} accepted`,
   );
+}
+
+console.log('\n[10] two-phase split marks the real G1 boundary');
+{
+  // `split` must mark the real G1 boundary, so the chip colouring is honest.
+  let badSplit = 0;
+  let notInG1 = 0;
+  for (let i = 0; i < 30; i++) {
+    const state = new CubeState();
+    state.applyMoves(randomScramble());
+    const solution = solveKociemba(state);
+
+    if (solution.split < 0 || solution.split > solution.moves.length) badSplit++;
+
+    const phase1 = state.clone();
+    phase1.applyMoves(solution.moves.slice(0, solution.split));
+    if (!isInG1(coordsOf(FastCube.from(phase1)))) notInG1++;
+  }
+  check('split stays inside the solution', badSplit === 0, `${badSplit} out of range`);
+  check('replaying phase 1 lands in G1', notInG1 === 0, `${notInG1} not in G1`);
 }
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);

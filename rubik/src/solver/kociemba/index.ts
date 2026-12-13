@@ -40,6 +40,8 @@ export function kociembaTables(): KociembaTables | null {
 
 export interface KociembaSolution {
   moves: Move[];
+  /** How many of `moves` belong to phase 1, after merging redundant turns. */
+  split: number;
   /** Length of the phase-1 path into G1. */
   phase1: number;
   /** Length of the phase-2 path inside G1. */
@@ -101,6 +103,7 @@ export function solveKociembaFast(fast: FastCube, options: SolveOptions = {}): K
 
   return {
     moves: raw.moves.map((index) => MOVE_LIST[index]),
+    split: raw.split,
     phase1: raw.phase1,
     phase2: raw.phase2,
     length: raw.moves.length,

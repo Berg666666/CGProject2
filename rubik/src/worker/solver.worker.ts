@@ -63,6 +63,7 @@ ctx.onmessage = (event) => {
         type: 'solved',
         id: data.id,
         moves: solution.moves.map(formatMove),
+        split: solution.split,
         phase1: solution.phase1,
         phase2: solution.phase2,
         length: solution.length,
