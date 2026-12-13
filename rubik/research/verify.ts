@@ -23,6 +23,7 @@ import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts'
 import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
 import { resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
+import { mulberry32 } from './rng.ts';
 
 let failures = 0;
 
@@ -498,6 +499,22 @@ console.log('\n[11] keyboard mapping');
   check('s/c/t reach the three commands',
     key('s').type === 'solve' && key('c').type === 'compare' && key('t').type === 'explode');
   check('an unmapped key does nothing', key('q').type === 'none');
+}
+
+console.log('\n[12] seeded scramble generator');
+{
+  const a = randomScramble({ length: 20, random: mulberry32(12345) });
+  const b = randomScramble({ length: 20, random: mulberry32(12345) });
+  const c = randomScramble({ length: 20, random: mulberry32(54321) });
+
+  check('the same seed reproduces the same scramble', formatMoves(a) === formatMoves(b), formatMoves(a));
+  check('a different seed gives a different scramble', formatMoves(a) !== formatMoves(c));
+
+  let repeats = 0;
+  for (const sequence of [a, c, randomScramble({ length: 40 })]) {
+    for (let i = 1; i < sequence.length; i++) if (sequence[i].face === sequence[i - 1].face) repeats++;
+  }
+  check('no two consecutive moves share a face', repeats === 0, `${repeats} repeats`);
 }
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);

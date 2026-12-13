@@ -116,6 +116,17 @@ export class Comparison {
     return { left: this.left.progress, right: this.right.progress };
   }
 
+  /**
+   * Applies a new speed to both sides without restarting them.
+   *
+   * Each side already scales its own animator by the multiplier, so this only
+   * writes the value; the turn in flight picks it up on its next frame.
+   */
+  setSpeed(speed: number): void {
+    this.left.animator.speed = speed;
+    this.right.animator.speed = speed;
+  }
+
   get finished(): boolean {
     return this.left.done && this.right.done;
   }

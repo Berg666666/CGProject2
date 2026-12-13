@@ -34,6 +34,9 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  /* Layer turning and orbiting are pointer gestures; the browser must not also
+     pan or pinch-zoom the page while a finger drags across the cube. */
+  touch-action: none;
   opacity: 0;
   transition: opacity 0.9s ease;
 }
@@ -488,6 +491,20 @@ body.is-comparing .hud--help,
 body.is-comparing .moves,
 body.is-comparing .plan {
   display: none;
+}
+
+/* While a comparison owns the screen, the main cube is hidden and every
+   command that would rebuild it is a no-op. Dim them so the dead click is
+   visible instead of a control that appears to do nothing. */
+body.is-comparing #btn-solve,
+body.is-comparing #btn-scramble,
+body.is-comparing #btn-reset,
+body.is-comparing #btn-explode,
+body.is-comparing #btn-state,
+body.is-comparing .dock .solver,
+body.is-comparing .hud--tools {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 @keyframes chip-in {
