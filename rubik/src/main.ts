@@ -42,6 +42,18 @@ import { mountPanel, type PlanPhase } from './ui/panel.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('canvas #stage not found');
 
+function requireElement<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`missing element: ${selector}`);
+  return element;
+}
+
+const stateDialog = requireElement<HTMLDialogElement>('#state-dialog');
+const stateForm = requireElement<HTMLFormElement>('#state-form');
+const stateInput = requireElement<HTMLTextAreaElement>('#state-input');
+const stateError = requireElement<HTMLParagraphElement>('#state-error');
+const stateCancel = requireElement<HTMLButtonElement>('#state-cancel');
+
 const renderer = createRenderer(canvas);
 const scene = createScene();
 const camera = createCamera(window.innerWidth / window.innerHeight);
@@ -255,6 +267,11 @@ function togglePlay(): void {
 
 /** Escape: the one "back out" key. Never destructive. */
 function handleEscape(): void {
+  if (stateDialog.open) {
+    stateDialog.close();
+    return;
+  }
+
   // A worker solve is the one state with no visible "pause": cancel it so the
   // cube is usable again instead of being locked until the search finishes.
   if (solving) {
@@ -573,19 +590,43 @@ function loadState(next: CubeState, label: string): void {
   panel.setStatus(solved ? '已还原' : label, solved ? 'solved' : 'idle');
 }
 
-/** Loads a state from a pasted URFDLB facelet string. */
+/** Opens the in-page facelet import dialog, seeded with the current state. */
 function importFacelets(): void {
   if (!canTurn()) return;
 
-  const text = window.prompt('粘贴 54 位面片串（URFDLB 顺序，可含空格）');
-  if (!text) return;
+  stateInput.value = state.toFacelets();
+  stateError.textContent = '';
+  stateDialog.showModal();
+  stateInput.focus();
+  stateInput.select();
+}
 
+function closeImportDialog(): void {
+  if (stateDialog.open) stateDialog.close();
+}
+
+function submitImport(): void {
   try {
-    loadState(fromFacelets(text), '已导入状态');
+    const next = fromFacelets(stateInput.value);
+    closeImportDialog();
+    loadState(next, '已导入状态');
   } catch (error) {
-    panel.setStatus(`状态非法：${(error as Error).message}`, 'busy');
+    stateError.textContent = (error as Error).message;
+    stateInput.focus();
   }
 }
+
+// The dialog is a plain form: Enter inside the textarea inserts a newline (the
+// global shortcut handler ignores text fields), and Import validates before
+// closing so an illegal string keeps the user in the dialog with the reason.
+stateForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  submitImport();
+});
+stateCancel.addEventListener('click', closeImportDialog);
+stateDialog.addEventListener('click', (event) => {
+  if (event.target === stateDialog) closeImportDialog();
+});
 
 /**
  * Restores a cube shared through `#state=<54 位>`. An absent hash is normal;
