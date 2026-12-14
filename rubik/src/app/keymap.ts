@@ -110,9 +110,9 @@ function isFormControl(target: unknown): boolean {
 /**
  * Fields where a literal `?` is text, not a command.
  *
- * The current HUD has no text field (importing a facelet string uses
- * `window.prompt`), but a future one must keep its own `?`; sliders, selects and
- * checkboxes never do.
+ * The current HUD has no always-visible text field (importing a facelet string
+ * opens a modal textarea), but a text entry must keep its own `?`; sliders,
+ * selects and checkboxes never do.
  */
 function isTextEntry(target: unknown): boolean {
   const element = target as { tagName?: string; type?: string } | null | undefined;

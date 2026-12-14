@@ -129,6 +129,28 @@
       </div>
     </footer>
 
+    <dialog class="state-dialog" id="state-dialog" aria-labelledby="state-dialog-title">
+      <form id="state-form" method="dialog">
+        <h2 id="state-dialog-title">导入状态</h2>
+        <p class="state-dialog__hint">
+          粘贴 54 位 URFDLB 面片串（可含空格，大小写不敏感）。当前状态已填入，可直接修改或覆盖粘贴。
+        </p>
+        <textarea
+          id="state-input"
+          rows="4"
+          spellcheck="false"
+          autocomplete="off"
+          aria-describedby="state-error"
+          placeholder="UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB"
+        ></textarea>
+        <p class="state-dialog__error" id="state-error" role="alert"></p>
+        <div class="state-dialog__actions">
+          <button type="button" id="state-cancel">取消</button>
+          <button type="submit" class="primary" id="state-submit">导入</button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
