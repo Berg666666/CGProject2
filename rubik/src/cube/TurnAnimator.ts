@@ -22,6 +22,7 @@ interface ActiveTurn {
   /** Angle it interpolates to, in radians. */
   angleTo: number;
   elapsed: number;
+  /** Base duration at 1x; `speed` is applied when progress is evaluated. */
   duration: number;
   targets: Target[];
 }
@@ -88,7 +89,10 @@ export class TurnAnimator {
     const active = this.active;
     active.elapsed += deltaSeconds * 1000;
 
-    const progress = active.duration <= 0 ? 1 : Math.min(1, active.elapsed / active.duration);
+    // Scale at read time, not when the turn starts: dragging the speed slider
+    // then changes the turn already in flight instead of only the next one.
+    const duration = active.duration / Math.max(this.speed, 0.01);
+    const progress = duration <= 0 ? 1 : Math.min(1, active.elapsed / duration);
     const eased = easeInOutCubic(progress);
     const angle = active.angleFrom + (active.angleTo - active.angleFrom) * eased;
     const rotation = new THREE.Quaternion().setFromAxisAngle(active.axis, angle);
@@ -122,7 +126,8 @@ export class TurnAnimator {
     if (active && active.turn.axis === turn.axis && active.turn.layer === turn.layer) {
       if (active.turn.turns !== 1) return false;
 
-      const progress = active.duration <= 0 ? 1 : Math.min(1, active.elapsed / active.duration);
+      const duration = active.duration / Math.max(this.speed, 0.01);
+      const progress = duration <= 0 ? 1 : Math.min(1, active.elapsed / duration);
       const eased = easeInOutCubic(progress);
       const reached = active.angleFrom + (active.angleTo - active.angleFrom) * eased;
 
@@ -131,7 +136,7 @@ export class TurnAnimator {
       active.angleFrom = reached;
       active.angleTo = THREE.MathUtils.degToRad(turnAngleDegrees(extended));
       active.elapsed = 0;
-      active.duration = (BASE_DURATION_MS * 1.45) / Math.max(this.speed, 0.01);
+      active.duration = BASE_DURATION_MS * 1.45;
       return true;
     }
 
@@ -170,14 +175,13 @@ export class TurnAnimator {
       });
     }
 
-    const duration = next.duration / Math.max(this.speed, 0.01);
     this.active = {
       turn,
       axis,
       angleFrom: 0,
       angleTo: THREE.MathUtils.degToRad(turnAngleDegrees(turn)),
       elapsed: 0,
-      duration,
+      duration: next.duration,
       targets,
     };
   }

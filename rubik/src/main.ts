@@ -23,7 +23,15 @@ import { layerOfSticker } from './cube/turnPick.ts';
 import { TurnAnimator } from './cube/TurnAnimator.ts';
 import { FastCube } from './solver/fastCube.ts';
 import { solveLayerByLayer } from './solver/beginner.ts';
-import { createCamera, createControls, CameraTween, ORBIT_TARGET, VIEW_PRESETS } from './scene/camera.ts';
+import {
+  createCamera,
+  createControls,
+  ensureCameraFits,
+  framingDistance,
+  CameraTween,
+  ORBIT_TARGET,
+  VIEW_PRESETS,
+} from './scene/camera.ts';
 import { createInspector, type InspectMode } from './scene/inspect.ts';
 import { createDesktop } from './scene/desktop.ts';
 import { setupLighting } from './scene/lighting.ts';
@@ -73,6 +81,8 @@ let plan: PlaybackPlan | null = null;
 /** True while the animator is playing `plan` on its own. */
 let playing = false;
 let baseSpeed = 2;
+/** Solutions play faster than manual turns, otherwise 130 moves drag on. */
+const SOLUTION_SPEED_BOOST = 3;
 /** Set while a worker solve is in flight, so input cannot race it. */
 let solving = false;
 /** Clears the worker request in flight; set while solving so Esc can cancel it. */
@@ -80,6 +90,10 @@ let cancelPendingSolve: (() => void) | null = null;
 
 const comparison = new Comparison(scene, view.group);
 const cameraTween = new CameraTween();
+
+// A preset tween must yield the moment the user grabs the camera, otherwise
+// the next frame would overwrite their drag with the interpolated position.
+controls.addEventListener('start', () => cameraTween.cancel(camera, false));
 
 /** 0 = closed, 1 = separated; the loop eases the view towards this. */
 let explodeTarget = 0;
@@ -143,18 +157,23 @@ function applyViewPreset(preset: string): void {
   const entry = VIEW_PRESETS[preset];
   if (!entry) return;
 
-  const target = ORBIT_TARGET.clone().add(
-    new THREE.Vector3(entry.offset[0], entry.offset[1], entry.offset[2]),
-  );
+  const offset = new THREE.Vector3(entry.offset[0], entry.offset[1], entry.offset[2]);
+  const minDistance = framingDistance(camera.aspect);
+  const distance = offset.length();
+  if (distance < minDistance) offset.multiplyScalar(minDistance / distance);
+  const target = ORBIT_TARGET.clone().add(offset);
   cameraTween.start(camera, target);
 }
 
-/** Solutions play faster than manual turns, otherwise 130 moves drag on. */
+function solutionSpeed(): number {
+  return baseSpeed * SOLUTION_SPEED_BOOST;
+}
+
 function applySpeed(): void {
-  animator.speed = baseSpeed * (playing ? 3 : 1);
+  animator.speed = playing ? solutionSpeed() : baseSpeed;
   // Comparison mode owns its own animators, so the slider has to reach them
   // too — otherwise moving it mid-comparison changes nothing.
-  comparison.setSpeed(baseSpeed);
+  comparison.setSpeed(solutionSpeed());
 }
 
 function clearPlan(): void {
@@ -213,6 +232,7 @@ function pausePlan(): void {
   applySpeed();
   panel.setPlaying(false);
   animator.clearQueue();
+  publishHash();
 }
 
 /**
@@ -281,13 +301,18 @@ function toggleHelp(): void {
 }
 
 animator.onTurnApplied = (turn: Turn) => {
-  publishHash();
-
   if (plan) {
     plan.cursor++;
     publishPlan();
+    // A running solution would call replaceState on every step; throttle it
+    // while playing and publish the exact state as soon as playback pauses or
+    // ends (seek and manual turns already publish synchronously).
+    if (playing) scheduleHash();
+    else publishHash();
     return;
   }
+
+  publishHash();
 
   const move = turnToMove(turn);
   const label = formatMove(move);
@@ -310,6 +335,7 @@ animator.onIdle = () => {
   playing = false;
   applySpeed();
   panel.setPlaying(false);
+  publishHash();
 
   const solved = state.isSolved();
   if (solved) {
@@ -337,6 +363,7 @@ function seek(index: number): void {
   state.copyFrom(plan.base);
   state.applyMoves(plan.moves.slice(0, clamped));
   view.sync();
+  view.clearHighlight();
   publishHash();
 
   plan.cursor = clamped;
@@ -359,6 +386,7 @@ function scramble(): void {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -391,6 +419,7 @@ function solve(): void {
 
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -475,6 +504,7 @@ function reset(): void {
   clearPlan();
   state.reset();
   view.sync();
+  view.clearHighlight();
   publishHash();
   history.length = 0;
   panel.setMoves(history);
@@ -483,6 +513,8 @@ function reset(): void {
 
 /** Facelet string last written to the URL hash, so unchanged states do nothing. */
 let lastHashFacelets = '';
+/** Pending throttled hash write, cancelled by an immediate publish. */
+let hashTimer: number | null = null;
 
 /**
  * Mirrors the cube into the URL hash (`#state=<54 位>`), or clears it when the
@@ -490,6 +522,11 @@ let lastHashFacelets = '';
  * adds a history entry, so playback cannot flood the back button.
  */
 function publishHash(): void {
+  if (hashTimer !== null) {
+    window.clearTimeout(hashTimer);
+    hashTimer = null;
+  }
+
   const facelets = state.toFacelets();
   if (facelets === lastHashFacelets) return;
   lastHashFacelets = facelets;
@@ -499,6 +536,15 @@ function publishHash(): void {
     '',
     facelets === SOLVED_FACELETS ? base : `${base}#state=${facelets}`,
   );
+}
+
+/** Coalesces hash writes during playback to a few per second instead of one per move. */
+function scheduleHash(): void {
+  if (hashTimer !== null) return;
+  hashTimer = window.setTimeout(() => {
+    hashTimer = null;
+    publishHash();
+  }, 200);
 }
 
 /** The facelet string carried by the URL hash, or null when there is none. */
@@ -515,6 +561,7 @@ function hashState(): string | null {
 function loadState(next: CubeState, label: string): void {
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -716,11 +763,12 @@ async function startCompare(): Promise<void> {
         from: snapshot,
         moves: twoPhaseSolution.moves.map(parseMove),
       },
-      baseSpeed,
+      solutionSpeed(),
     );
 
     compareKey = '';
     compareReported = false;
+    cameraTween.cancel(camera);
     widenForCompare();
     panel.setCompare(comparison.progress);
     panel.setStatus(
@@ -744,6 +792,7 @@ async function startCompare(): Promise<void> {
 function exitCompare(): void {
   if (!comparison.active) return;
   comparison.stop();
+  view.clearHighlight();
   panel.setCompare(null);
   compareKey = '';
   compareReported = false;
@@ -767,6 +816,7 @@ let mergingTap = false;
 function turn(move: Move, merge = false): void {
   if (!canTurn()) return;
   collapseExplode();
+  view.clearHighlight();
 
   // A manual turn means "I take over". Cancelling drops the rest of the queued
   // solution; without it the remaining moves keep playing behind the input for
@@ -834,6 +884,7 @@ bindKeyboard({
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
+  ensureCameraFits(camera, camera.aspect);
   camera.updateProjectionMatrix();
   // Re-read the pixel ratio too: moving the window to another monitor or
   // zooming the page changes it, and a stale value renders either blurry or

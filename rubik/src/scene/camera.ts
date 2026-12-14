@@ -1,13 +1,43 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-export function createCamera(aspect: number): THREE.PerspectiveCamera {  const camera = new THREE.PerspectiveCamera(40, aspect, 0.1, 120);
-  camera.position.set(5.0, 4.25, 6.35);
+/** Orbit centre. Kept slightly below the cube so the model clears the dock. */
+export const ORBIT_TARGET = new THREE.Vector3(0, -0.42, 0);
+
+const CAMERA_FOV = 40;
+const BASE_POSITION = new THREE.Vector3(5.0, 4.25, 6.35);
+const BASE_OFFSET = BASE_POSITION.clone().sub(ORBIT_TARGET);
+const BASE_DISTANCE = BASE_OFFSET.length();
+const BASE_DIRECTION = BASE_OFFSET.clone().normalize();
+
+/** Half-width of world space that has to stay visible around the cube. */
+const FIT_HALF_WIDTH = 2.35;
+
+/** Distance that keeps the cube inside a narrow portrait viewport. */
+export function framingDistance(aspect: number): number {
+  const tanHalfV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
+  return FIT_HALF_WIDTH / (tanHalfV * Math.max(aspect, 0.05));
+}
+
+export function createCamera(aspect: number): THREE.PerspectiveCamera {
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, aspect, 0.1, 120);
+  const distance = Math.max(BASE_DISTANCE, framingDistance(aspect));
+  camera.position.copy(ORBIT_TARGET).addScaledVector(BASE_DIRECTION, distance);
   return camera;
 }
 
-/** Orbit centre. Kept slightly below the cube so the model clears the dock. */
-export const ORBIT_TARGET = new THREE.Vector3(0, -0.42, 0);
+/**
+ * Pulls the camera back if the viewport became too narrow to frame the cube
+ * horizontally. Never zooms in, so the user's current distance is preserved
+ * unless it would clip the model.
+ */
+export function ensureCameraFits(camera: THREE.PerspectiveCamera, aspect: number): void {
+  const offset = camera.position.clone().sub(ORBIT_TARGET);
+  const distance = offset.length();
+  const needed = framingDistance(aspect);
+  if (distance >= needed) return;
+  camera.position.copy(ORBIT_TARGET).addScaledVector(offset.normalize(), needed);
+}
 
 /** Distances from the orbit centre for the preset views. */
 export const VIEW_PRESETS: Record<string, { label: string; offset: [number, number, number] }> = {
@@ -50,9 +80,13 @@ export class CameraTween {
     if (t >= 1) this.duration = 0;
   }
 
-  /** Snaps when something else takes over, e.g. a compare-mode widen. */
-  cancel(camera: THREE.PerspectiveCamera): void {
-    if (this.active) camera.position.copy(this.to);
+  /**
+   * Stops the tween. By default it snaps to the destination (something else is
+   * taking over, e.g. a compare-mode widen); pass `snap = false` when the user
+   * interrupts the move themselves, so their drag starts from the current view.
+   */
+  cancel(camera: THREE.PerspectiveCamera, snap = true): void {
+    if (snap && this.active) camera.position.copy(this.to);
     this.duration = 0;
   }
 
@@ -70,7 +104,8 @@ export function createControls(camera: THREE.PerspectiveCamera, element: HTMLEle
   controls.rotateSpeed = 0.85;
   controls.zoomSpeed = 0.8;
   controls.minDistance = 5;
-  controls.maxDistance = 16;
+  // Wide enough for portrait framing (320 px wide) and compare-mode zoom-out.
+  controls.maxDistance = 18;
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI - 0.18;
 
