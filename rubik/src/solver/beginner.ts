@@ -52,10 +52,11 @@ const MIDDLE_EDGES = [8, 9, 10, 11];
 
 const ALL_MOVES = MOVE_LIST.map((_, i) => i);
 
-/** Clockwise neighbour when looking at the cube from above. */
-const CLOCKWISE: Record<Face, Face> = { F: 'R', R: 'B', B: 'L', L: 'F', U: 'U', D: 'D' };
-
-/** Rotation about +y that sends F to the k-th side face. */
+/**
+ * Rotation about +y by 90°: F -> R -> B -> L -> F, also the clockwise neighbour
+ * of each side face seen from above. Used both by `rotY` (renaming faces) and
+ * by the middle-edge insert choice, so the two can never disagree.
+ */
 const ROT_Y: Record<Face, Face> = { F: 'R', R: 'B', B: 'L', L: 'F', U: 'U', D: 'D' };
 const SIDE_ORDER: readonly Face[] = ['F', 'R', 'B', 'L'];
 
@@ -293,7 +294,7 @@ function solveMiddleEdges(cube: FastCube, apply: Apply): void {
     const at = cube.edgeSlot(piece);
     const matched = sideFaceOfUSlot(at)!;
     const other = cube.edgeColorAt(at, 0);
-    const insert = CLOCKWISE[matched] === other
+    const insert = ROT_Y[matched] === other
       ? RIGHT_INSERTS[sideIndex(matched)]
       : LEFT_INSERTS[sideIndex(matched)];
 
