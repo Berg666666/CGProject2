@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FACES, FACE_NORMAL, type CubieState, type Face } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
+import { withHighlight, type StickerHighlight } from '../scene/highlight.ts';
 
 /** Sticker colours, chosen so they survive ACES tone mapping unwashed. */
 export const STICKER_COLORS: Record<Face, number> = {
@@ -32,7 +33,10 @@ const bodyMaterial = new THREE.MeshPhysicalMaterial({
 
 const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
 
-function stickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
+/** Colour of the hover rim; the HUD accent, so the cue matches the UI. */
+const HIGHLIGHT_COLOR = 0x6f9bff;
+
+function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
   let material = stickerMaterials.get(face);
   if (!material) {
     material = new THREE.MeshPhysicalMaterial({
@@ -46,6 +50,21 @@ function stickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
     stickerMaterials.set(face, material);
   }
   return material;
+}
+
+/**
+ * One material per sticker, so each can carry its own highlight amount.
+ *
+ * The clone is cheap (the geometry and the six base materials stay shared) and
+ * all 54 clones compile into a single program; see `withHighlight`.
+ */
+function createStickerMaterial(face: Face): {
+  material: THREE.MeshPhysicalMaterial;
+  highlight: StickerHighlight;
+} {
+  const material = baseStickerMaterial(face).clone();
+  const highlight = withHighlight(material, STICKER_SIZE / 2, HIGHLIGHT_COLOR);
+  return { material, highlight };
 }
 
 /** Rotation that maps the sticker's local +Z axis onto the face normal. */
@@ -79,12 +98,15 @@ export function createCubie(cubie: CubieState): THREE.Group {
     // A sticker only exists if the piece touches that face in its home slot.
     if (normal[0] * cubie.home[0] + normal[1] * cubie.home[1] + normal[2] * cubie.home[2] !== 1) continue;
 
-    const sticker = new THREE.Mesh(stickerGeometry, stickerMaterial(face));
+    const { material, highlight } = createStickerMaterial(face);
+    const sticker = new THREE.Mesh(stickerGeometry, material);
     sticker.position.set(normal[0] * STICKER_OFFSET, normal[1] * STICKER_OFFSET, normal[2] * STICKER_OFFSET);
     sticker.quaternion.copy(faceQuaternion(face));
     sticker.receiveShadow = true;
     // Picking needs the sticker's outward direction in the piece's own frame.
     sticker.userData.localNormal = normal;
+    // The view eases this per sticker; see `CubeView.update`.
+    sticker.userData.highlight = highlight;
     group.add(sticker);
   }
 

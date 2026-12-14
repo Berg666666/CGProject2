@@ -56,6 +56,11 @@ export interface DragTurnConfig {
   onMove: (move: Move) => void;
   /** True while a solution is playing or the solver is busy. */
   blocked: () => boolean;
+  /**
+   * Sticker under the pointer (or null when the ray misses the cube), used for
+   * the hover cue. Only fires for mouse pointers and never while blocked.
+   */
+  onHover?: (pick: { cubieIndex: number; localNormal: Vec3 } | null) => void;
 }
 
 interface Grab {
@@ -300,12 +305,19 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     if (!grab) {
       // Hover affordance, re-checked only once the pointer has moved far enough
       // to possibly change the answer.
-      if (event.pointerType !== 'mouse' || config.blocked()) return;
+      if (event.pointerType !== 'mouse' || config.blocked()) {
+        config.onHover?.(null);
+        return;
+      }
       const moved = Math.hypot(event.clientX - lastHoverX, event.clientY - lastHoverY);
       if (moved < HOVER_RECHECK_PX) return;
       lastHoverX = event.clientX;
       lastHoverY = event.clientY;
-      element.style.cursor = pickAt(event.clientX, event.clientY) ? 'grab' : '';
+      const picked = pickAt(event.clientX, event.clientY);
+      element.style.cursor = picked ? 'grab' : '';
+      config.onHover?.(
+        picked ? { cubieIndex: picked.cubieIndex, localNormal: picked.localNormal } : null,
+      );
       return;
     }
 
@@ -336,6 +348,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
   const onPointerLeave = () => {
     if (!grab) element.style.cursor = '';
+    config.onHover?.(null);
   };
 
   window.addEventListener('pointerdown', onPointerDown, true);

@@ -56,6 +56,32 @@ export function faceForLayer(axis: 0 | 1 | 2, layer: 1 | -1): Face | null {
   return null;
 }
 
+/** Axis and side of the slice a sticker belongs to. */
+export interface StickerLayer {
+  axis: 0 | 1 | 2;
+  layer: 1 | -1;
+}
+
+/**
+ * The layer whose rotation would move a sticker, from the sticker's world
+ * normal alone (the drag direction plays no part).
+ *
+ * Hover highlighting and `resolveDragTurn` both come through here, so the layer
+ * the cursor promises is by construction the layer a drag will turn.
+ */
+export function layerOfSticker(rot: Mat3, localNormal: Vec3): StickerLayer | null {
+  const normal = matVec(rot, localNormal);
+
+  let axis: 0 | 1 | 2 = 0;
+  for (let i = 1; i < 3; i++) {
+    if (Math.abs(normal[i]) > Math.abs(normal[axis])) axis = i as 0 | 1 | 2;
+  }
+
+  const value = normal[axis];
+  if (Math.abs(value) < 0.5) return null;
+  return { axis, layer: value > 0 ? 1 : -1 };
+}
+
 /**
  * Minimum in-plane distance from the rotation axis for the drag sign to be
  * trustworthy.
@@ -261,15 +287,11 @@ export function resolveDragTurn(
   if (!direction) return null;
 
   // The sticker's outward normal is axis-aligned; it names both the axis and
-  // which side of that axis the layer sits on.
-  let axis: 0 | 1 | 2 = 0;
-  for (let i = 1; i < 3; i++) {
-    if (Math.abs(normal[i]) > Math.abs(normal[axis])) axis = i as 0 | 1 | 2;
-  }
-  const sign = normal[axis];
-  if (Math.abs(sign) < 0.5) return null;
-
-  const layer: 1 | -1 = sign > 0 ? 1 : -1;
+  // which side of that axis the layer sits on. Shared with the hover cue so
+  // "the layer the cursor promises" and "the layer a drag turns" cannot drift.
+  const layerInfo = layerOfSticker(cubie.rot, localNormal);
+  if (!layerInfo) return null;
+  const { axis, layer } = layerInfo;
 
   // Distance from the rotation axis (a line through the origin along `normal`).
   // Too close and the sign below would be noise, not intent.

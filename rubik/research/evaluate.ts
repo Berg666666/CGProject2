@@ -14,6 +14,7 @@
  * report can be reproduced: `npm run evaluate -- 800 --seed 539365921`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { arch, cpus, platform, totalmem } from 'node:os';
 import { CubeState, formatMoves } from '../src/cube/CubeState.ts';
 import { solveLayerByLayer, type Solution } from '../src/solver/beginner.ts';
 import { prepareKociemba, solveKociemba, type KociembaSolution } from '../src/solver/kociemba/index.ts';
@@ -71,6 +72,21 @@ function fmt(value: number, digits = 1): string {
 }
 
 console.log(`\n三阶魔方求解器评测 · ${TRIALS} 个随机 20 步打乱 · 种子 ${SEED}\n`);
+
+/**
+ * Timings are machine-dependent, so the report needs to know where a number
+ * came from. Recording the environment here means the JSON a chart is built
+ * from also states the hardware it was produced on.
+ */
+const environment = {
+  node: process.version,
+  platform: `${platform()} ${arch()}`,
+  cpu: cpus()[0]?.model.trim() ?? 'unknown',
+  cores: cpus().length,
+  memoryGb: Math.round(totalmem() / 1e9),
+};
+
+console.log(`运行环境 ${environment.node} · ${environment.platform} · ${environment.cpu} · ${environment.cores} 线程\n`);
 
 // ------------------------------------------------------------------ tables
 
@@ -209,6 +225,7 @@ const payload = {
   trials: TRIALS,
   seed: SEED,
   generatedAt: new Date().toISOString(),
+  environment,
   tables: { buildMs, bytes: tables.stats.bytes, diameters: tables.stats.diameters },
   summary: {
     layer: {

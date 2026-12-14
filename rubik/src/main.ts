@@ -18,6 +18,7 @@ import {
 } from './cube/CubeState.ts';
 import { CubeView } from './cube/CubeView.ts';
 import { fromFacelets } from './cube/codec.ts';
+import { layerOfSticker } from './cube/turnPick.ts';
 import { TurnAnimator } from './cube/TurnAnimator.ts';
 import { FastCube } from './solver/fastCube.ts';
 import { solveLayerByLayer } from './solver/beginner.ts';
@@ -26,6 +27,7 @@ import { createInspector, type InspectMode } from './scene/inspect.ts';
 import { createDesktop } from './scene/desktop.ts';
 import { setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
+import { mountStats } from './scene/stats.ts';
 import { mountPanel, type PlanPhase } from './ui/panel.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
@@ -39,6 +41,12 @@ const controls = createControls(camera, canvas);
 const rig = setupLighting(scene, renderer);
 const desktop = createDesktop(scene);
 const inspector = createInspector(scene, rig, desktop.group);
+const frameStats = mountStats('#stats');
+
+// Comparison mode renders the scene twice per frame and the shadow pass renders
+// it again; with the default auto-reset `info.render.calls` would only describe
+// the last of those passes. Reset by hand once per frame instead.
+renderer.info.autoReset = false;
 
 const state = new CubeState();
 const view = new CubeView(state);
@@ -523,6 +531,8 @@ async function startCompare(): Promise<void> {
   solving = true;
   collapseExplode();
   animator.cancel();
+  // The main cube is about to be hidden, so its hover cue has to go with it.
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -627,6 +637,16 @@ bindDragTurn({
   view,
   onMove: (move) => turn(move),
   blocked: () => !canTurn() || animator.isBusy,
+  // Hovering promises a layer; the cue has to name the same layer a drag would
+  // turn, so both go through `layerOfSticker`.
+  onHover: (pick) => {
+    if (!pick) {
+      view.clearHighlight();
+      return;
+    }
+    const cubie = state.cubies[pick.cubieIndex];
+    view.highlightLayer(cubie ? layerOfSticker(cubie.rot, pick.localNormal) : null);
+  },
 });
 
 bindKeyboard({
@@ -653,6 +673,10 @@ bindKeyboard({
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  // Re-read the pixel ratio too: moving the window to another monitor or
+  // zooming the page changes it, and a stale value renders either blurry or
+  // needlessly expensive.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
 
@@ -661,7 +685,10 @@ timer.connect(document);
 
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
-  const delta = Math.min(timer.getDelta(), 0.05);
+  // The raw delta feeds the stats HUD; the simulation clamps it so a long tab
+  // switch cannot teleport an animation.
+  const rawDelta = timer.getDelta();
+  const delta = Math.min(rawDelta, 0.05);
 
   if (comparison.active) {
     comparison.update(delta);
@@ -681,22 +708,31 @@ renderer.setAnimationLoop((timestamp) => {
         'solved',
       );
     }
-    return;
+  } else {
+    animator.update(delta);
+    cameraTween.update(camera, delta);
+
+    // A hover cue only tells the truth while a gesture can act on it; playback,
+    // a solve or a comparison would leave the rim promising a turn that the
+    // next press will not perform.
+    if (solving || animator.isBusy) view.clearHighlight();
+    view.update(delta);
+
+    // Explode is eased in the render loop rather than inside the view, so the
+    // view stays a pure mirror of the logical state.
+    if (!animator.isBusy && view.explode !== explodeTarget) {
+      const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
+      view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
+      view.sync();
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
   }
 
-  animator.update(delta);
-  cameraTween.update(camera, delta);
-
-  // Explode is eased in the render loop rather than inside the view, so the
-  // view stays a pure mirror of the logical state.
-  if (!animator.isBusy && view.explode !== explodeTarget) {
-    const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
-    view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
-    view.sync();
-  }
-
-  controls.update();
-  renderer.render(scene, camera);
+  const { calls, triangles } = renderer.info.render;
+  frameStats.sample(rawDelta, calls, triangles);
+  renderer.info.reset();
 });
 
 panel.setStatus('已还原', 'solved');
@@ -724,6 +760,8 @@ if (import.meta.env.DEV) {
     startCompare: () => startCompare(),
     exitCompare: () => exitCompare(),
     seek: (index: number) => seek(index),
+    /** Hover cue, exposed so a headless check can assert the layer it lights. */
+    highlightLayer: (layer: { axis: 0 | 1 | 2; layer: 1 | -1 } | null) => view.highlightLayer(layer),
     applyMovesNow: (text: string) => {
       animator.cancel();
       clearPlan();
@@ -768,9 +806,13 @@ if (import.meta.env.DEV) {
   // logical state, over the solved cube and a batch of random scrambles.
   if (new URLSearchParams(location.search).has('check')) {
     void (async () => {
-      const { checkRenderedFaces, checkDesktopShadow } = await loadCheck();
+      const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible } = await loadCheck();
       const results: string[] = [];
       let total = 0;
+
+      // The colour check compares pixel hues against the logical state, so a
+      // rim left over from a hover would read as a wrong sticker colour.
+      view.clearHighlight();
 
       for (let i = 0; i < 6; i++) {
         const moves = i === 0 ? [] : randomScramble();
@@ -788,6 +830,16 @@ if (import.meta.env.DEV) {
       state.reset();
       view.sync();
       results.forEach((line) => console.log(line));
+
+      // The hover rim lives in injected GLSL: it can fail to compile (three
+      // logs and drops it) or compile but never leave zero. Both are invisible
+      // in code review, so the check renders the same frame twice.
+      const highlight = checkHighlightVisible(renderer, scene, view, { axis: 0, layer: 1 });
+      if (!highlight.ok) total++;
+      results.push(
+        `悬停高亮 → ${highlight.ok ? 'ok' : 'invisible'}（${highlight.changedPixels} px 变化，${highlight.litPieces} 块）`,
+      );
+      console.log(results[results.length - 1]);
 
       // Comparison mode: both sides must reach the solved state.
       state.applyMoves(randomScramble());

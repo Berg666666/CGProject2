@@ -21,6 +21,10 @@
       <div class="status" id="status" data-tone="solved" role="status" aria-live="polite">已还原</div>
     </header>
 
+    <!-- Frame budget and draw calls; aria-hidden because a value that changes
+         four times a second is noise for a screen reader. -->
+    <div class="hud hud--stats" id="stats" aria-hidden="true"></div>
+
     <aside class="hud hud--help">
       <h2>操作</h2>
       <dl>
