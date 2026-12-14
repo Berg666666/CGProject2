@@ -34,6 +34,16 @@ export interface SearchLimits {
   maxPhase1Depth: number;
   /** Wall-clock budget in milliseconds; the best result so far is returned. */
   maxMs: number;
+  /**
+   * Give phase 2 the whole 18-move budget instead of `targetLength - depth`.
+   *
+   * The default (false) is what makes the search *target driven*: a phase-1
+   * leaf is only expanded when a tail short enough to fit `targetLength` could
+   * still exist, so the search cannot "waste" its first hit on a long tail and
+   * then fail to improve on it. Pass true for a fallback pass that accepts any
+   * solution at all, which is what a state without a ≤target answer needs.
+   */
+  acceptAboveTarget?: boolean;
 }
 
 export const DEFAULT_LIMITS: SearchLimits = {
@@ -54,6 +64,8 @@ export interface RawSolution {
   elapsedMs: number;
   /** True when the node budget stopped the search before exhausting it. */
   truncated: boolean;
+  /** True when a fallback pass had to accept a solution above the target. */
+  fallback?: boolean;
 }
 
 /**
@@ -205,7 +217,14 @@ export function searchTwoPhase(
 
     if (depth === maxDepth) {
       if (twist === 0 && flip === 0 && slice === SLICE_SOLVED) {
-        const room = bestLength === Infinity ? 18 : bestLength - 1 - depth;
+        // Strict mode trades phase-2 breadth for target awareness: a tail
+        // longer than `targetLength - depth` could never beat the target, so
+        // spending nodes on it only delays the search. Once a solution is in
+        // hand, `bestLength - 1` keeps every later leaf strictly improving.
+        const room =
+          bestLength === Infinity
+            ? (limits.acceptAboveTarget ? 18 : limits.targetLength - depth)
+            : bestLength - 1 - depth;
         if (room >= 0) {
           const tail = phase2(room, lastFace);
           if (tail && depth + tail.length < bestLength) {

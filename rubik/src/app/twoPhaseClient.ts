@@ -33,7 +33,19 @@ type WorkerMessage =
 interface Pending {
   resolve: (value: TwoPhaseSolution) => void;
   reject: (error: Error) => void;
+  /** Cleared on settle; see `DEFAULT_TIMEOUT_MS`. */
+  timer: ReturnType<typeof setTimeout>;
 }
+
+/**
+ * How long a single solve may take before the client gives up on the worker.
+ *
+ * The worker's own budget is per pass (`DEFAULT_BUDGET_MS` in the solver) and
+ * the fallback ladder can run up to four passes plus the one-off table build,
+ * so a healthy worst case is around 13 s; 30 s therefore only fires when the
+ * worker is gone (crashed silently, or the tab was suspended mid-postMessage).
+ */
+const DEFAULT_TIMEOUT_MS = 30_000;
 
 export class TwoPhaseClient {
   onProgress: ((label: string, fraction: number) => void) | null = null;
@@ -49,12 +61,24 @@ export class TwoPhaseClient {
     this.ensureWorker();
   }
 
-  solve(cube: FastCube): Promise<TwoPhaseSolution> {
+  /**
+   * Solves on the worker. Rejects if the worker does not answer within
+   * `timeoutMs`, so a lost worker cannot leave the UI in "搜索中…" forever.
+   */
+  solve(cube: FastCube, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<TwoPhaseSolution> {
     const worker = this.ensureWorker();
     const id = this.nextId++;
 
     return new Promise<TwoPhaseSolution>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return;
+        reject(new Error(`两阶段求解超时（${Math.round(timeoutMs / 1000)} 秒无响应）`));
+        // A worker that missed its own budget cannot be trusted with the next
+        // request: drop it so the following solve starts a fresh one.
+        this.fail(new Error('solver worker stopped answering'));
+      }, timeoutMs);
+
+      this.pending.set(id, { resolve, reject, timer });
       worker.postMessage({ type: 'solve', id, ...cube.toArrays() });
     });
   }
@@ -69,7 +93,10 @@ export class TwoPhaseClient {
    * UI on a promise that can never settle.
    */
   private fail(error: Error): void {
-    for (const [, pending] of this.pending) pending.reject(error);
+    for (const [, pending] of this.pending) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
     this.pending.clear();
     this.worker?.terminate();
     this.worker = null;
@@ -110,6 +137,7 @@ export class TwoPhaseClient {
         const pending = this.pending.get(message.id);
         if (!pending) return;
         this.pending.delete(message.id);
+        clearTimeout(pending.timer);
         pending.resolve({
           moves: message.moves,
           split: message.split,
@@ -132,6 +160,7 @@ export class TwoPhaseClient {
         const pending = this.pending.get(message.id);
         if (!pending) return;
         this.pending.delete(message.id);
+        clearTimeout(pending.timer);
         pending.reject(error);
       }
     }

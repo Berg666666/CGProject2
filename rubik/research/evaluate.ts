@@ -44,6 +44,8 @@ interface Sample {
   twoPhaseNodes: number;
   phase1: number;
   phase2: number;
+  /** True when the target-driven pass missed and a looser rung answered. */
+  fallback: boolean;
 }
 
 function percentile(values: number[], p: number): number {
@@ -107,6 +109,9 @@ console.log(`  各表直径 ${diameters}\n`);
 const samples: Sample[] = [];
 let failures = 0;
 let replayFailures = 0;
+/** Solutions whose length contradicts the rung that produced them. */
+let ladderViolations = 0;
+const TARGET = 20;
 
 for (let i = 0; i < TRIALS; i++) {
   const scramble = randomScramble({ random });
@@ -142,6 +147,11 @@ for (let i = 0; i < TRIALS; i++) {
     if (!replay.isSolved()) replayFailures++;
   }
 
+  // The solver reports which rung answered. A target-driven answer that is
+  // longer than the target would mean the ladder's bookkeeping is wrong, which
+  // no statistic in the report would otherwise reveal.
+  if (!twoPhase.fallback && twoPhase.length > TARGET) ladderViolations++;
+
   samples.push({
     scrambleLength: scramble.length,
     layerMoves: layer.moves.length,
@@ -152,6 +162,7 @@ for (let i = 0; i < TRIALS; i++) {
     twoPhaseNodes: twoPhase.nodes,
     phase1: twoPhase.phase1,
     phase2: twoPhase.phase2,
+    fallback: twoPhase.fallback,
   });
 
   if ((i + 1) % 25 === 0) process.stdout.write(`  已完成 ${i + 1}/${TRIALS}\n`);
@@ -204,6 +215,13 @@ console.log(
   `阶段一 ${fmt(mean(samples.map((s) => s.phase1)))} 步 · 阶段二 ${fmt(mean(samples.map((s) => s.phase2)))} 步`,
 );
 
+const fallbackCount = samples.filter((s) => s.fallback).length;
+console.log(
+  `\n阶梯兜底：${fallbackCount}/${samples.length}（${fmt((100 * fallbackCount) / samples.length)}%）` +
+    ` · 其中 ≤${TARGET} 步 ${fallbackCount === 0 ? 0 : samples.filter((s) => s.fallback && s.twoPhaseMoves <= TARGET).length} 条` +
+    ` · 目标驱动解全部 ≤${TARGET} 步：${ladderViolations === 0 ? '是' : `否（${ladderViolations} 条违反）`}`,
+);
+
 console.log('\n## 层先法各阶段平均步数\n');
 const stageNames = ['底面十字', '底面角块', '中层棱块', '顶层棱块翻色', '顶层角块翻色', '顶层角块归位', '顶层棱块归位'];
 console.log('| 阶段 | 平均步数 |');
@@ -216,8 +234,10 @@ stageNames.forEach((name, i) => {
 const speedup = mean(layerMoves) / Math.max(0.001, mean(twoPhaseMoves));
 console.log(`\n**两阶段相对层先法的步数比：1 : ${fmt(speedup, 1)}**`);
 
-if (failures > 0 || replayFailures > 0) {
-  console.log(`\n失败 ${failures} 次，回放校验失败 ${replayFailures} 次`);
+if (failures > 0 || replayFailures > 0 || ladderViolations > 0) {
+  console.log(
+    `\n失败 ${failures} 次，回放校验失败 ${replayFailures} 次，阶梯不变量违反 ${ladderViolations} 次`,
+  );
 }
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -247,6 +267,9 @@ const payload = {
       p95Ms: percentile(twoPhaseTimes, 0.95),
       p99Ms: percentile(twoPhaseTimes, 0.99),
       meanNodes: mean(twoPhaseNodes),
+      fallbackCount,
+      target: TARGET,
+      ladderViolations,
     },
     failures,
     replayFailures,

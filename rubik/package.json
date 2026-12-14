@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.research.json",
     "check": "tsc -p tsconfig.research.json && node --experimental-strip-types research/verify.ts",
+    "stress": "node --experimental-strip-types research/stress.ts",
     "evaluate": "node --experimental-strip-types research/evaluate.ts"
   },
   "devDependencies": {
