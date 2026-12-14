@@ -27,15 +27,18 @@
         <div><dt>左键拖拽魔方</dt><dd>转动该层</dd></div>
         <div><dt>右键拖拽</dt><dd>旋转视角</dd></div>
         <div><dt>滚轮</dt><dd>缩放</dd></div>
-        <div><dt>U D L R F B</dt><dd>顺时针转层</dd></div>
+        <div><dt>Q E W A S D</dt><dd>顺时针转层</dd></div>
         <div><dt>Shift + 键</dt><dd>逆时针转层</dd></div>
-        <div><dt>2</dt><dd>双转待命（如 R2）</dd></div>
-        <div><dt>Space</dt><dd>播放 / 暂停（无解时打乱）</dd></div>
-        <div><dt>← → / PgUp PgDn</dt><dd>单步 / ±10 步</dd></div>
+        <div><dt>R / F</dt><dd>打乱 / 复位</dd></div>
+        <div><dt>Space</dt><dd>播放 / 暂停</dd></div>
+        <div><dt>← →</dt><dd>单步</dd></div>
+        <div><dt>PgUp PgDn</dt><dd>±10 步</dd></div>
         <div><dt>Home End</dt><dd>跳首 / 尾</dd></div>
-        <div><dt>[ ]</dt><dd>回放速度</dd></div>
-        <div><dt>S / C / T</dt><dd>求解 / 对比 / 爆炸</dd></div>
-        <div><dt>V / Esc</dt><dd>切换视角 / 退出对比</dd></div>
+        <div><dt>↑ ↓</dt><dd>回放速度</dd></div>
+        <div><dt>Enter</dt><dd>求解</dd></div>
+        <div><dt>V</dt><dd>切换视角</dd></div>
+        <div><dt>B</dt><dd>爆炸视图</dd></div>
+        <div><dt>X / Esc</dt><dd>对比 / 退出对比</dd></div>
         <div><dt>?</dt><dd>收起本卡片</dd></div>
       </dl>
     </aside>
@@ -88,10 +91,10 @@
       <div class="moves" id="moves"></div>
       <div class="dock">
         <button id="btn-solve" type="button" class="primary">
-          求解 <kbd>S</kbd>
+          求解 <kbd>Enter</kbd>
         </button>
         <button id="btn-compare" type="button">
-          对比 <kbd>C</kbd>
+          对比 <kbd>X</kbd>
         </button>
         <label class="solver">
           <span>解法</span>
@@ -103,7 +106,7 @@
         <button id="btn-scramble" type="button">打乱</button>
         <button id="btn-reset" type="button">复位</button>
         <button id="btn-explode" type="button">
-          爆炸 <kbd>T</kbd>
+          爆炸 <kbd>B</kbd>
         </button>
         <label class="solver">
           <span>视角</span>

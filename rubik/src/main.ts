@@ -10,6 +10,7 @@ import {
   SOLVED_FACELETS,
   formatMove,
   formatMoves,
+  moveToTurn,
   parseMoves,
   turnToMove,
   type Move,
@@ -203,15 +204,16 @@ function pausePlan(): void {
 }
 
 /**
- * Space. With a plan on screen it is play/pause; with nothing to play it
- * scrambles. Comparison mode owns playback while it runs, so Space is left
- * alone there and Escape is the single way out.
+ * Space: play / pause only. Scrambling moved to `R` so the most-used key is a
+ * single deliberate press rather than a side effect of "nothing to play yet".
+ * Comparison mode owns playback while it runs, so Space is left alone there and
+ * Escape is the single way out.
  */
 function togglePlay(): void {
   if (solving || comparison.active) return;
 
   if (!plan) {
-    scramble();
+    panel.setStatus('还没有可回放的解法：Enter 求解，R 打乱，F 复位', 'idle');
     return;
   }
 
@@ -251,6 +253,10 @@ function cycleView(): void {
 }
 
 function toggleHelp(): void {
+  // Comparison mode hides the card with CSS, so toggling there would look like
+  // a dead key and would leave the card hidden after the comparison ends.
+  if (comparison.active) return;
+
   const visible = panel.toggleHelp();
   panel.setStatus(visible ? '快捷键已展开' : '快捷键已收起（按 ? 恢复）', 'idle');
 }
@@ -262,7 +268,20 @@ animator.onTurnApplied = (turn: Turn) => {
     return;
   }
 
-  history.push(formatMove(turnToMove(turn)));
+  const move = turnToMove(turn);
+  const label = formatMove(move);
+  const last = history[history.length - 1];
+
+  // Two presses of one face within the double-press window are one 180° turn.
+  // The animator merges them when the first is still running; when it has
+  // already finished the result is identical either way, so the history still
+  // shows the single move the user asked for.
+  if (mergingTap && move.turns === 1 && last === label) {
+    history[history.length - 1] = formatMove({ face: move.face, turns: 2 });
+  } else {
+    history.push(label);
+  }
+  mergingTap = false;
   panel.setMoves(history);
 };
 
@@ -566,7 +585,14 @@ function canTurn(): boolean {
   return !solving && !comparison.active;
 }
 
-function turn(move: Move): void {
+/** Set while a double press is being completed by its second quarter turn. */
+let mergingTap = false;
+
+/**
+ * @param merge true when this press is the second half of a double press on the
+ *   same face, so it should complete one 180° turn instead of adding a quarter.
+ */
+function turn(move: Move, merge = false): void {
   if (!canTurn()) return;
   collapseExplode();
 
@@ -579,6 +605,16 @@ function turn(move: Move): void {
     clearPlan();
   }
 
+  mergingTap = false;
+
+  if (merge && animator.extendToHalfTurn(moveToTurn(move))) {
+    panel.setStatus(`转 ${formatMove({ face: move.face, turns: 2 })}`, 'busy');
+    return;
+  }
+
+  // The merge may still apply to the history entry even when the first turn has
+  // already finished animating (see `onTurnApplied`).
+  mergingTap = merge;
   panel.setStatus('转动中…', 'busy');
   animator.enqueueMove(move);
 }
@@ -594,24 +630,16 @@ bindDragTurn({
 });
 
 bindKeyboard({
-  onMove: (move) => turn(move),
+  onMove: (move, merge) => turn(move, merge),
   onPlayPause: () => togglePlay(),
+  onScramble: () => scramble(),
+  onReset: () => reset(),
   onStep: (delta) => stepPlan(delta),
   onSeekEdge: (edge) => seekEdge(edge),
   onSpeed: (delta) => panel.nudgeSpeed(delta),
   onCycleView: () => cycleView(),
   onToggleHelp: () => toggleHelp(),
   onEscape: () => handleEscape(),
-  onDoubleArmed: (armed) => {
-    if (armed) {
-      panel.setStatus('双转待命：下一个面键转 180°（2 或 Esc 取消）', 'busy');
-      return;
-    }
-    if (playing || solving || comparison.active) return;
-    const solved = state.isSolved();
-    panel.setStatus(plan ? `第 ${plan.cursor} / ${plan.moves.length} 步` : solved ? '已还原' : '未还原',
-      solved ? 'solved' : 'idle');
-  },
   onSolve: () => {
     if (comparison.active) return;
     solve();

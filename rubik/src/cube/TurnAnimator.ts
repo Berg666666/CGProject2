@@ -17,7 +17,10 @@ interface Target {
 interface ActiveTurn {
   turn: Turn;
   axis: THREE.Vector3;
-  angle: number;
+  /** Angle the motion interpolates from, in radians; non-zero after an upgrade. */
+  angleFrom: number;
+  /** Angle it interpolates to, in radians. */
+  angleTo: number;
   elapsed: number;
   duration: number;
   targets: Target[];
@@ -87,7 +90,8 @@ export class TurnAnimator {
 
     const progress = active.duration <= 0 ? 1 : Math.min(1, active.elapsed / active.duration);
     const eased = easeInOutCubic(progress);
-    const rotation = new THREE.Quaternion().setFromAxisAngle(active.axis, active.angle * eased);
+    const angle = active.angleFrom + (active.angleTo - active.angleFrom) * eased;
+    const rotation = new THREE.Quaternion().setFromAxisAngle(active.axis, angle);
 
     for (const target of active.targets) {
       target.object.position.copy(target.startPosition).applyQuaternion(rotation);
@@ -102,6 +106,44 @@ export class TurnAnimator {
     this.onTurnApplied?.(active.turn);
 
     if (this.queue.length === 0) this.onIdle?.();
+  }
+
+  /**
+   * Extends the quarter turn in flight (or the next queued one) into a half
+   * turn, so pressing a face twice reads as a single 180° move.
+   *
+   * The motion continues from the angle already reached instead of restarting,
+   * so the piece on screen never jumps back. Only an unstarted or quarter-turn
+   * animation of the same layer qualifies; anything else returns false and the
+   * caller simply enqueues another quarter turn.
+   */
+  extendToHalfTurn(turn: Turn): boolean {
+    const active = this.active;
+    if (active && active.turn.axis === turn.axis && active.turn.layer === turn.layer) {
+      if (active.turn.turns !== 1) return false;
+
+      const progress = active.duration <= 0 ? 1 : Math.min(1, active.elapsed / active.duration);
+      const eased = easeInOutCubic(progress);
+      const reached = active.angleFrom + (active.angleTo - active.angleFrom) * eased;
+
+      const extended: Turn = { axis: turn.axis, layer: turn.layer, turns: 2 };
+      active.turn = extended;
+      active.angleFrom = reached;
+      active.angleTo = THREE.MathUtils.degToRad(turnAngleDegrees(extended));
+      active.elapsed = 0;
+      active.duration = (BASE_DURATION_MS * 1.45) / Math.max(this.speed, 0.01);
+      return true;
+    }
+
+    // Nothing running yet: the turn is still sitting in the queue.
+    const last = this.queue[this.queue.length - 1];
+    if (!last) return false;
+    if (last.turn.axis !== turn.axis || last.turn.layer !== turn.layer) return false;
+    if (last.turn.turns !== 1) return false;
+
+    last.turn = { axis: turn.axis, layer: turn.layer, turns: 2 };
+    last.duration = BASE_DURATION_MS * 1.45;
+    return true;
   }
 
   private startNext(): void {
@@ -132,7 +174,8 @@ export class TurnAnimator {
     this.active = {
       turn,
       axis,
-      angle: THREE.MathUtils.degToRad(turnAngleDegrees(turn)),
+      angleFrom: 0,
+      angleTo: THREE.MathUtils.degToRad(turnAngleDegrees(turn)),
       elapsed: 0,
       duration,
       targets,

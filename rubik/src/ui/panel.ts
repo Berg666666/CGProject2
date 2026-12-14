@@ -130,7 +130,6 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   });
   importButton.addEventListener('click', () => handlers.importState());
   solverSelect.addEventListener('change', () => solverSelect.blur());
-
   // Timeline transport. `planRef` is kept in sync in `setPlan`, so the "last"
   // button always knows how many moves the current solution has.
   planFirst.addEventListener('click', () => handlers.seek(0));
@@ -146,6 +145,9 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   };
   speedInput.addEventListener('input', applySpeed);
   speedInput.addEventListener('change', () => speedInput.blur());
+  // A slider has no use for focus once the drag ends, and keeping it would
+  // swallow Space and the arrow keys for the rest of the session.
+  speedInput.addEventListener('pointerup', () => speedInput.blur());
   applySpeed();
 
   /** Slider bounds, read from the markup so they can only be defined once. */

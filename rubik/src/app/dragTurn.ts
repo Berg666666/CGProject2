@@ -273,6 +273,12 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     // Only presses that start on the canvas itself can turn a layer; clicks on
     // the HUD and other buttons are left alone.
     if (event.target !== element) return;
+
+    // Touching the cube hands the keyboard back: a select or the speed slider
+    // keeps focus after being used, and a focused control silently swallows
+    // every shortcut (Space, arrows, letters).
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
     if (event.button !== 0 || !event.isPrimary || config.blocked()) return;
     if (grab) return;
 

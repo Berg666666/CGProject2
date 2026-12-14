@@ -12,17 +12,18 @@ import {
   SOLVED_FACELETS,
   formatMoves,
   parseMoves,
+  type Face,
   type Move,
 } from '../src/cube/CubeState.ts';
-import { vecEquals, type Vec3 } from '../src/cube/math.ts';
-import { resolveDragTurn } from '../src/cube/turnPick.ts';
+import { matVec, vecEquals, type Vec3 } from '../src/cube/math.ts';
+import { resolveDragTurn, classifyDragSign, facePlaneBasis, isOnAxis, nearestSticker, resolveCentreGrab } from '../src/cube/turnPick.ts';
 import { fromFacelets } from '../src/cube/codec.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
 import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
-import { resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
+import { shouldMerge, resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
 import { mulberry32 } from './rng.ts';
 
 let failures = 0;
@@ -357,6 +358,97 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
     radialAccepted === 0,
     `${radialAccepted} accepted`,
   );
+
+  // The sticker of a centre piece sits *on* the rotation axis, where the sign
+  // is undefined. The screen-space reading has to answer in every direction --
+  // otherwise one of the two directions silently does nothing, which is what
+  // used to happen for up/down on the U centre.
+  const centreIndex = state.cubies.findIndex(
+    (c) => c.pos[0] === 0 && c.pos[1] === 1 && c.pos[2] === 0,
+  );
+  const centreNormal: Vec3 = [0, 1, 0];
+  const centreHit: Vec3 = [0, 1.5, 0];
+  const toCamera: Vec3 = [5.0 - centreHit[0], 4.25 - centreHit[1], 6.35 - centreHit[2]];
+
+  const centreCubie = state.cubies[centreIndex];
+  const basis = facePlaneBasis(centreNormal, toCamera, [0, 1, 0]);
+  check('the face plane basis is orthonormal and in the plane', (() => {
+    if (!basis) return false;
+    const inPlane =
+      Math.abs(dot(basis.toward, centreNormal)) < 1e-9 &&
+      Math.abs(dot(basis.side, centreNormal)) < 1e-9;
+    const orthogonal = Math.abs(dot(basis.toward, basis.side)) < 1e-9;
+    const unit =
+      Math.abs(Math.hypot(...basis.toward) - 1) < 1e-9 &&
+      Math.abs(Math.hypot(...basis.side) - 1) < 1e-9;
+    return inPlane && orthogonal && unit;
+  })());
+  check('a face centre is recognised as on the axis', isOnAxis(centreNormal, centreHit));
+  check(
+    'a corner sticker is not treated as on the axis',
+    !isOnAxis([1, 0, 0], [1.48, 1.4, 1.4]),
+  );
+
+  // The screen basis of the U face with this camera: "toward the viewer" points
+  // down the screen, its companion points right. A drag is classified in that
+  // fixed basis, which does not rotate as the drag grows.
+  const towardScreen: [number, number] = [0, 120];
+  const sideScreen: [number, number] = [120, 0];
+  const drags: { name: string; drag: [number, number]; want: 1 | -1 }[] = [
+    { name: 'right', drag: [62, 0], want: 1 },
+    { name: 'left', drag: [-62, 0], want: -1 },
+    { name: 'down', drag: [0, 62], want: 1 },
+    { name: 'up', drag: [0, -62], want: -1 },
+  ];
+  let wrongSign = 0;
+  for (const item of drags) {
+    if (classifyDragSign(item.drag, towardScreen, sideScreen) !== item.want) wrongSign++;
+  }
+  check('screen drag reads all four directions', wrongSign === 0, `${wrongSign} wrong`);
+
+  let centreMoves = 0;
+  let centreNotInverse = 0;
+  let centreSame = 0;
+  for (const item of drags) {
+    const sign = classifyDragSign(item.drag, towardScreen, sideScreen);
+    const move = resolveCentreGrab(centreCubie.rot, centreNormal, sign);
+    const opposite = resolveCentreGrab(centreCubie.rot, centreNormal, sign > 0 ? -1 : 1);
+    if (move) centreMoves++;
+    if (move && opposite) {
+      if ((move.move.turns + opposite.move.turns) % 4 !== 0) centreNotInverse++;
+      if (move.move.turns === opposite.move.turns) centreSame++;
+    }
+    if (move && move.move.face !== 'U') wrongSign++;
+  }
+  check('a centre grab resolves in every direction', centreMoves === drags.length, `${centreMoves}`);
+  check('opposite drags from the centre are inverses', centreNotInverse === 0, `${centreNotInverse}`);
+  check('opposite drags from the centre are not the same turn', centreSame === 0, `${centreSame}`);
+  check('a centre grab turns the grabbed face', wrongSign === 0, `${wrongSign} wrong face`);
+
+  // A hit on the black plastic (seam / rounded bevel) must resolve to the face
+  // the surface point lies on, never to a sticker that merely faces the lens.
+  const rayDir: Vec3 = [-0.537, -0.456, -0.681];
+  const cornerIndex = state.cubies.findIndex(
+    (c) => c.pos[0] === 1 && c.pos[1] === 1 && c.pos[2] === 1,
+  );
+  const corner = state.cubies[cornerIndex];
+
+  const seamOnU = nearestSticker(corner, [0.9, 1.48, 0.9], rayDir);
+  check('a seam hit on the U face resolves to U', seamOnU?.[1] === 1, JSON.stringify(seamOnU));
+
+  const seamOnF = nearestSticker(corner, [0.9, 0.9, 1.48], rayDir);
+  check('a seam hit on the F face resolves to F', seamOnF?.[2] === 1, JSON.stringify(seamOnF));
+
+  let farSide = 0;
+  for (const hit of [[0.9, 1.48, 0.9], [1.48, 0.9, 0.9], [0.9, 0.9, 1.48]] as Vec3[]) {
+    const normal = nearestSticker(corner, hit, rayDir);
+    if (!normal) {
+      farSide++;
+      continue;
+    }
+    if (-dot(matVec(corner.rot, normal), rayDir) <= 0.05) farSide++;
+  }
+  check('a body hit never selects a sticker facing away', farSide === 0, `${farSide} hidden`);
 }
 
 console.log('\n[10] facelet decoding, legality checks, G1 split');
@@ -439,11 +531,8 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
 
 console.log('\n[11] keyboard mapping');
 {
-  const key = (
-    k: string,
-    extra: Partial<KeyEventLike> = {},
-    doubleArmed = false,
-  ): KeyAction => resolveKey({ key: k, ...extra }, { doubleArmed });
+  const key = (k: string, extra: Partial<KeyEventLike> = {}): KeyAction =>
+    resolveKey({ key: k, ...extra });
 
   const turnOf = (action: KeyAction): string => {
     if (action.type !== 'turn') return action.type;
@@ -451,22 +540,31 @@ console.log('\n[11] keyboard mapping');
     return `${face}${turns === 2 ? '2' : turns === 3 ? "'" : ''}`;
   };
 
-  check('r turns R', turnOf(key('r')) === 'R');
-  check('Shift+R turns R\'', turnOf(key('R', { shiftKey: true })) === "R'");
-  check('armed r turns R2', turnOf(key('r', {}, true)) === 'R2');
-  check('Shift wins over the armed double', turnOf(key('R', { shiftKey: true }, true)) === "R'");
-  check('CapsLock R still means R', turnOf(key('R')) === 'R');
+  // Faces sit on the left hand: Q/E = down/up, W/A/S/D = front/left/back/right.
+  check('w turns F', turnOf(key('w')) === 'F');
+  check('a turns L', turnOf(key('a')) === 'L');
+  check('s turns B', turnOf(key('s')) === 'B');
+  check('d turns R', turnOf(key('d')) === 'R');
+  check('e turns U', turnOf(key('e')) === 'U');
+  check('q turns D', turnOf(key('q')) === 'D');
+  check("Shift+W turns F'", turnOf(key('W', { shiftKey: true })) === "F'");
+  check('Shift+Q turns D\'', turnOf(key('Q', { shiftKey: true })) === "D'");
+  check('CapsLock W still means F', turnOf(key('W')) === 'F');
+  check('the old home-row face keys are gone', key('u').type === 'none' && key('l').type === 'none');
 
+  // Modifier presses belong to the browser: `Ctrl+R` reloads before the page
+  // ever sees it, which is why the 180° gesture is a double press instead.
   check('Ctrl+R is left to the browser', key('r', { ctrlKey: true }).type === 'none');
-  check('Meta+R is left to the browser', key('r', { metaKey: true }).type === 'none');
+  check('Cmd+R is left to the browser', key('r', { metaKey: true }).type === 'none');
   check('Alt+R is left to the browser', key('r', { altKey: true }).type === 'none');
-  check('an IME composition is ignored', key('r', { isComposing: true }).type === 'none');
-  check('autorepeat does not spam turns', key('r', { repeat: true }).type === 'none');
+  check('Ctrl+S is left to the browser', key('s', { ctrlKey: true }).type === 'none');
+  check('an IME composition is ignored', key('w', { isComposing: true }).type === 'none');
+  check('autorepeat does not spam turns', key('w', { repeat: true }).type === 'none');
   const scrub = key('ArrowRight', { repeat: true });
   check('autorepeat does scrub the timeline', scrub.type === 'step' && scrub.delta === 1);
   check(
     'a focused form control keeps its keys',
-    key('r', { target: { tagName: 'INPUT' } }).type === 'none',
+    key('w', { target: { tagName: 'INPUT' } }).type === 'none',
   );
   check(
     'Escape still works while a control has focus',
@@ -475,9 +573,36 @@ console.log('\n[11] keyboard mapping');
 
   check('Space is play/pause', key(' ').type === 'playPause');
   check('Escape is the single way out', key('Escape').type === 'escape');
+  // `?` must survive focus on a HUD control: a select or the speed slider keeps
+  // focus after use, and losing the help toggle there looks like a broken key.
   check('? toggles the card', key('?', { shiftKey: true }).type === 'toggleHelp');
-  check('2 arms a half turn', key('2').type === 'armDouble');
-  check('Shift+2 (i.e. @) does not arm', key('@', { shiftKey: true }).type === 'none');
+  check('? works while a select has focus', key('?', { shiftKey: true, target: { tagName: 'SELECT' } }).type === 'toggleHelp');
+  check('? works while a slider has focus', key('?', { shiftKey: true, target: { tagName: 'INPUT', type: 'range' } }).type === 'toggleHelp');
+  check('a full-width ？ toggles the card', key('？', { shiftKey: true }).type === 'toggleHelp');
+  check('Shift+/ toggles the card', key('/', { shiftKey: true }).type === 'toggleHelp');
+  check(
+    '? in a text field stays text',
+    key('?', { shiftKey: true, target: { tagName: 'TEXTAREA' } }).type === 'none',
+  );
+  check(
+    '? in a text input stays text',
+    key('?', { shiftKey: true, target: { tagName: 'INPUT', type: 'text' } }).type === 'none',
+  );
+  check('2 no longer arms anything', key('2').type === 'none');
+  check('@ does nothing', key('@', { shiftKey: true }).type === 'none');
+
+  // Double press = 180°: only two identical quarter turns merge.
+  const merge = (face: Face | null, gap: number, next: Move): boolean =>
+    shouldMerge(face, 1000, next, 1000 + gap);
+  const quarter = (face: Face): Move => ({ face, turns: 1 });
+
+  check('two R presses inside the window merge', merge('R', 120, quarter('R')));
+  check('two R presses just inside the window merge', merge('R', 320, quarter('R')));
+  check('two R presses outside the window stay separate', !merge('R', 400, quarter('R')));
+  check('R then U does not merge', !merge('R', 120, quarter('U')));
+  check('R then R\' does not merge', !merge('R', 120, { face: 'R', turns: 3 }));
+  check('R2 does not merge', !merge('R', 120, { face: 'R', turns: 2 }));
+  check('a first press never merges', !shouldMerge(null, 0, quarter('R'), 100));
 
   const step = (k: string): number => {
     const action = key(k);
@@ -492,13 +617,26 @@ console.log('\n[11] keyboard mapping');
   };
   check('Home/End seek the edges', edge('Home') === 'start' && edge('End') === 'end');
 
-  const speed = key(']');
-  check('brackets nudge the speed', speed.type === 'speed' && speed.delta === 1);
+  const speedOf = (k: string, extra: Partial<KeyEventLike> = {}): number => {
+    const action = key(k, extra);
+    return action.type === 'speed' ? action.delta : 0;
+  };
+  check('↑ raises the speed', speedOf('ArrowUp') === 1);
+  check('↓ lowers the speed', speedOf('ArrowDown') === -1);
+  check('↑/↓ can be held to ramp the speed', speedOf('ArrowUp', { repeat: true }) === 1);
+  check('the old bracket keys no longer bound', speedOf(']') === 0 && speedOf('[') === 0);
 
   check('v cycles the view', key('v').type === 'cycleView');
-  check('s/c/t reach the three commands',
-    key('s').type === 'solve' && key('c').type === 'compare' && key('t').type === 'explode');
-  check('an unmapped key does nothing', key('q').type === 'none');
+  check('r scrambles', key('r').type === 'scramble');
+  check('f resets', key('f').type === 'reset');
+  check('Enter solves', key('Enter').type === 'solve');
+  check('b explodes', key('b').type === 'explode');
+  check('x compares', key('x').type === 'compare');
+  check('Space is play/pause only, never scramble',
+    key(' ').type === 'playPause' && key(' ').type !== 'scramble');
+  check('the old command letters are free for faces',
+    key('c').type === 'none' && key('t').type === 'none');
+  check('an unmapped key does nothing', key('z').type === 'none');
 }
 
 console.log('\n[12] seeded scramble generator');
