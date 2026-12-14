@@ -24,8 +24,11 @@ export class CubeView {
 
     for (let i = 0; i < state.cubies.length; i++) {
       const object = createCubie(state.cubies[i]);
+      // Every surface, the plastic body included, reports the piece it belongs
+      // to: a hit on the black seam between two pieces still has to resolve to
+      // one of them. Stickers additionally carry `localNormal`.
       object.traverse((child) => {
-        if (child.userData.localNormal) child.userData.cubieIndex = i;
+        child.userData.cubieIndex = i;
       });
       this.objects.push(object);
       this.group.add(object);
