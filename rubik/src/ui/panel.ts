@@ -16,6 +16,8 @@ export interface PanelHandlers {
   setInspect(mode: string): void;
   /** Ask the user for a facelet string and load that state. */
   importState(): void;
+  /** Copy a link that reopens the page with the current state. */
+  share(): void;
 }
 
 /** One contiguous run of moves, used to colour the timeline. */
@@ -87,6 +89,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const planLast = require<HTMLButtonElement>('#plan-last');
   const inspectSelect = require<HTMLSelectElement>('#inspect');
   const importButton = require<HTMLButtonElement>('#btn-state');
+  const shareButton = require<HTMLButtonElement>('#btn-share');
   const solveButton = require<HTMLButtonElement>('#btn-solve');
   const scrambleButton = require<HTMLButtonElement>('#btn-scramble');
   const compareButton = require<HTMLButtonElement>('#btn-compare');
@@ -129,6 +132,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     inspectSelect.blur();
   });
   importButton.addEventListener('click', () => handlers.importState());
+  shareButton.addEventListener('click', () => handlers.share());
   solverSelect.addEventListener('change', () => solverSelect.blur());
   // Timeline transport. `planRef` is kept in sync in `setPlan`, so the "last"
   // button always knows how many moves the current solution has.
@@ -200,6 +204,32 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     else if (right > viewRight - 8) planTrack.scrollLeft = right - planTrack.clientWidth + 8;
   };
 
+  /**
+   * One step chip on the timeline.
+   *
+   * Kept a <span> so the existing stylesheet applies, but exposed as a button:
+   * Tab reaches every step and Enter/Space seek to it. `stopPropagation` is
+   * essential — the window keydown listener reads Enter as "solve" and Space as
+   * "play/pause", and a focused chip must own those keys while it has them.
+   */
+  const createChip = (label: string, target: number, title: string): HTMLSpanElement => {
+    const chip = document.createElement('span');
+    chip.textContent = label;
+    chip.title = title;
+    chip.setAttribute('role', 'button');
+    chip.tabIndex = 0;
+    chip.setAttribute('aria-label', title);
+    const activate = () => handlers.seek(target);
+    chip.addEventListener('click', activate);
+    chip.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      activate();
+    });
+    return chip;
+  };
+
   return {
     getSolver() {
       return solverSelect.value === 'kociemba' ? 'kociemba' : 'layer';
@@ -235,20 +265,12 @@ export function mountPanel(handlers: PanelHandlers): Panel {
       // recreate the nodes every move, which makes them impossible to click.
       if (plan.moves !== planRef) {
         planRef = plan.moves;
-        chips = plan.moves.map((label, index) => {
-          const chip = document.createElement('span');
-          chip.textContent = label;
-          chip.title = `回放到第 ${index} 步`;
-          chip.addEventListener('click', () => handlers.seek(index));
-          return chip;
-        });
+        chips = plan.moves.map((label, index) =>
+          createChip(label, index, `回放到第 ${index} 步`),
+        );
 
         // A trailing marker for "everything applied", so the end is reachable.
-        const done = document.createElement('span');
-        done.textContent = '✓';
-        done.title = '跳到还原状态';
-        done.addEventListener('click', () => handlers.seek(plan.moves.length));
-        chips.push(done);
+        chips.push(createChip('✓', plan.moves.length, '跳到还原状态'));
 
         if (plan.phases && plan.phases.length > 0) paintPhases(plan.moves, plan.phases);
 
@@ -264,6 +286,11 @@ export function mountPanel(handlers: PanelHandlers): Panel {
         } else if (chip.dataset.state !== state) {
           chip.dataset.state = state;
         }
+
+        // The cursor marks the next move to play; expose that to assistive
+        // tech without making the other chips change role.
+        if (state === 'current') chip.setAttribute('aria-current', 'step');
+        else if (chip.hasAttribute('aria-current')) chip.removeAttribute('aria-current');
       }
 
       planCounter.textContent = `${plan.cursor} / ${plan.moves.length}`;

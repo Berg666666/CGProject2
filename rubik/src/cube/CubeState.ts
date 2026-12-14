@@ -84,16 +84,19 @@ export function formatMoves(moves: readonly Move[]): string {
 
 const MOVE_PATTERN = /^([URFDLB])(2'?|'?)$/;
 
+/** Parses one move token such as `R`, `F2` or `U'`. */
+export function parseMove(token: string): Move {
+  const match = MOVE_PATTERN.exec(token);
+  if (!match) throw new Error(`invalid move: ${token}`);
+  const face = match[1] as Face;
+  const suffix = match[2];
+  const turns: 1 | 2 | 3 = suffix.startsWith('2') ? 2 : suffix === "'" ? 3 : 1;
+  return { face, turns };
+}
+
 export function parseMoves(text: string): Move[] {
   const tokens = text.trim().split(/\s+/).filter(Boolean);
-  return tokens.map((token) => {
-    const match = MOVE_PATTERN.exec(token);
-    if (!match) throw new Error(`invalid move: ${token}`);
-    const face = match[1] as Face;
-    const suffix = match[2];
-    const turns: 1 | 2 | 3 = suffix.startsWith('2') ? 2 : suffix === "'" ? 3 : 1;
-    return { face, turns };
-  });
+  return tokens.map(parseMove);
 }
 
 /**

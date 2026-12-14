@@ -11,6 +11,7 @@ import {
   formatMove,
   formatMoves,
   moveToTurn,
+  parseMove,
   parseMoves,
   turnToMove,
   type Move,
@@ -74,6 +75,8 @@ let playing = false;
 let baseSpeed = 2;
 /** Set while a worker solve is in flight, so input cannot race it. */
 let solving = false;
+/** Clears the worker request in flight; set while solving so Esc can cancel it. */
+let cancelPendingSolve: (() => void) | null = null;
 
 const comparison = new Comparison(scene, view.group);
 const cameraTween = new CameraTween();
@@ -119,6 +122,7 @@ const panel = mountPanel({
   step: (delta) => stepPlan(delta),
   setInspect: (mode) => inspector.apply(mode as InspectMode),
   importState: () => importFacelets(),
+  share: () => shareState(),
   setSpeed: (speed) => {
     baseSpeed = speed;
     applySpeed();
@@ -231,6 +235,13 @@ function togglePlay(): void {
 
 /** Escape: the one "back out" key. Never destructive. */
 function handleEscape(): void {
+  // A worker solve is the one state with no visible "pause": cancel it so the
+  // cube is usable again instead of being locked until the search finishes.
+  if (solving) {
+    cancelPendingSolve?.();
+    return;
+  }
+
   if (comparison.active) {
     exitCompare();
     panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
@@ -270,6 +281,8 @@ function toggleHelp(): void {
 }
 
 animator.onTurnApplied = (turn: Turn) => {
+  publishHash();
+
   if (plan) {
     plan.cursor++;
     publishPlan();
@@ -324,6 +337,7 @@ function seek(index: number): void {
   state.copyFrom(plan.base);
   state.applyMoves(plan.moves.slice(0, clamped));
   view.sync();
+  publishHash();
 
   plan.cursor = clamped;
   publishPlan();
@@ -415,42 +429,43 @@ function solve(): void {
 
 async function solveTwoPhase(): Promise<void> {
   solving = true;
-  panel.setStatus('两阶段搜索中…', 'busy');
+  panel.setStatus('两阶段搜索中…（Esc 取消）', 'busy');
 
   const snapshot = FastCube.from(state);
+
+  let cancelled = false;
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    twoPhase.cancel();
+  };
+  cancelPendingSolve = cancel;
 
   try {
     const result = await twoPhase.solve(snapshot);
 
-    if (state.isSolved()) return;
+    if (cancelled || state.isSolved()) return;
 
     // Report post-merge counts so the two numbers add up to the total.
     const split = result.split;
     const detail = result.truncated ? ' · 预算耗尽' : '';
     play(
-      result.moves.map(toMove),
+      result.moves.map(parseMove),
       `${result.length} 步（${split}+${result.length - split}）· ${result.searchMs.toFixed(0)}ms${detail}`,
       twoPhasePhases(split, result.length),
     );
   } catch (error) {
-    console.error(error);
-    panel.setStatus('两阶段求解失败', 'busy');
+    if (cancelled) {
+      const solved = state.isSolved();
+      panel.setStatus(solved ? '已还原' : '已取消求解', solved ? 'solved' : 'idle');
+    } else {
+      console.error(error);
+      panel.setStatus('两阶段求解失败', 'busy');
+    }
   } finally {
+    if (cancelPendingSolve === cancel) cancelPendingSolve = null;
     solving = false;
   }
-}
-
-const NOTATION = /^([URFDLB])(2'?|'?)$/;
-
-/** Parses the worker's notation back into moves. */
-function toMove(label: string): Move {
-  const match = NOTATION.exec(label);
-  if (!match) throw new Error(`bad move from worker: ${label}`);
-  const suffix = match[2];
-  return {
-    face: match[1] as Move['face'],
-    turns: suffix.startsWith('2') ? 2 : suffix === "'" ? 3 : 1,
-  };
 }
 
 function reset(): void {
@@ -460,9 +475,55 @@ function reset(): void {
   clearPlan();
   state.reset();
   view.sync();
+  publishHash();
   history.length = 0;
   panel.setMoves(history);
   panel.setStatus('已还原', 'solved');
+}
+
+/** Facelet string last written to the URL hash, so unchanged states do nothing. */
+let lastHashFacelets = '';
+
+/**
+ * Mirrors the cube into the URL hash (`#state=<54 位>`), or clears it when the
+ * cube is solved so a plain visit keeps a clean address. `replaceState` never
+ * adds a history entry, so playback cannot flood the back button.
+ */
+function publishHash(): void {
+  const facelets = state.toFacelets();
+  if (facelets === lastHashFacelets) return;
+  lastHashFacelets = facelets;
+  const base = `${location.pathname}${location.search}`;
+  window.history.replaceState(
+    null,
+    '',
+    facelets === SOLVED_FACELETS ? base : `${base}#state=${facelets}`,
+  );
+}
+
+/** The facelet string carried by the URL hash, or null when there is none. */
+function hashState(): string | null {
+  if (location.hash.length < 2) return null;
+  return new URLSearchParams(location.hash.slice(1)).get('state');
+}
+
+/**
+ * Replaces the cube with a validated state and drops any replay or explode.
+ * Shared by the paste box, the URL hash and its `hashchange` handler, so all
+ * three reset the timeline and the history the same way.
+ */
+function loadState(next: CubeState, label: string): void {
+  collapseExplode();
+  animator.cancel();
+  clearPlan();
+  history.length = 0;
+  panel.setMoves(history);
+  state.copyFrom(next);
+  view.sync();
+  publishHash();
+
+  const solved = state.isSolved();
+  panel.setStatus(solved ? '已还原' : label, solved ? 'solved' : 'idle');
 }
 
 /** Loads a state from a pasted URFDLB facelet string. */
@@ -473,45 +534,125 @@ function importFacelets(): void {
   if (!text) return;
 
   try {
-    const next = fromFacelets(text);
-    collapseExplode();
-    animator.cancel();
-    clearPlan();
-    history.length = 0;
-    panel.setMoves(history);
-    state.copyFrom(next);
-    view.sync();
-
-    const solved = state.isSolved();
-    panel.setStatus(solved ? '已还原' : '已导入状态', solved ? 'solved' : 'idle');
+    loadState(fromFacelets(text), '已导入状态');
   } catch (error) {
     panel.setStatus(`状态非法：${(error as Error).message}`, 'busy');
   }
+}
+
+/**
+ * Restores a cube shared through `#state=<54 位>`. An absent hash is normal;
+ * an invalid one leaves the cube untouched and says why instead of guessing.
+ */
+function restoreFromHash(): void {
+  const value = hashState();
+  if (value === null) {
+    lastHashFacelets = state.toFacelets();
+    return;
+  }
+
+  try {
+    loadState(fromFacelets(value), '已从链接恢复状态');
+  } catch (error) {
+    lastHashFacelets = state.toFacelets();
+    panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
+  }
+}
+
+/** A pasted `#state=…` in the same tab fires `hashchange` without reloading. */
+function onHashChange(): void {
+  if (!canTurn()) return;
+  const value = hashState();
+  if (value === null) return;
+
+  try {
+    const next = fromFacelets(value);
+    if (next.toFacelets() !== state.toFacelets()) loadState(next, '已从链接恢复状态');
+  } catch (error) {
+    panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
+  }
+}
+
+/** Clipboard write with a selection fallback for contexts without the async API. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Permission denied or insecure context: fall through to the legacy path.
+  }
+
+  try {
+    const scratch = document.createElement('textarea');
+    scratch.value = text;
+    scratch.setAttribute('readonly', '');
+    scratch.style.position = 'fixed';
+    scratch.style.opacity = '0';
+    document.body.appendChild(scratch);
+    scratch.select();
+    const ok = document.execCommand('copy');
+    scratch.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Copies a link that reopens the page with the current state. */
+function shareState(): void {
+  if (!canTurn()) return;
+  publishHash();
+
+  // A solved cube is the default address, so it needs no `#state=` suffix.
+  const url = new URL(location.href);
+  const facelets = state.toFacelets();
+  url.hash = facelets === SOLVED_FACELETS ? '' : `state=${facelets}`;
+
+  void copyText(url.href).then((ok) => {
+    panel.setStatus(
+      ok ? '状态链接已复制' : `复制失败，请手动复制：${url.href}`,
+      ok ? 'solved' : 'busy',
+    );
+  });
 }
 
 /** Last cursor pair pushed to the overlay, so the DOM is only touched on change. */
 let compareKey = '';
 /** Set once the comparison has been reported, so the status is not rewritten every frame. */
 let compareReported = false;
-/** Camera position before comparison widened the view. */
-let savedCameraPosition: THREE.Vector3 | null = null;
 
 /**
- * Splitting the screen halves the horizontal field of view, so the same camera
- * distance makes each cube look twice as large. Pull back to compensate.
+ * How far comparison pulls the camera back. Splitting the screen halves the
+ * horizontal field of view, so the same camera distance makes each cube look
+ * twice as large.
  */
+const COMPARE_ZOOM_OUT = 1.5;
+
+/** Ratio actually applied by `widenForCompare`, so exit can undo that ratio. */
+let compareZoom = 1;
+
 function widenForCompare(): void {
-  savedCameraPosition = camera.position.clone();
-  const offset = camera.position.clone().sub(controls.target).multiplyScalar(1.5);
-  camera.position.copy(controls.target).add(offset);
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = offset.length();
+  // Never pull past the orbit limit: a clamped enter would otherwise leave the
+  // exit with a different distance than the user started with.
+  const target = Math.min(distance * COMPARE_ZOOM_OUT, controls.maxDistance);
+  compareZoom = distance > 0 ? target / distance : 1;
+  camera.position.copy(controls.target).addScaledVector(offset, compareZoom);
   controls.update();
 }
 
+/**
+ * Undoes the widen on the *current* view instead of snapping back to the saved
+ * position, so orbiting or zooming during the comparison survives the exit.
+ */
 function restoreAfterCompare(): void {
-  if (!savedCameraPosition) return;
-  camera.position.copy(savedCameraPosition);
-  savedCameraPosition = null;
+  const offset = camera.position.clone().sub(controls.target);
+  camera.position.copy(controls.target).addScaledVector(offset, 1 / compareZoom);
   controls.update();
+  compareZoom = 1;
 }
 
 async function startCompare(): Promise<void> {
@@ -539,13 +680,22 @@ async function startCompare(): Promise<void> {
 
   const snapshot = state.clone();
 
+  let cancelled = false;
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    twoPhase.cancel();
+  };
+  cancelPendingSolve = cancel;
+
   try {
     const layerStarted = performance.now();
     const layer = solveLayerByLayer(snapshot);
     const layerMs = performance.now() - layerStarted;
 
-    panel.setStatus('两阶段搜索中…', 'busy');
+    panel.setStatus('两阶段搜索中…（Esc 取消）', 'busy');
     const twoPhaseSolution = await twoPhase.solve(FastCube.from(snapshot));
+    if (cancelled) return;
 
     comparison.start(
       {
@@ -558,7 +708,7 @@ async function startCompare(): Promise<void> {
         name: '两阶段',
         detail: `${twoPhaseSolution.length} 步 · ${twoPhaseSolution.searchMs.toFixed(0)}ms`,
         from: snapshot,
-        moves: twoPhaseSolution.moves.map(toMove),
+        moves: twoPhaseSolution.moves.map(parseMove),
       },
       baseSpeed,
     );
@@ -572,9 +722,15 @@ async function startCompare(): Promise<void> {
       'busy',
     );
   } catch (error) {
-    console.error(error);
-    panel.setStatus('对比失败', 'busy');
+    if (cancelled) {
+      const solved = state.isSolved();
+      panel.setStatus(solved ? '已还原' : '已取消求解', solved ? 'solved' : 'idle');
+    } else {
+      console.error(error);
+      panel.setStatus('对比失败', 'busy');
+    }
   } finally {
+    if (cancelPendingSolve === cancel) cancelPendingSolve = null;
     solving = false;
   }
 }
@@ -736,6 +892,10 @@ renderer.setAnimationLoop((timestamp) => {
 });
 
 panel.setStatus('已还原', 'solved');
+// A `#state=<54 位>` in the address restores that cube instead of the solved
+// one; an invalid string reports why and leaves the cube alone.
+restoreFromHash();
+window.addEventListener('hashchange', onHashChange);
 document.body.classList.add('is-ready');
 
 // Build the pruning tables in the background so the first solve feels instant.
@@ -788,7 +948,7 @@ if (import.meta.env.DEV) {
 
     comparison.start(
       { name: '层先法', detail: '', from: snapshot, moves: layer.moves },
-      { name: '两阶段', detail: '', from: snapshot, moves: twoPhaseSolution.moves.map(toMove) },
+      { name: '两阶段', detail: '', from: snapshot, moves: twoPhaseSolution.moves.map(parseMove) },
       500,
     );
 

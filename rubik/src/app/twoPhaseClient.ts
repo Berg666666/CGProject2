@@ -88,6 +88,18 @@ export class TwoPhaseClient {
   }
 
   /**
+   * Drops every request in flight (Esc while a solve is running).
+   *
+   * A worker that is inside a search cannot be interrupted politely, so it is
+   * terminated; the next `solve` starts a fresh one and rebuilds the pruning
+   * tables (under a second). The caller sees its promise reject, which is how
+   * the UI knows the wait ended.
+   */
+  cancel(): void {
+    this.fail(new Error('solver cancelled'));
+  }
+
+  /**
    * Rejects everything in flight and drops the worker, so a later `solve`
    * starts a fresh one instead of posting into a dead worker and hanging the
    * UI on a promise that can never settle.

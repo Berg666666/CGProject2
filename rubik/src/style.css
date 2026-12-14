@@ -403,6 +403,14 @@ body.is-help-hidden .hud--help {
   color: #fff;
 }
 
+/* Chips are keyboard-focusable (role=button); the ring has to survive the
+   current-chip background, which is brighter than the page. */
+.plan span:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  color: var(--text);
+}
+
 .plan__counter {
   flex: 0 0 auto;
   padding-left: 4px;
@@ -570,6 +578,13 @@ button {
 button:hover {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.2);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 button:active {

@@ -10,7 +10,9 @@ import {
   FACES,
   FACE_AXIS,
   SOLVED_FACELETS,
+  formatMove,
   formatMoves,
+  parseMove,
   parseMoves,
   type Face,
   type Move,
@@ -139,6 +141,21 @@ console.log('\n[6] move notation round-trips');
 {
   const text = "R U' F2 L D' B2 R2 U2 F'";
   check('parse then format is stable', formatMoves(parseMoves(text)) === text, formatMoves(parseMoves(text)));
+
+  // The worker path reads one move at a time through `parseMove`; it must be
+  // the same parser `parseMoves` uses, or the replay could drift from the
+  // search on tokens like `R2'`.
+  check(
+    'parseMove agrees with parseMoves on every token',
+    ['R', "U'", 'F2', "D2'", 'L', "B'"].every((token) => formatMove(parseMove(token)) === formatMove(parseMoves(token)[0])),
+  );
+  let badRejected = false;
+  try {
+    parseMove('X');
+  } catch {
+    badRejected = true;
+  }
+  check('parseMove rejects an unknown face', badRejected);
 }
 
 console.log('\n[7] layer-by-layer solver');
