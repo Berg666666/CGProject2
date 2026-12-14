@@ -12,8 +12,10 @@ import {
   SOLVED_FACELETS,
   formatMove,
   formatMoves,
+  moveToTurn,
   parseMove,
   parseMoves,
+  turnAngleDegrees,
   type Face,
   type Move,
 } from '../src/cube/CubeState.ts';
@@ -165,6 +167,26 @@ console.log('\n[6] move notation round-trips');
     badRejected = true;
   }
   check('parseMove rejects an unknown face', badRejected);
+}
+
+console.log('\n[6b] counterclockwise moves animate the short way');
+{
+  const angle = (token: string): number => turnAngleDegrees(moveToTurn(parseMove(token)));
+  // Stored as three clockwise quarter turns, but the on-screen rotation must
+  // be the 90° counterclockwise arc, not the 270° clockwise one.
+  check('R is -90° about +X', angle('R') === -90);
+  check("R' is +90° about +X (not -270°)", angle("R'") === 90);
+  check("U' is +90° about +Y (not -270°)", angle("U'") === 90);
+  check("F' is +90° about +Z (not -270°)", angle("F'") === 90);
+  check("L' is -90° about +X (not +270°)", angle("L'") === -90);
+  check("D' is -90° about +Y (not +270°)", angle("D'") === -90);
+  check("B' is -90° about +Z (not +270°)", angle("B'") === -90);
+  check('half turns still travel 180°', angle('R2') === -180 && angle('U2') === -180);
+  check('every inverse is within a 90° arc', (['R', 'U', 'F', 'L', 'D', 'B'] as const).every((face) => Math.abs(angle(`${face}'`)) === 90));
+  check(
+    'every prime is the exact negation of its clockwise turn',
+    (['R', 'U', 'F', 'L', 'D', 'B'] as const).every((face) => angle(`${face}'`) === -angle(face)),
+  );
 }
 
 console.log('\n[7] layer-by-layer solver');
