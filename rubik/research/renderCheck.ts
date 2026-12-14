@@ -29,6 +29,11 @@ function difference(a: Uint8Array, b: Uint8Array, i: number): number {
   );
 }
 
+/** Rec. 709 luminance of the pixel whose first channel is at `i`. */
+function luminance(data: Uint8Array, i: number): number {
+  return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+}
+
 export interface FaceCheck {
   face: Face;
   expected: string;
@@ -201,15 +206,26 @@ export interface ShadowCheck {
   deskPixels: number;
   /** Strongest darkening in 0..255; a hidden or washed-out shadow stays low. */
   maxDrop: number;
+  /** Desk pixels in the soft edge of the shadow (20%..70% of maxDrop). */
+  penumbraPixels: number;
+  /** Penumbra pixels as a share of all shadow-affected pixels (edge + core). */
+  penumbraShare: number;
 }
 
 /**
- * Asserts that the cube casts a readable shadow onto the desktop.
+ * Asserts that the cube casts a readable, contact-hardened shadow onto the
+ * desktop.
  *
- * Renders three frames at a fixed camera (so the result does not depend on
- * wherever the user orbited to): cube + desk, desk only, and neither. Comparing
- * them separates "desk pixel" from "background" and "shadow" from "lit", which
- * is what makes the numbers meaningful instead of counting the cube itself.
+ * Renders four frames at a fixed camera (so the result does not depend on
+ * wherever the user orbited to): cube + desk, desk only, cube only, and
+ * neither. Comparing them separates desk pixels from the backdrop *and* from
+ * the cube's own pixels — without the cube-only frame the cube's dark body
+ * counts as "deeply shadowed desk", which used to inflate both the pixel count
+ * and the maximum drop.
+ *
+ * The penumbra share is what distinguishes the PCSS shadow from a fixed-radius
+ * PCF kernel: a hard edge has almost no intermediate drops, while a penumbra
+ * that scales with blocker distance leaves a measurable band of them.
  */
 export function checkDesktopShadow(
   renderer: THREE.WebGLRenderer,
@@ -254,31 +270,46 @@ export function checkDesktopShadow(
     const deskOnly = grab();
 
     if (desk) desk.visible = false;
+    if (cube) cube.visible = true;
+    const cubeOnly = grab();
+
+    if (cube) cube.visible = false;
     const neither = grab();
 
-    const luminance = (data: Uint8Array, i: number) =>
-      0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
-
-    let deskPixels = 0;
-    let shadowPixels = 0;
+    // First pass: real desk pixels only, with the darkening each received.
+    const drops: number[] = [];
     let maxDrop = 0;
 
     for (let i = 0; i < withCube.length; i += 4) {
-      // Desk pixels are the ones the desk actually draws, not the backdrop.
+      // Desk pixels are the ones the desk actually draws, not the backdrop...
       if (difference(deskOnly, neither, i) < 4) continue;
-      deskPixels++;
+      // ...and not the ones the cube covers in the combined frame.
+      if (difference(cubeOnly, neither, i) >= 4) continue;
 
       const drop = luminance(deskOnly, i) - luminance(withCube, i);
-      if (drop > 8) shadowPixels++;
+      drops.push(drop);
       if (drop > maxDrop) maxDrop = drop;
     }
 
+    const deskPixels = drops.length;
+    let shadowPixels = 0;
+    let penumbraPixels = 0;
+
+    for (const drop of drops) {
+      if (drop > 8) shadowPixels++;
+      if (drop > maxDrop * 0.2 && drop <= maxDrop * 0.7) penumbraPixels++;
+    }
+
     const share = shadowPixels / Math.max(1, deskPixels);
+    const penumbraShare = penumbraPixels / Math.max(1, shadowPixels + penumbraPixels);
+
     return {
-      ok: deskPixels > 1000 && share > 0.05 && maxDrop > 15,
+      ok: deskPixels > 1000 && share > 0.05 && maxDrop > 8 && penumbraShare > 0.08,
       shadowPixels,
       deskPixels,
       maxDrop,
+      penumbraPixels,
+      penumbraShare,
     };
   } finally {
     renderer.setRenderTarget(null);
@@ -362,5 +393,92 @@ export function checkHighlightVisible(
     target.dispose();
     view.clearHighlight();
     settle();
+  }
+}
+
+export interface BakedAoCheck {
+  ok: boolean;
+  /** Pixel count rendered with the baked field flattened to 1 (no occlusion). */
+  darkenedPixels: number;
+  /** Pixels that got lighter instead; an occlusion field can only darken. */
+  brightenedPixels: number;
+  /** Largest darkening in 0..255. */
+  maxDarkening: number;
+  /** Body meshes in the scene that carry the `aBakeAo` attribute. */
+  bodies: number;
+}
+
+/**
+ * Asserts that the baked ambient occlusion reaches the framebuffer and only
+ * darkens.
+ *
+ * The field is read in injected GLSL (`scene/bakeAo.ts`), so a typo in the
+ * attribute name or an injection that silently fails to compile would leave
+ * the picture identical — invisible to the type checker and to code review.
+ * Rendering the same frame with every `aBakeAo` vertex flattened to 1 (no
+ * occlusion) and diffing catches both, and the sign of the difference catches
+ * an attribute that was written into the wrong channel of the lighting model.
+ */
+export function checkBakedAo(renderer: THREE.WebGLRenderer, scene: THREE.Scene): BakedAoCheck {
+  const width = 320;
+  const height = 200;
+  const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 60);
+  camera.position.set(5.0, 4.25, 6.35);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+
+  const pixels = new Uint8Array(width * height * 4);
+  const grab = (): Uint8Array => {
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    return Uint8Array.from(pixels);
+  };
+
+  const baked: { attribute: THREE.BufferAttribute; values: Float32Array }[] = [];
+  scene.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const attribute = mesh.geometry.getAttribute('aBakeAo') as THREE.BufferAttribute | undefined;
+    if (!attribute) return;
+    baked.push({ attribute, values: Float32Array.from(attribute.array as Float32Array) });
+  });
+
+  try {
+    const withAo = grab();
+    for (const { attribute } of baked) {
+      (attribute.array as Float32Array).fill(1);
+      attribute.needsUpdate = true;
+    }
+    const withoutAo = grab();
+
+    let darkenedPixels = 0;
+    let brightenedPixels = 0;
+    let maxDarkening = 0;
+    for (let i = 0; i < withAo.length; i += 4) {
+      const drop = luminance(withoutAo, i) - luminance(withAo, i);
+      if (drop > 2) darkenedPixels++;
+      else if (drop < -2) brightenedPixels++;
+      if (drop > maxDarkening) maxDarkening = drop;
+    }
+
+    return {
+      // One CubeView (26 cubie bodies) at least; comparison mode adds more.
+      ok: baked.length >= 26 && darkenedPixels > 500 && brightenedPixels === 0,
+      darkenedPixels,
+      brightenedPixels,
+      maxDarkening,
+      bodies: baked.length,
+    };
+  } finally {
+    for (const { attribute, values } of baked) {
+      (attribute.array as Float32Array).set(values);
+      attribute.needsUpdate = true;
+    }
+    renderer.setRenderTarget(null);
+    target.dispose();
   }
 }

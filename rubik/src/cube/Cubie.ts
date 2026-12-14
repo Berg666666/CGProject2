@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { FACES, FACE_NORMAL, type CubieState, type Face } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
 import { withHighlight, type StickerHighlight } from '../scene/highlight.ts';
+import { injectBakedAo, withBakedAo } from '../scene/bakeAo.ts';
 
 /** Sticker colours, chosen so they survive ACES tone mapping unwashed. */
 export const STICKER_COLORS: Record<Face, number> = {
@@ -31,6 +32,12 @@ const bodyMaterial = new THREE.MeshPhysicalMaterial({
   clearcoatRoughness: 0.35,
 });
 
+// Baked inter-cubie occlusion (see `scene/bakeAo.ts`): scales indirect light
+// on the body by the per-vertex `aBakeAo` attribute, so the grooves between
+// pieces lose their environment reflection.
+bodyMaterial.onBeforeCompile = (shader) => injectBakedAo(shader);
+bodyMaterial.customProgramCacheKey = () => 'cubie-body-ao';
+
 const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
 
 /** Colour of the hover rim; the HUD accent, so the cue matches the UI. */
@@ -46,6 +53,10 @@ function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
       clearcoat: 0.85,
       clearcoatRoughness: 0.2,
       envMapIntensity: 0.5,
+      // Brushed-film anisotropy: the gloss highlight stretches along one
+      // direction of the sticker instead of staying a round dot.
+      anisotropy: 0.6,
+      anisotropyRotation: Math.PI / 4,
     });
     stickerMaterials.set(face, material);
   }
@@ -88,7 +99,8 @@ export function createCubie(cubie: CubieState): THREE.Group {
   const group = new THREE.Group();
   group.name = `cubie:${cubie.home.join(',')}`;
 
-  const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  // The body geometry is cloned per cubie to carry that piece's baked AO.
+  const body = new THREE.Mesh(withBakedAo(bodyGeometry, cubie.home), bodyMaterial);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);

@@ -25,6 +25,15 @@ import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
 import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import {
+  CANONICAL_HOME,
+  aoAt,
+  canonicalTransform,
+  evaluateAoAt,
+  pieceKindOf,
+  resetAoCache,
+  sampleCanonicalAo,
+} from '../src/cube/aoField.ts';
 import { shouldMerge, resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
 import { mulberry32 } from './rng.ts';
 
@@ -677,6 +686,87 @@ console.log('\n[12] seeded scramble generator');
     for (let i = 1; i < sequence.length; i++) if (sequence[i].face === sequence[i - 1].face) repeats++;
   }
   check('no two consecutive moves share a face', repeats === 0, `${repeats} repeats`);
+}
+
+console.log('\n[13] baked ambient occlusion field');
+{
+  const homes: Vec3[] = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    if (x !== 0 || y !== 0 || z !== 0) homes.push([x, y, z]);
+  }
+  const kinds = homes.map(pieceKindOf);
+  check(
+    'the 26 pieces split into 8 corners, 12 edges, 6 centres',
+    kinds.filter((k) => k === 'corner').length === 8 &&
+      kinds.filter((k) => k === 'edge').length === 12 &&
+      kinds.filter((k) => k === 'center').length === 6,
+  );
+
+  let landsOnCanonical = true;
+  let preservesLength = true;
+  const probe: Vec3 = [0.37, -0.21, 0.48];
+  const probeLength = Math.hypot(...probe);
+  for (const home of homes) {
+    const toCanonical = canonicalTransform(home);
+    if (!vecEquals(toCanonical(home), CANONICAL_HOME[pieceKindOf(home)])) landsOnCanonical = false;
+    if (Math.abs(Math.hypot(...toCanonical(probe)) - probeLength) > 1e-12) preservesLength = false;
+  }
+  check('the canonical transform maps each home onto its canonical slot', landsOnCanonical);
+  check('the canonical transform is a signed permutation', preservesLength);
+
+  const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  let stickerMin = 1;
+  let exteriorMin = 1;
+  let seamMax = 0;
+  for (const home of homes) {
+    for (let axis = 0; axis < 3; axis++) {
+      const outward = home[axis];
+      for (const dir of [1, -1]) {
+        const normal: Vec3 = [axes[axis][0] * dir, axes[axis][1] * dir, axes[axis][2] * dir];
+        const local: Vec3 = [normal[0] * 0.48, normal[1] * 0.48, normal[2] * 0.48];
+        const value = evaluateAoAt(home, local, normal);
+        if (outward !== 0 && dir === Math.sign(outward)) exteriorMin = Math.min(exteriorMin, value);
+        else seamMax = Math.max(seamMax, value);
+      }
+      if (outward !== 0) {
+        const sign = Math.sign(outward);
+        const normal: Vec3 = [axes[axis][0] * sign, axes[axis][1] * sign, axes[axis][2] * sign];
+        const local: Vec3 = [normal[0] * 0.49, normal[1] * 0.49, normal[2] * 0.49];
+        stickerMin = Math.min(stickerMin, evaluateAoAt(home, local, normal));
+      }
+    }
+  }
+  check('sticker surfaces are unoccluded (AO = 1)', stickerMin === 1, `min ${stickerMin}`);
+  check('exterior body face centres are unoccluded (AO = 1)', exteriorMin === 1, `min ${exteriorMin}`);
+  check('body faces looking into a seam are occluded (AO < 0.2)', seamMax < 0.2, `max ${seamMax}`);
+
+  // Across the rounded bevel from the outer face into the seam the field must
+  // fall monotonically, and a mirrored piece must bake the same values.
+  const bevel: number[] = [];
+  let mirrorError = 0;
+  for (let deg = 0; deg <= 90; deg += 15) {
+    const angle = (deg * Math.PI) / 180;
+    const nx = Math.cos(angle);
+    const ny = -Math.sin(angle);
+    const local: Vec3 = [0.38 + 0.1 * nx, -0.38 + 0.1 * ny, 0.2];
+    const normal: Vec3 = [nx, ny, 0];
+    const value = aoAt([1, 1, 1], local, normal);
+    const mirrored = aoAt([-1, 1, 1], [-local[0], local[1], local[2]], [-nx, ny, 0]);
+    bevel.push(value);
+    mirrorError = Math.max(mirrorError, Math.abs(value - mirrored));
+  }
+  check(
+    'AO falls off along a bevel from 1 at the outer face to ~0.1 in the seam',
+    bevel[0] === 1 && bevel[bevel.length - 1] < 0.15 &&
+      bevel.every((v, i) => i === 0 || v <= bevel[i - 1]),
+    bevel.map((v) => v.toFixed(2)).join(' '),
+  );
+  check('mirrored pieces bake identical AO', mirrorError === 0, `max error ${mirrorError}`);
+
+  const before = sampleCanonicalAo('corner', [0.38 + 0.1 * Math.SQRT1_2, -0.38 + 0.1 * Math.SQRT1_2, 0.2], [Math.SQRT1_2, -Math.SQRT1_2, 0]);
+  resetAoCache();
+  const after = sampleCanonicalAo('corner', [0.38 + 0.1 * Math.SQRT1_2, -0.38 + 0.1 * Math.SQRT1_2, 0.2], [Math.SQRT1_2, -Math.SQRT1_2, 0]);
+  check('the memoised field reproduces identical values after a cache reset', before === after, `${before} vs ${after}`);
 }
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);
