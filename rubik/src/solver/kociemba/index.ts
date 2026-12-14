@@ -52,6 +52,8 @@ export interface KociembaSolution {
   searchMs: number;
   /** True when the node budget cut the search short; the result may be longer. */
   truncated: boolean;
+  /** True when the answer needed the fallback pass, i.e. it exceeds the target. */
+  fallback: boolean;
 }
 
 export interface SolveOptions {
@@ -66,6 +68,15 @@ export interface SolveOptions {
    * few percent of 21s into 20s.
    */
   escalate?: boolean;
+  /**
+   * How many one-move looser rungs the fallback may try (default 2).
+   *
+   * The fallback exists to answer "the target is not reachable from here"; it
+   * does not need the target's exact length, and asking for it makes that pass
+   * several times more expensive for the same answers. Each rung costs tens of
+   * milliseconds and only runs for the few percent that miss the target.
+   */
+  fallbackSlack?: number;
 }
 
 const DEFAULT_BUDGET_MS = 3000;
@@ -82,18 +93,43 @@ export function solveKociembaFast(fast: FastCube, options: SolveOptions = {}): K
   const targetLength = options.targetLength ?? DEFAULT_LIMITS.targetLength;
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
 
-  const pass = (maxPhase1Depth: number): RawSolution | null =>
+  const pass = (
+    maxPhase1Depth: number,
+    target: number,
+    acceptAboveTarget: boolean,
+  ): RawSolution | null =>
     searchTwoPhase(fast, t.coords, t.prune, {
-      targetLength,
+      targetLength: target,
       maxNodes: DEFAULT_LIMITS.maxNodes,
       maxPhase1Depth,
       maxMs: budgetMs,
+      acceptAboveTarget,
     });
 
-  let raw = pass(DEFAULT_LIMITS.maxPhase1Depth);
+  /**
+   * Rungs, cheapest first. Each one is a full search, so the order is what
+   * keeps the usual case fast:
+   *
+   *   1. target driven — phase-2 only gets the room a ≤target answer needs;
+   *   2..n. one more move of slack per rung — measured on 120 samples, a
+   *      single extra move costs a quarter of rung 1's failure path and still
+   *      produced the same 21-move answers;
+   *   last. unbounded — accept any tail, so a state the ladder cannot satisfy
+   *      produces a solution instead of an error.
+   */
+  const slack = options.fallbackSlack ?? 2;
+  let raw = pass(DEFAULT_LIMITS.maxPhase1Depth, targetLength, false);
+  for (let extra = 1; extra <= slack && !raw; extra++) {
+    raw = pass(DEFAULT_LIMITS.maxPhase1Depth, targetLength + extra, true);
+    if (raw) raw.fallback = true;
+  }
+  if (!raw) {
+    raw = pass(DEFAULT_LIMITS.maxPhase1Depth, Number.POSITIVE_INFINITY, true);
+    if (raw) raw.fallback = true;
+  }
 
   if (options.escalate && raw && raw.moves.length > targetLength) {
-    const deeper = pass(DEFAULT_LIMITS.maxPhase1Depth + 1);
+    const deeper = pass(DEFAULT_LIMITS.maxPhase1Depth + 1, targetLength, false);
     if (deeper && deeper.moves.length < raw.moves.length) raw = deeper;
   }
 
@@ -110,6 +146,7 @@ export function solveKociembaFast(fast: FastCube, options: SolveOptions = {}): K
     nodes: raw.nodes,
     searchMs: performance.now() - started,
     truncated: raw.truncated,
+    fallback: raw.fallback === true,
   };
 }
 
