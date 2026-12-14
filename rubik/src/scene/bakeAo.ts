@@ -2,7 +2,7 @@
  * three.js side of the baked ambient occlusion (see `cube/aoField.ts`).
  *
  * The AO field is sampled once per cubie vertex at startup (three canonical
- * pieces, memoised, ~50 ms) and stored as the `aBakeAo` vertex attribute on a
+ * pieces, memoised, ~0.2 s) and stored as the `aBakeAo` vertex attribute on a
  * per-cubie clone of the body geometry. The body material then scales three's
  * indirect lighting terms by that attribute in the same place three applies an
  * aoMap — so the grooves between cubies lose their environment reflection while

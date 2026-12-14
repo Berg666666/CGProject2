@@ -33,6 +33,9 @@ jobs:
       - name: Logic self-check
         run: npm run check
 
+      - name: Deep scramble stress (40 samples, fixed seed)
+        run: npm run stress -- 40 --length 200
+
       - name: Production build
         run: npm run build
 
