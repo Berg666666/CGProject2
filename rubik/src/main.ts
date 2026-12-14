@@ -1048,6 +1048,7 @@ if (import.meta.env.DEV) {
     },
     checkRender: async () => (await loadCheck()).checkRenderedFaces(renderer, scene, state),
     checkCompare: () => checkCompare(),
+    checkSolveCancel: () => checkSolveCancel(),
   };
 
   /**
@@ -1181,9 +1182,22 @@ if (import.meta.env.DEV) {
       state.applyMoves(randomScramble());
       view.sync();
       const compared = await checkCompare();
-      const compareOk = compared.left === SOLVED_FACELETS && compared.right === SOLVED_FACELETS;
+      const compareOk =
+        compared.left === SOLVED_FACELETS &&
+        compared.right === SOLVED_FACELETS &&
+        compared.skippedLeft === SOLVED_FACELETS &&
+        compared.skippedRight === SOLVED_FACELETS;
       if (!compareOk) total++;
       results.push(`对比模式 → ${compareOk ? 'ok' : 'not solved'}`);
+      console.log(results[results.length - 1]);
+
+      // Escape-cancel must terminate the worker and leave the app usable; the
+      // next solve has to rebuild the pruning tables and finish normally.
+      const cancelCheck = await checkSolveCancel();
+      if (!cancelCheck.ok) total++;
+      results.push(
+        `求解取消与重建 → ${cancelCheck.ok ? 'ok' : 'failed'}（${cancelCheck.cancelledStatus} → ${cancelCheck.reSolveStatus}）`,
+      );
       console.log(results[results.length - 1]);
 
       // The floating cube must actually leave a shadow on the desk, and the

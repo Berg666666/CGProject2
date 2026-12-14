@@ -47,14 +47,26 @@ interface Pending {
  */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** Injectable so the client's worker lifecycle can be unit-tested in Node. */
+export type WorkerFactory = () => Worker;
+
+function createBrowserWorker(): Worker {
+  return new Worker(new URL('../worker/solver.worker.ts', import.meta.url), { type: 'module' });
+}
+
 export class TwoPhaseClient {
   onProgress: ((label: string, fraction: number) => void) | null = null;
   /** Fired once when the pruning tables have been built. */
   onReady: ((stats: TableStats) => void) | null = null;
 
+  private readonly createWorker: WorkerFactory;
   private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
+
+  constructor(options: { createWorker?: WorkerFactory } = {}) {
+    this.createWorker = options.createWorker ?? createBrowserWorker;
+  }
 
   /** Starts the worker (and its table build) without waiting. */
   warmUp(): void {
@@ -117,9 +129,7 @@ export class TwoPhaseClient {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
 
-    const worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    const worker = this.createWorker();
 
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => this.handle(event.data);
     worker.onerror = (event) => {
