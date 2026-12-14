@@ -11,8 +11,8 @@
  *
  *   1. Blocker search — sample a disc of the shadow map; where a sample is
  *      occluded at the receiver's depth, recover the stored depth with a
- *      binary search over the compare reference (7 steps over [0, receiver],
- *      which is ~0.04 world units of resolution for this scene).
+ *      binary search over the compare reference (6 steps over [0, receiver],
+ *      which is ~0.06 world units of resolution for this scene).
  *   2. Penumbra estimate — similar triangles between the modelled light disc
  *      (radius R), the blocker at distance d_b and the receiver at d_r:
  *      penumbra radius = R * (d_r - d_b) / d_b. For an orthographic shadow
