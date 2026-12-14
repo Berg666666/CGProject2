@@ -124,6 +124,28 @@ body.is-ready #stage {
   border-color: rgba(111, 155, 255, 0.4);
 }
 
+/* ---------- frame stats ---------- */
+
+.hud--stats {
+  top: 84px;
+  left: 30px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(10, 14, 21, 0.45);
+  backdrop-filter: blur(10px);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* An empty pill would flash before the first report window closes. */
+.hud--stats:empty {
+  display: none;
+}
+
 /* ---------- help card ---------- */
 
 .hud--help {
@@ -647,9 +669,10 @@ button kbd {
 
   /* The dock and the move strip stack up from the bottom edge, so the tools
      card moves under the header instead: anchored at `bottom` it landed on
-     top of the recent-move chips on a phone-width viewport. */
+     top of the recent-move chips on a phone-width viewport. It starts below the
+     frame-stats pill so the two never overlap. */
   .hud--tools {
-    top: 74px;
+    top: 104px;
     right: 18px;
     bottom: auto;
   }
@@ -658,6 +681,11 @@ button kbd {
     top: 18px;
     left: 18px;
     right: 18px;
+  }
+
+  .hud--stats {
+    top: 72px;
+    left: 18px;
   }
 
   .hud--bottom {

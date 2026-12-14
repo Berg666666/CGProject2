@@ -14,10 +14,20 @@
  */
 import * as THREE from 'three';
 import { FACES, FACE_LAYOUT, FACE_NORMAL, type CubeState, type Face } from '../src/cube/CubeState.ts';
+import type { CubeView } from '../src/cube/CubeView.ts';
 
 const SIZE = 192;
 const DISTANCE = 9;
 const FOV = 40;
+
+/** Largest per-channel difference between two RGB triples, in 0..255. */
+function difference(a: Uint8Array, b: Uint8Array, i: number): number {
+  return Math.max(
+    Math.abs(a[i] - b[i]),
+    Math.abs(a[i + 1] - b[i + 1]),
+    Math.abs(a[i + 2] - b[i + 2]),
+  );
+}
 
 export interface FaceCheck {
   face: Face;
@@ -248,8 +258,6 @@ export function checkDesktopShadow(
 
     const luminance = (data: Uint8Array, i: number) =>
       0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
-    const difference = (a: Uint8Array, b: Uint8Array, i: number) =>
-      Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
 
     let deskPixels = 0;
     let shadowPixels = 0;
@@ -279,5 +287,80 @@ export function checkDesktopShadow(
     scene.fog = previousFog;
     if (cube) cube.visible = cubeVisible;
     if (desk) desk.visible = deskVisible;
+  }
+}
+
+export interface HighlightCheck {
+  ok: boolean;
+  /** Pixels the rim changed, so a silently failed shader compile is visible. */
+  changedPixels: number;
+  /** Distinct pieces whose stickers glowed; a layer has exactly nine. */
+  litPieces: number;
+}
+
+/**
+ * Asserts that the hover rim reaches the framebuffer and covers one layer.
+ *
+ * A custom shader has two failure modes that no type checker catches: the
+ * injected GLSL does not compile (three logs to the console and the material
+ * silently renders without it), or it compiles but the uniform never leaves
+ * zero. Comparing the same camera with the cue off and on catches both, and the
+ * per-piece bookkeeping catches a mask that lights the wrong pieces.
+ */
+export function checkHighlightVisible(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  view: CubeView,
+  layer: { axis: 0 | 1 | 2; layer: 1 | -1 },
+): HighlightCheck {
+  const width = 320;
+  const height = 200;
+  const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true });
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 60);
+  camera.position.set(5.0, 4.25, 6.35);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+
+  const pixels = new Uint8Array(width * height * 4);
+  const grab = (): Uint8Array => {
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    return Uint8Array.from(pixels);
+  };
+
+  // The fade is driven by the render loop, which is not running while a check
+  // holds the frame; step it directly so the result cannot depend on timing.
+  const settle = () => {
+    for (let i = 0; i < 60; i++) view.update(0.05);
+  };
+
+  try {
+    view.clearHighlight();
+    settle();
+    const before = grab();
+
+    view.highlightLayer(layer);
+    settle();
+    const after = grab();
+
+    let changedPixels = 0;
+    for (let i = 0; i < before.length; i += 4) {
+      if (difference(before, after, i) > 6) changedPixels++;
+    }
+
+    const lit = new Set<number>();
+    for (const entry of view.highlightAmounts()) {
+      if (entry.amount > 0.5) lit.add(entry.cubieIndex);
+    }
+
+    return { ok: changedPixels > 300 && lit.size === 9, changedPixels, litPieces: lit.size };
+  } finally {
+    renderer.setRenderTarget(null);
+    target.dispose();
+    view.clearHighlight();
+    settle();
   }
 }

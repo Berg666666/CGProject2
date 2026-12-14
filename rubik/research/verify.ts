@@ -16,7 +16,7 @@ import {
   type Move,
 } from '../src/cube/CubeState.ts';
 import { matVec, vecEquals, type Vec3 } from '../src/cube/math.ts';
-import { resolveDragTurn, classifyDragSign, facePlaneBasis, isOnAxis, nearestSticker, resolveCentreGrab } from '../src/cube/turnPick.ts';
+import { resolveDragTurn, classifyDragSign, facePlaneBasis, isOnAxis, layerOfSticker, nearestSticker, resolveCentreGrab } from '../src/cube/turnPick.ts';
 import { fromFacelets } from '../src/cube/codec.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { FastCube } from '../src/solver/fastCube.ts';
@@ -283,6 +283,7 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   let leftLayer = 0;
   let radialAccepted = 0;
   let radialCases = 0;
+  let hoverDisagree = 0;
 
   for (let index = 0; index < state.cubies.length; index++) {
     const cubie = state.cubies[index];
@@ -327,6 +328,11 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
         const after = state.clone();
         after.applyMove(resolved.move);
         if (after.cubies[index].pos[info.axis] !== cubie.pos[info.axis]) leftLayer++;
+
+        // The hover cue promises a layer before any drag happens. It must name
+        // exactly the layer the drag turns, or the cue lies for every grab.
+        const hover = layerOfSticker(cubie.rot, normal);
+        if (!hover || hover.axis !== info.axis || hover.layer !== info.layer) hoverDisagree++;
       }
 
       // Dragging straight out along the radius has no rotation direction at
@@ -353,6 +359,7 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   check('a drag always turns the face that was grabbed', wrongFace === 0, `${wrongFace} wrong face`);
   check('reversing the drag inverts the turn', notOdd === 0, `${notOdd} not inverted`);
   check('the grabbed piece stays inside the turned layer', leftLayer === 0, `${leftLayer} escaped`);
+  check('the hover cue names the layer the drag turns', hoverDisagree === 0, `${hoverDisagree} disagreed`);
   check(
     `a purely radial drag is refused (${radialCases} cases)`,
     radialAccepted === 0,
