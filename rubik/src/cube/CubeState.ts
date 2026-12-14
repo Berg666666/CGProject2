@@ -67,11 +67,16 @@ export function turnToMove(turn: Turn): Move {
 /**
  * Sign that converts a clockwise-from-outside quarter turn into a rotation
  * about the *positive* axis:
- *   angle = -90° * turns * layer
+ *   angle = -90° * quarterTurns * layer
  * Positive-axis faces (U/R/F) turn negatively, negative-axis faces the reverse.
+ *
+ * A counterclockwise move is stored as three clockwise quarter turns (`turns === 3`),
+ * but the animation must travel the short way: 270° clockwise would spin the other
+ * way round, so three quarter turns map to -1.
  */
 export function turnAngleDegrees(turn: Turn): number {
-  return -90 * turn.turns * turn.layer;
+  const quarterTurns = (((turn.turns + 1) % 4) + 4) % 4 - 1;
+  return -90 * quarterTurns * turn.layer;
 }
 
 export function formatMove(move: Move): string {
