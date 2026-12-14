@@ -37,6 +37,9 @@ import {
   sampleCanonicalAo,
 } from '../src/cube/aoField.ts';
 import { shouldMerge, resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
+import { TwoPhaseClient } from '../src/app/twoPhaseClient.ts';
+import * as THREE from 'three';
+import { DEFAULT_PCSS, patchShadowChunk } from '../src/scene/pcss.ts';
 import { mulberry32 } from './rng.ts';
 
 let failures = 0;
@@ -790,6 +793,111 @@ console.log('\n[13] baked ambient occlusion field');
   const after = sampleCanonicalAo('corner', [0.38 + 0.1 * Math.SQRT1_2, -0.38 + 0.1 * Math.SQRT1_2, 0.2], [Math.SQRT1_2, -Math.SQRT1_2, 0]);
   check('the memoised field reproduces identical values after a cache reset', before === after, `${before} vs ${after}`);
 }
+
+console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
+{
+  const source = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const patched = patchShadowChunk(source, DEFAULT_PCSS);
+  check('shadowmap_pars_fragment contains the expected getShadow markers', patched !== null);
+  check(
+    'patched chunk installs the PCSS getShadow',
+    patched !== null && patched.includes('pcssDepthAt') && patched.includes('float getShadow('),
+  );
+  check(
+    'patch keeps the original VSM branch',
+    patched !== null && patched.includes('#elif defined( SHADOWMAP_TYPE_VSM )'),
+  );
+}
+
+class FakeWorker {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message?: string }) => void) | null = null;
+  readonly posted: unknown[] = [];
+  terminated = false;
+
+  postMessage(message: unknown): void {
+    this.posted.push(message);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+
+  reply(data: unknown): void {
+    this.onmessage?.({ data });
+  }
+}
+
+function fakeSolved(worker: FakeWorker, solveIndex = 1): void {
+  const message = worker.posted[solveIndex] as { id: number };
+  worker.reply({
+    type: 'solved',
+    id: message.id,
+    moves: ['R', "U'"],
+    split: 1,
+    phase1: 1,
+    phase2: 1,
+    length: 2,
+    nodes: 1,
+    searchMs: 1,
+    truncated: false,
+  });
+}
+
+async function runClientChecks(): Promise<void> {
+  console.log('\n[15] two-phase client worker lifecycle');
+  const workers: FakeWorker[] = [];
+  const client = new TwoPhaseClient({
+    createWorker: () => {
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker as unknown as Worker;
+    },
+  });
+  const cube = FastCube.from(new CubeState());
+
+  const pending = client.solve(cube);
+  const first = workers[0];
+  check(
+    'solve creates a worker and sends prepare then solve',
+    workers.length === 1 &&
+      (first.posted[0] as { type?: string } | undefined)?.type === 'prepare' &&
+      (first.posted[1] as { type?: string } | undefined)?.type === 'solve',
+  );
+  fakeSolved(first);
+  const result = await pending;
+  check('a solved message resolves the promise', result.length === 2 && result.moves.join(' ') === "R U'");
+
+  const inFlight = client.solve(cube);
+  let cancelledRejected = false;
+  inFlight.catch((error: Error) => {
+    cancelledRejected = String(error).includes('cancelled');
+  });
+  client.cancel();
+  await inFlight.catch(() => undefined);
+  check('cancel terminates the worker and rejects the in-flight solve', cancelledRejected && first.terminated);
+
+  const retry = client.solve(cube);
+  check('a later solve creates a fresh worker after cancellation', workers.length === 2);
+  fakeSolved(workers[1]);
+  const retried = await retry;
+  check('the rebuilt worker resolves normally', retried.moves.join(' ') === "R U'");
+
+  const stalled = client.solve(cube, 20);
+  let timedOut = false;
+  stalled.catch((error: Error) => {
+    timedOut = String(error).includes('超时');
+  });
+  await stalled.catch(() => undefined);
+  check('a silent worker times out and is terminated', timedOut && workers[1].terminated);
+
+  const afterTimeout = client.solve(cube);
+  check('a solve after a timeout starts another worker', workers.length === 3);
+  fakeSolved(workers[2]);
+  await afterTimeout;
+}
+
+await runClientChecks();
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED\n' : `\n${failures} CHECK(S) FAILED\n`);
 process.exit(failures === 0 ? 0 : 1);
