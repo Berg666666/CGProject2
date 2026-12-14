@@ -645,9 +645,13 @@ button kbd {
     display: none;
   }
 
+  /* The dock and the move strip stack up from the bottom edge, so the tools
+     card moves under the header instead: anchored at `bottom` it landed on
+     top of the recent-move chips on a phone-width viewport. */
   .hud--tools {
+    top: 74px;
     right: 18px;
-    bottom: 150px;
+    bottom: auto;
   }
 
   .hud--top {

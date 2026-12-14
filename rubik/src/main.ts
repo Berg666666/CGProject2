@@ -237,7 +237,7 @@ function handleEscape(): void {
 
 function seekEdge(edge: 'start' | 'end'): void {
   if (!plan) {
-    panel.setStatus('还没有可回放的解法：先按 S 求解', 'idle');
+    panel.setStatus('还没有可回放的解法：Enter 求解，R 打乱', 'idle');
     return;
   }
   seek(edge === 'start' ? 0 : plan.moves.length);

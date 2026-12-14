@@ -42,6 +42,10 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
+      # Job-level permissions replace the workflow-level ones, so `contents:
+      # read` has to be repeated here: without it the checkout step cannot
+      # fetch a private repository ("repository not found").
+      contents: read
       pages: write
       id-token: write
     environment:
