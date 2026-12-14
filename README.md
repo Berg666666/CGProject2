@@ -9,7 +9,7 @@
 ## 特点
 
 - **两套求解器**：层先法（约 123 步，人类解法）与 Kociemba 两阶段（约 20 步），均从零实现，不依赖任何魔方库。
-- **双解法同屏对比**：同一打乱、两只独立魔方、左右分屏同步回放，直观看到 123 步与 20 步的差距。
+- **双解法同屏对比**：同一打乱、两只独立魔方、左右分屏同步回放，直观看到 123 步与 20 步的差距；对比中可随时点 `跳到结束` 立即查看两侧还原态。
 - **拖拽转层**：左键拖拽贴纸转动该层，右键拖拽旋转视角，完全基于射线拾取与几何推导。就近优先选面：拖在贴纸缝隙（黑色本体）上也照样转对应那一面，而不是穿到背面去。
 - **悬停高亮**：指针停在贴纸上，这一拖会转的**整层**亮起蓝色描边并轻微呼吸。`onBeforeCompile` 注入描边、正面掩码与呼吸，54 个贴纸材质共用一份 program。
 - **阴影与自遮挡**：PCSS 接触硬化阴影（遮挡体搜索 + 半影随遮挡距离变宽 + Vogel 圆盘滤波，注入在 `shadowmap_pars_fragment`）；26 块之间的缝隙用按块烘焙的顶点 AO 压暗（半球射线积分 + 圆角盒 SDF，只在间接光项相乘）；贴纸各向异性高光。三处都是自写 GLSL，且都有像素级自检。
@@ -42,7 +42,7 @@ npm run evaluate   # 求解器批量评测，输出 markdown 表 + JSON
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → build`，并把构建产物发布到 GitHub Pages（仓库 Settings → Pages 选择 "GitHub Actions" 即生效）。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → build`，并把构建产物发布到 GitHub Pages（仓库 Settings → Pages 选择 "GitHub Actions" 即生效）。
 
 ## 操作
 
