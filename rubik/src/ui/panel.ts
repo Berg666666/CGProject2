@@ -51,6 +51,8 @@ export interface CompareView {
 
 export interface Panel {
   setStatus(text: string, tone?: StatusTone): void;
+  /** Monotonic counter bumped by every `setStatus`, for stale async writers. */
+  statusVersion(): number;
   setMoves(moves: readonly string[]): void;
   /** Shows the solution with `cursor` marking the move about to play. */
   setPlan(plan: PlanView | null): void;
@@ -78,6 +80,7 @@ function require<T extends Element>(selector: string): T {
 
 export function mountPanel(handlers: PanelHandlers): Panel {
   const status = require<HTMLElement>('#status');
+  let statusStamp = 0;
   const moves = require<HTMLElement>('#moves');
   const planStrip = require<HTMLElement>('#plan');
   const planTrack = require<HTMLElement>('#plan-track');
@@ -236,8 +239,13 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     },
 
     setStatus(text, tone = 'idle') {
+      statusStamp++;
       status.textContent = text;
       status.dataset.tone = tone;
+    },
+
+    statusVersion() {
+      return statusStamp;
     },
 
     setMoves(list) {

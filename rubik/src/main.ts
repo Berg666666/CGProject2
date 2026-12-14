@@ -610,7 +610,13 @@ function shareState(): void {
   const facelets = state.toFacelets();
   url.hash = facelets === SOLVED_FACELETS ? '' : `state=${facelets}`;
 
+  // The clipboard write is async and can resolve after the user has moved on
+  // (scrambled, reset, started a solve). Reporting then would overwrite that
+  // newer status with a stale "copied" message, so only write the result if
+  // neither the status nor the cube changed while the write was in flight.
+  const version = panel.statusVersion();
   void copyText(url.href).then((ok) => {
+    if (panel.statusVersion() !== version || state.toFacelets() !== facelets) return;
     panel.setStatus(
       ok ? '状态链接已复制' : `复制失败，请手动复制：${url.href}`,
       ok ? 'solved' : 'busy',
