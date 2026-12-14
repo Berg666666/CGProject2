@@ -2,6 +2,7 @@ export interface PanelHandlers {
   scramble(): void;
   solve(): void;
   compare(): void;
+  finishCompare(): void;
   reset(): void;
   explode(): void;
   setView(preset: string): void;
@@ -96,6 +97,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const solveButton = require<HTMLButtonElement>('#btn-solve');
   const scrambleButton = require<HTMLButtonElement>('#btn-scramble');
   const compareButton = require<HTMLButtonElement>('#btn-compare');
+  const compareFinishButton = require<HTMLButtonElement>('#btn-compare-finish');
   const explodeButton = require<HTMLButtonElement>('#btn-explode');
   const resetButton = require<HTMLButtonElement>('#btn-reset');
   const speedInput = require<HTMLInputElement>('#speed');
@@ -122,6 +124,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   solveButton.addEventListener('click', () => handlers.solve());
   scrambleButton.addEventListener('click', () => handlers.scramble());
   compareButton.addEventListener('click', () => handlers.compare());
+  compareFinishButton.addEventListener('click', () => handlers.finishCompare());
   explodeButton.addEventListener('click', () => handlers.explode());
   resetButton.addEventListener('click', () => handlers.reset());
   viewSelect.addEventListener('change', () => {

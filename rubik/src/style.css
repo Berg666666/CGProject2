@@ -37,6 +37,8 @@ body {
   /* Layer turning and orbiting are pointer gestures; the browser must not also
      pan or pinch-zoom the page while a finger drags across the cube. */
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   opacity: 0;
   transition: opacity 0.9s ease;
 }
@@ -430,6 +432,14 @@ button.primary:hover {
   background: rgba(111, 155, 255, 0.34);
 }
 
+#btn-compare-finish {
+  display: none;
+}
+
+body.is-comparing #btn-compare-finish {
+  display: inline-flex;
+}
+
 /* ---------- comparison overlay ---------- */
 
 .compare {
@@ -782,5 +792,49 @@ button kbd {
 
   .speed input {
     width: 72px;
+  }
+}
+
+@media (max-width: 600px) {
+  .compare__side {
+    top: 158px;
+  }
+
+  .compare__head {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .compare__bar {
+    width: 70%;
+    max-width: 150px;
+  }
+
+  .compare__detail {
+    font-size: 9.5px;
+  }
+
+  .hud--bottom {
+    padding: 0 10px 14px;
+  }
+
+  .dock {
+    max-width: 100%;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .dock button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .plan {
+    max-width: 100%;
+  }
+
+  .state-dialog form {
+    padding: 16px 16px 14px;
   }
 }
