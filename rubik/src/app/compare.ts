@@ -9,6 +9,10 @@ import * as THREE from 'three';
 import { CubeState, type Move } from '../cube/CubeState.ts';
 import { CubeView } from '../cube/CubeView.ts';
 import { TurnAnimator } from '../cube/TurnAnimator.ts';
+import { ORBIT_TARGET } from '../scene/camera.ts';
+
+/** World half-width each comparison half has to show around its cube. */
+const COMPARE_HALF_WIDTH = 2.35;
 
 export interface SidePlan {
   name: string;
@@ -76,6 +80,15 @@ class Side {
   get done(): boolean {
     return this.cursor >= this.moves.length && !this.animator.isBusy;
   }
+
+  /** Applies every remaining move immediately, for the "jump to end" control. */
+  skipToEnd(): void {
+    if (this.cursor >= this.moves.length && !this.animator.isBusy) return;
+    this.animator.cancel();
+    this.state.applyMoves(this.moves.slice(this.cursor));
+    this.cursor = this.moves.length;
+    this.view.sync();
+  }
 }
 
 export class Comparison {
@@ -131,6 +144,13 @@ export class Comparison {
     return this.left.done && this.right.done;
   }
 
+  /** Skips both sides to the solved state without waiting for the remaining replay. */
+  skipToEnd(): void {
+    if (!this.running) return;
+    this.left.skipToEnd();
+    this.right.skipToEnd();
+  }
+
   update(delta: number): void {
     if (!this.running) return;
     this.left.animator.update(delta);
@@ -145,7 +165,17 @@ export class Comparison {
     const half = Math.floor(width / 2);
 
     const aspect = camera.aspect;
-    camera.aspect = half / height;
+    const fov = camera.fov;
+    const halfAspect = half / Math.max(1, height);
+    camera.aspect = halfAspect;
+
+    // On a portrait phone each half is very narrow. Widening the FOV just
+    // enough to keep the cube inside the half avoids clipping it off-screen;
+    // on desktop the required FOV is below the base value and nothing changes.
+    const distance = camera.position.distanceTo(ORBIT_TARGET);
+    const neededTan = COMPARE_HALF_WIDTH / Math.max(0.001, distance * halfAspect);
+    const neededFov = 2 * Math.atan(neededTan) * (180 / Math.PI);
+    if (neededFov > camera.fov) camera.fov = Math.min(100, neededFov);
     camera.updateProjectionMatrix();
 
     renderer.setScissorTest(true);
@@ -166,6 +196,7 @@ export class Comparison {
     renderer.setViewport(0, 0, width, height);
 
     camera.aspect = aspect;
+    camera.fov = fov;
     camera.updateProjectionMatrix();
   }
 }

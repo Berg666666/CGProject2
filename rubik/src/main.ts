@@ -140,6 +140,7 @@ const panel = mountPanel({
   scramble: () => scramble(),
   solve: () => solve(),
   compare: () => startCompare(),
+  finishCompare: () => finishCompare(),
   reset: () => reset(),
   explode: () => toggleExplode(),
   setView: (preset) => applyViewPreset(preset),
@@ -842,6 +843,20 @@ function exitCompare(): void {
   camera.updateProjectionMatrix();
 }
 
+/** Jumps both comparison cubes to their solved state without waiting out the replay. */
+function finishCompare(): void {
+  if (!comparison.active) return;
+  comparison.skipToEnd();
+  const progress = comparison.progress;
+  compareKey = `${progress.left.cursor}/${progress.right.cursor}`;
+  compareReported = true;
+  panel.setCompare(progress);
+  panel.setStatus(
+    `对比完成：${progress.left.total} 步 vs ${progress.right.total} 步`,
+    'solved',
+  );
+}
+
 /** Shared guard for anything that turns the cube. */
 function canTurn(): boolean {
   return !solving && !comparison.active;
@@ -1017,6 +1032,7 @@ if (import.meta.env.DEV) {
     fromFacelets,
     startCompare: () => startCompare(),
     exitCompare: () => exitCompare(),
+    finishCompare: () => finishCompare(),
     seek: (index: number) => seek(index),
     /** Hover cue, exposed so a headless check can assert the layer it lights. */
     highlightLayer: (layer: { axis: 0 | 1 | 2; layer: 1 | -1 } | null) => view.highlightLayer(layer),
@@ -1039,16 +1055,21 @@ if (import.meta.env.DEV) {
    * ends solved. Catches mistakes in the second cube's wiring (wrong snapshot,
    * wrong animator, wrong move list) that a visual check would miss.
    */
-  async function checkCompare(): Promise<{ left: string; right: string }> {
+  async function checkCompare(): Promise<{
+    left: string;
+    right: string;
+    skippedLeft: string;
+    skippedRight: string;
+  }> {
     const snapshot = state.clone();
     const layer = solveLayerByLayer(snapshot);
     const twoPhaseSolution = await twoPhase.solve(FastCube.from(snapshot));
-
-    comparison.start(
+    const plans = [
       { name: '层先法', detail: '', from: snapshot, moves: layer.moves },
       { name: '两阶段', detail: '', from: snapshot, moves: twoPhaseSolution.moves.map(parseMove) },
-      500,
-    );
+    ];
+
+    comparison.start(plans[0], plans[1], 500);
 
     // Drive the animators directly instead of waiting on frames: the result
     // must not depend on the tab's frame rate.
@@ -1057,7 +1078,54 @@ if (import.meta.env.DEV) {
 
     const progress = comparison.progress;
     comparison.stop();
-    return { left: progress.left.facelets, right: progress.right.facelets };
+
+    // Jump-to-end must also work from the middle of an active turn.
+    comparison.start(plans[0], plans[1], 1);
+    comparison.update(0.05);
+    comparison.skipToEnd();
+    const skipped = comparison.progress;
+    comparison.stop();
+
+    return {
+      left: progress.left.facelets,
+      right: progress.right.facelets,
+      skippedLeft: skipped.left.facelets,
+      skippedRight: skipped.right.facelets,
+    };
+  }
+
+  /**
+   * Cancels an in-flight two-phase solve the same way Escape does, then starts
+   * a fresh solve and requires it to finish. This covers the worker teardown /
+   * table rebuild path without relying on wall-clock timing.
+   */
+  async function checkSolveCancel(): Promise<{ ok: boolean; cancelledStatus: string; reSolveStatus: string }> {
+    state.reset();
+    state.applyMoves(randomScramble());
+    view.sync();
+    const before = state.toFacelets();
+
+    const first = solveTwoPhase();
+    // `solveTwoPhase` registers its canceller before its first await.
+    handleEscape();
+    await first;
+
+    const cancelledStatus = document.querySelector('#status')?.textContent ?? '';
+    const cancelledOk =
+      cancelledStatus.includes('已取消求解') && !solving && state.toFacelets() === before;
+    if (!cancelledOk) return { ok: false, cancelledStatus, reSolveStatus: '' };
+
+    // The cancelled worker was terminated; this call must create a new one,
+    // rebuild the tables and still produce a solution.
+    await solveTwoPhase();
+    const reSolveStatus = document.querySelector('#status')?.textContent ?? '';
+    const resolvedOk = reSolveStatus.includes('步') && !solving && /^\d+$/.test(reSolveStatus.trim()[0] ?? '');
+
+    animator.cancel();
+    clearPlan();
+    state.reset();
+    view.sync();
+    return { ok: resolvedOk, cancelledStatus, reSolveStatus };
   }
 
   // Open the page with ?check to assert that what is drawn always matches the
