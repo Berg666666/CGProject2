@@ -2,17 +2,23 @@
  * Binds the keyboard to the app commands.
  *
  * The mapping itself lives in `keymap.ts` (pure and unit-tested); this module
- * only owns the two pieces of state a key press can change: the `2` arm, which
- * lapses after `ARM_TIMEOUT_MS`, and the DOM listener itself.
+ * only owns the DOM listener.
  */
-import type { Move } from '../cube/CubeState.ts';
-import { ARM_TIMEOUT_MS, resolveKey, type KeyAction } from './keymap.ts';
+import type { Face, Move } from '../cube/CubeState.ts';
+import { shouldMerge, resolveKey, type KeyAction } from './keymap.ts';
 
 export interface InputHandlers {
-  onMove(move: Move): void;
-  /** Called when `2` is armed or released, so the UI can say so. */
-  onDoubleArmed(armed: boolean): void;
+  /**
+   * A face press. `merge` is true when the same face was pressed again within
+   * the double-press window, i.e. this press should complete a 180° turn
+   * instead of starting a second quarter turn.
+   */
+  onMove(move: Move, merge: boolean): void;
   onPlayPause(): void;
+  /** `R`: new random scramble. */
+  onScramble(): void;
+  /** `F`: back to the solved cube. */
+  onReset(): void;
   onStep(delta: number): void;
   onSeekEdge(edge: 'start' | 'end'): void;
   onSpeed(delta: 1 | -1): void;
@@ -27,50 +33,31 @@ export interface InputHandlers {
 
 /** Binds the keyboard shortcuts. Returns an unbind function. */
 export function bindKeyboard(handlers: InputHandlers): () => void {
-  let doubleArmed = false;
-  let armTimer = 0;
-
-  const clearArm = (): boolean => {
-    if (armTimer !== 0) {
-      window.clearTimeout(armTimer);
-      armTimer = 0;
-    }
-    const was = doubleArmed;
-    doubleArmed = false;
-    return was;
-  };
-
-  /** Arms `2`, expiring on its own so a stray press cannot linger. */
-  const toggleArm = (): void => {
-    if (clearArm()) {
-      handlers.onDoubleArmed(false);
-      return;
-    }
-
-    doubleArmed = true;
-    armTimer = window.setTimeout(() => {
-      armTimer = 0;
-      doubleArmed = false;
-      handlers.onDoubleArmed(false);
-    }, ARM_TIMEOUT_MS);
-    handlers.onDoubleArmed(true);
-  };
+  /** Last face pressed and when, for the double-press half turn. */
+  let previousFace: Face | null = null;
+  let previousAt = 0;
 
   const run = (action: KeyAction): void => {
     switch (action.type) {
-      case 'turn':
-        // The arm is one-shot: consume it silently, the turn's own status
-        // message replaces whatever the arm wrote.
-        clearArm();
-        handlers.onMove(action.move);
+      case 'turn': {
+        const now = performance.now();
+        const merge = shouldMerge(previousFace, previousAt, action.move, now);
+        previousFace = action.move.turns === 1 ? action.move.face : null;
+        previousAt = now;
+        handlers.onMove(action.move, merge);
         return;
-
-      case 'armDouble':
-        toggleArm();
-        return;
+      }
 
       case 'playPause':
         handlers.onPlayPause();
+        return;
+
+      case 'scramble':
+        handlers.onScramble();
+        return;
+
+      case 'reset':
+        handlers.onReset();
         return;
 
       case 'step':
@@ -106,7 +93,6 @@ export function bindKeyboard(handlers: InputHandlers): () => void {
         return;
 
       case 'escape':
-        if (clearArm()) handlers.onDoubleArmed(false);
         handlers.onEscape();
         return;
 
@@ -116,11 +102,12 @@ export function bindKeyboard(handlers: InputHandlers): () => void {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    const action = resolveKey(event, { doubleArmed });
+    const action = resolveKey(event);
     if (action.type === 'none') return;
 
     // Escape is deliberately not cancelled: if a select's dropdown is open the
-    // browser should still close it, and the app does not depend on it.
+    // browser should still close it, and the app does not depend on it. Every
+    // other action is claimed, which is what keeps Ctrl+R from reloading.
     if (action.type !== 'escape') event.preventDefault();
     run(action);
   };
@@ -128,7 +115,6 @@ export function bindKeyboard(handlers: InputHandlers): () => void {
   window.addEventListener('keydown', onKeyDown);
 
   return () => {
-    clearArm();
     window.removeEventListener('keydown', onKeyDown);
   };
 }
