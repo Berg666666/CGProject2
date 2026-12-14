@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { installPcss, DEFAULT_PCSS } from './pcss.ts';
 
 export interface LightingRig {
   keyLight: THREE.DirectionalLight;
@@ -47,8 +48,23 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   keyLight.shadow.camera.bottom = -9;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.02;
+  // With the PCSS patch below, softness comes from the modelled light radius
+  // rather than from a fixed PCF kernel; this stays as a plain value for the
+  // non-patched fallback path.
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
+
+  // Contact-hardening shadows: the penumbra is derived from the distance
+  // between blocker and receiver, so the shadow gets sharper towards the cube.
+  // The frustum/map values are shared with the shader patch so the linearised
+  // depth used for the penumbra estimate matches what the shadow camera stores.
+  if (!new URLSearchParams(location.search).has('nopcss')) installPcss({
+    ...DEFAULT_PCSS,
+    mapSize: keyLight.shadow.mapSize.x,
+    frustumWidth: keyLight.shadow.camera.right - keyLight.shadow.camera.left,
+    near: keyLight.shadow.camera.near,
+    far: keyLight.shadow.camera.far,
+  });
 
   const rimLight = new THREE.DirectionalLight(0x9db8ff, 0.5);
   rimLight.position.set(-7, 3.5, -8);

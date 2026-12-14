@@ -966,7 +966,7 @@ if (import.meta.env.DEV) {
   // logical state, over the solved cube and a batch of random scrambles.
   if (new URLSearchParams(location.search).has('check')) {
     void (async () => {
-      const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible } = await loadCheck();
+      const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible, checkBakedAo } = await loadCheck();
       const results: string[] = [];
       let total = 0;
 
@@ -1001,6 +1001,16 @@ if (import.meta.env.DEV) {
       );
       console.log(results[results.length - 1]);
 
+      // Baked AO is read in injected GLSL too: flattening the attribute to 1
+      // must make the frame measurably lighter, or the bake never reaches the
+      // lighting model.
+      const ao = checkBakedAo(renderer, scene);
+      if (!ao.ok) total++;
+      results.push(
+        `烘焙 AO → ${ao.ok ? 'ok' : 'no effect'}（${ao.darkenedPixels} px 变暗，最大 ${ao.maxDarkening.toFixed(0)}/255，${ao.bodies} 块）`,
+      );
+      console.log(results[results.length - 1]);
+
       // Comparison mode: both sides must reach the solved state.
       state.applyMoves(randomScramble());
       view.sync();
@@ -1010,13 +1020,15 @@ if (import.meta.env.DEV) {
       results.push(`对比模式 → ${compareOk ? 'ok' : 'not solved'}`);
       console.log(results[results.length - 1]);
 
-      // The floating cube must actually leave a shadow on the desk. This is the
-      // only check that would catch a light moved onto the camera's side, where
-      // the shadow hides behind the cube and disappears with no error at all.
+      // The floating cube must actually leave a shadow on the desk, and the
+      // shadow must be contact-hardened (a measurable penumbra band). This is
+      // the only check that would catch a light moved onto the camera's side
+      // (the shadow hides behind the cube) or a PCSS patch that stopped
+      // compiling and silently fell back to a hard edge.
       const shadow = checkDesktopShadow(renderer, scene);
       if (!shadow.ok) total++;
       results.push(
-        `桌面投影 → ${shadow.ok ? 'ok' : 'missing'}（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255）`,
+        `桌面投影 → ${shadow.ok ? 'ok' : 'missing'}（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255，半影 ${(shadow.penumbraShare * 100).toFixed(0)}%）`,
       );
       console.log(results[results.length - 1]);
 
