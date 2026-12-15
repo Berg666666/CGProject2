@@ -2,7 +2,7 @@
 > rubik@0.0.0 evaluate4
 > node --experimental-strip-types research/evaluate4.ts 100
 
-(node:14896) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(node:16052) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 四阶求解器评测 · 100 个随机 40 步打乱 · 种子 539365921
@@ -24,11 +24,11 @@
 |---|---|
 | 样本数 | 100 |
 | 失败 / 回放不一致 | 0 / 0 |
-| 平均步数 | 349.9 |
+| 平均步数 | 349.5 |
 | 最短 / 中位 / 最长 | 281 / 353 / 395 |
-| 平均耗时 | 55 ms |
-| p50 / p95 / 最慢 | 7.3 / 490.8 / 900.1 ms |
-| 阶段平均步数 | 中心块 157.2 · 棱块配对 162.7 · 奇偶修正 10.2 · 两阶段收尾 19.7 |
+| 平均耗时 | 65 ms |
+| p50 / p95 / 最慢 | 23.6 / 485.8 / 744 ms |
+| 阶段平均步数 | 中心块 156.9 · 棱块配对 162.7 · 奇偶修正 10.3 · 两阶段收尾 19.7 |
 | OLL / PLL 奇偶出现率 | 50% / 53% |
 
 已写入 research/out/evaluation4.json

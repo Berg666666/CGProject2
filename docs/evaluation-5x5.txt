@@ -2,7 +2,7 @@
 > rubik@0.0.0 evaluate5
 > node --experimental-strip-types research/evaluate5.ts 20
 
-(node:17840) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(node:33796) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 五阶求解器评测 · 20 个随机 60 步打乱 · 种子 539365921
@@ -20,20 +20,20 @@
   "failures": 0,
   "replayFailures": 0,
   "moves": {
-    "mean": 518.85,
+    "mean": 517.05,
     "min": 405,
     "p50": 502,
-    "p95": 641,
-    "max": 641
+    "p95": 640,
+    "max": 640
   },
   "ms": {
-    "mean": 281,
-    "p50": 296.5,
-    "p95": 1047.7
+    "mean": 285.3,
+    "p50": 275.7,
+    "p95": 1139.4
   },
   "stageMean": {
-    "中心块": 333.5,
-    "棱块配对": 165.3,
+    "中心块": 332,
+    "棱块配对": 165.1,
     "两阶段收尾": 20
   }
 }
