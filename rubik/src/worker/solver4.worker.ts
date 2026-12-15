@@ -48,7 +48,7 @@ ctx.onmessage = (event) => {
     const tableStart = performance.now();
     ensureTables();
     const tableMs = wasReady ? 0 : performance.now() - tableStart;
-    const state = Cube4State.fromSnapshot(data.snapshot);
+    const state = Cube4State.fromSnapshot4(data.snapshot);
     const result = solve4(state, { finish: data.finish });
     ctx.postMessage({
       type: 'solved',

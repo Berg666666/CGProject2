@@ -41,7 +41,8 @@ function shellCells(n: number): Vec3[] {
   return cells;
 }
 
-function canonicalTransform(home: Vec3): (v: Vec3) => Vec3 {
+/** Signed permutation mapping `home` onto the sorted canonical home. */
+export function canonicalTransformN(home: Vec3): (v: Vec3) => Vec3 {
   const order = [0, 1, 2].sort((a, b) => Math.abs(home[b]) - Math.abs(home[a])) as [
     0 | 1 | 2,
     0 | 1 | 2,
@@ -72,95 +73,116 @@ function pack3(v: Vec3, scale: number, offset: number): number {
   return (x * 4096 + y) * 4096 + z;
 }
 
+/** Canonical home (in pitch units) of a logical home position. */
+export function canonicalHomeN(home: Vec3): Vec3 {
+  const half = [Math.abs(home[0]) / 2, Math.abs(home[1]) / 2, Math.abs(home[2]) / 2];
+  return half.sort((a, b) => b - a) as unknown as Vec3;
+}
+
+function occluded(
+  cells: readonly Vec3[],
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  home: Vec3,
+): boolean {
+  let t = 0.003;
+  for (let step = 0; step < 16; step++) {
+    const px = ox + dx * t;
+    const py = oy + dy * t;
+    const pz = oz + dz * t;
+
+    // Neighbours are at most 2.4 units away along a ray; skip far cells.
+    let nearest = Infinity;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      if (cell[0] === home[0] && cell[1] === home[1] && cell[2] === home[2]) continue;
+      const cdx = px - cell[0];
+      const cdy = py - cell[1];
+      const cdz = pz - cell[2];
+      const far = cdx * cdx + cdy * cdy + cdz * cdz;
+      if (far > 3.2 * 3.2) continue;
+      const d = sdfCell(px, py, pz, cell);
+      if (d < 0.001) return true;
+      if (d < nearest) nearest = d;
+    }
+
+    t += Math.max(nearest, 0.004);
+    if (t > 2.4) return false;
+  }
+  return false;
+}
+
+function evaluateWithCells(
+  cells: readonly Vec3[],
+  home: Vec3,
+  local: Vec3,
+  normal: Vec3,
+  rays: number,
+): number {
+  const px = home[0] + local[0];
+  const py = home[1] + local[1];
+  const pz = home[2] + local[2];
+
+  const up: Vec3 = Math.abs(normal[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const tRaw: Vec3 = [
+    normal[1] * up[2] - normal[2] * up[1],
+    normal[2] * up[0] - normal[0] * up[2],
+    normal[0] * up[1] - normal[1] * up[0],
+  ];
+  const tLength = Math.hypot(tRaw[0], tRaw[1], tRaw[2]) || 1;
+  const tx = tRaw[0] / tLength;
+  const ty = tRaw[1] / tLength;
+  const tz = tRaw[2] / tLength;
+  const bx = normal[1] * tz - normal[2] * ty;
+  const by = normal[2] * tx - normal[0] * tz;
+  const bz = normal[0] * ty - normal[1] * tx;
+
+  const ox = px + normal[0] * 0.002;
+  const oy = py + normal[1] * 0.002;
+  const oz = pz + normal[2] * 0.002;
+
+  let visible = 0;
+  for (let i = 0; i < rays; i++) {
+    const u = (i + 0.5) / rays;
+    const phi = i * GOLDEN_ANGLE;
+    const r = Math.sqrt(u);
+    const lx = r * Math.cos(phi);
+    const ly = r * Math.sin(phi);
+    const lz = Math.sqrt(Math.max(0, 1 - u));
+
+    const dx = tx * lx + bx * ly + normal[0] * lz;
+    const dy = ty * lx + by * ly + normal[1] * lz;
+    const dz = tz * lx + bz * ly + normal[2] * lz;
+
+    if (!occluded(cells, ox, oy, oz, dx, dy, dz, home)) visible++;
+  }
+  return visible / rays;
+}
+
+/**
+ * Cosine-weighted hemisphere visibility at a canonical home + local offset,
+ * for a one-off query (no memoisation).
+ */
+export function evaluateAoN(
+  n: number,
+  home: Vec3,
+  local: Vec3,
+  normal: Vec3,
+  rays: number = AO_RAYS,
+): number {
+  return evaluateWithCells(shellCells(n), home, local, normal, rays);
+}
+
 export function createAoFieldN(n: number): AoFieldN {
   const cells = shellCells(n);
-  // Only cells within reach of the longest traced ray need to be tested.
   const cache = new Map<number, Map<number, Map<number, number>>>();
 
-  const occluded = (
-    ox: number,
-    oy: number,
-    oz: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    home: Vec3,
-  ): boolean => {
-    let t = 0.003;
-    for (let step = 0; step < 16; step++) {
-      const px = ox + dx * t;
-      const py = oy + dy * t;
-      const pz = oz + dz * t;
-
-      // Neighbours are at most 2.4 units away along a ray; skip far cells.
-      let nearest = Infinity;
-      for (let i = 0; i < cells.length; i++) {
-        const cell = cells[i];
-        if (cell[0] === home[0] && cell[1] === home[1] && cell[2] === home[2]) continue;
-        const cdx = px - cell[0];
-        const cdy = py - cell[1];
-        const cdz = pz - cell[2];
-        const far = cdx * cdx + cdy * cdy + cdz * cdz;
-        if (far > 3.2 * 3.2) continue;
-        const d = sdfCell(px, py, pz, cell);
-        if (d < 0.001) return true;
-        if (d < nearest) nearest = d;
-      }
-
-      t += Math.max(nearest, 0.004);
-      if (t > 2.4) return false;
-    }
-    return false;
-  };
-
-  const evaluate = (home: Vec3, local: Vec3, normal: Vec3): number => {
-    const px = home[0] + local[0];
-    const py = home[1] + local[1];
-    const pz = home[2] + local[2];
-
-    const up: Vec3 = Math.abs(normal[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
-    const tRaw: Vec3 = [
-      normal[1] * up[2] - normal[2] * up[1],
-      normal[2] * up[0] - normal[0] * up[2],
-      normal[0] * up[1] - normal[1] * up[0],
-    ];
-    const tLength = Math.hypot(tRaw[0], tRaw[1], tRaw[2]) || 1;
-    const tx = tRaw[0] / tLength;
-    const ty = tRaw[1] / tLength;
-    const tz = tRaw[2] / tLength;
-    const bx = normal[1] * tz - normal[2] * ty;
-    const by = normal[2] * tx - normal[0] * tz;
-    const bz = normal[0] * ty - normal[1] * tx;
-
-    const ox = px + normal[0] * 0.002;
-    const oy = py + normal[1] * 0.002;
-    const oz = pz + normal[2] * 0.002;
-
-    let visible = 0;
-    for (let i = 0; i < AO_RAYS; i++) {
-      const u = (i + 0.5) / AO_RAYS;
-      const phi = i * GOLDEN_ANGLE;
-      const r = Math.sqrt(u);
-      const lx = r * Math.cos(phi);
-      const ly = r * Math.sin(phi);
-      const lz = Math.sqrt(Math.max(0, 1 - u));
-
-      const dx = tx * lx + bx * ly + normal[0] * lz;
-      const dy = ty * lx + by * ly + normal[1] * lz;
-      const dz = tz * lx + bz * ly + normal[2] * lz;
-
-      if (!occluded(ox, oy, oz, dx, dy, dz, home)) visible++;
-    }
-    return visible / AO_RAYS;
-  };
-
-  const canonicalHome = (home: Vec3): Vec3 => {
-    const half = [Math.abs(home[0]) / 2, Math.abs(home[1]) / 2, Math.abs(home[2]) / 2];
-    return half.sort((a, b) => b - a) as unknown as Vec3;
-  };
-
   const sample = (home: Vec3, local: Vec3, normal: Vec3): number => {
-    const ch = canonicalHome(home);
+    const ch = canonicalHomeN(home);
     const homeKey = pack3(ch, 10, 64);
     let byPos = cache.get(homeKey);
     if (!byPos) {
@@ -177,18 +199,18 @@ export function createAoFieldN(n: number): AoFieldN {
     const cached = byNormal.get(normalKey);
     if (cached !== undefined) return cached;
 
-    const value = evaluate(ch, local, normal);
+    const value = evaluateWithCells(cells, ch, local, normal, AO_RAYS);
     byNormal.set(normalKey, value);
     return value;
   };
 
   return {
-    canonicalHome,
+    canonicalHome: canonicalHomeN,
     reset() {
       cache.clear();
     },
     aoAt(home, localView, normal, pitch) {
-      const toCanonical = canonicalTransform(home);
+      const toCanonical = canonicalTransformN(home);
       const localPitch: Vec3 = [
         localView[0] / pitch,
         localView[1] / pitch,

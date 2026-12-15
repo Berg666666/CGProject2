@@ -1,5 +1,5 @@
 import { bindDragTurn4 } from './app/dragTurn4.ts';
-import { ComparisonN } from './app/compareN.ts';
+import { Comparison } from './app/compare.ts';
 import { createNativeCubeApp } from './app/nativeMode.ts';
 import { Solver4Client } from './app/solver4Client.ts';
 import {
@@ -38,7 +38,7 @@ createNativeCubeApp<Cube4State, Move4, Turn4, Cube4View, TurnAnimator4, Awaited<
   createView: (state) => new Cube4View(state),
   createAnimator: (state, view) => new TurnAnimator4(state, view),
   createComparison: (scene, primary) =>
-    new ComparisonN<Cube4State, Move4>(scene, primary, (sideScene, onTurnApplied) => {
+    new Comparison<Cube4State, Move4>(scene, primary, (sideScene, onTurnApplied) => {
       const sideState = new Cube4State();
       const sideView = new Cube4View(sideState);
       const sideAnimator = new TurnAnimator4(sideState, sideView);
