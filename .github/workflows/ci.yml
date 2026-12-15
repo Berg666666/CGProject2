@@ -45,7 +45,9 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Pages is unavailable for private repositories on the free plan, so only
+    # deploy from public repositories (or switch the repo to public first).
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     permissions:
       # Job-level permissions replace the workflow-level ones, so `contents:

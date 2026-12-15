@@ -4,8 +4,6 @@
 
 > 计算机图形学期末大作业（2026 秋）
 
-**在线体验**：<https://berg666666.github.io/CGProject2/> · 四阶直达：<https://berg666666.github.io/CGProject2/?size=4>
-
 ![主界面](docs/screenshot-main.png)
 
 ## 特点
@@ -51,7 +49,7 @@ npm run evaluate4  # 四阶求解器批量评测，输出 markdown 表 + JSON
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → build`，并把构建产物发布到 GitHub Pages。首次部署前需要在仓库 Settings → Pages 将 Source 选择为 "GitHub Actions"；之后每次推送会自动更新在线版本。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → build`。仓库设为公开并在 Settings → Pages 选择 "GitHub Actions" 后，同一工作流还会把构建产物发布到 GitHub Pages（私有仓库自动跳过部署）。
 
 ## 操作
 
