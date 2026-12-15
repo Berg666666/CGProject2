@@ -182,6 +182,19 @@ console.log('\n[6] move simplification is equivalence-preserving');
     }
   }
   check('simplified sequences have the same effect and fewer moves', bad === 0, `${bad} bad`);
+
+  const commute = simplifyMoves4(parseMoves4("R L R'"));
+  check(
+    'opposite faces commute during simplification (R L R\' → L)',
+    formatMoves4(commute) === 'L',
+    formatMoves4(commute),
+  );
+  const layers = simplifyMoves4(parseMoves4("Rw R'"));
+  check(
+    'same-face layer sums survive simplification (Rw R\' → 2R)',
+    formatMoves4(layers) === '2R',
+    formatMoves4(layers),
+  );
 }
 
 console.log('\n[7] drag geometry on the 4x4');

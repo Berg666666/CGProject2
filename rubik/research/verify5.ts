@@ -180,6 +180,19 @@ console.log('\n[5] move simplification is equivalence-preserving');
     if (simplified.length > original.length) bad++;
   }
   check('simplified sequences have the same effect', bad === 0, `${bad} bad`);
+
+  const commute = simplifyMoves5(parseMoves5("F B F'"));
+  check(
+    'opposite faces commute during simplification (F B F\' → B)',
+    formatMoves5(commute) === 'B',
+    formatMoves5(commute),
+  );
+  const layers = simplifyMoves5(parseMoves5("Rw R'"));
+  check(
+    'same-face layer sums survive simplification (Rw R\' → 2R)',
+    formatMoves5(layers) === '2R',
+    formatMoves5(layers),
+  );
 }
 
 console.log('\n[6] drag and hover geometry on the 5x5');
