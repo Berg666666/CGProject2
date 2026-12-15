@@ -534,7 +534,10 @@ if (import.meta.env.DEV) {
   const params = new URLSearchParams(location.search);
   if (params.has('check')) {
     void (async () => {
-      const { checkRenderedFaces4 } = await import('../research/renderCheck4.ts');
+      const [{ checkRenderedFaces4 }, { checkDesktopShadow, checkBakedAo }] = await Promise.all([
+        import('../research/renderCheck4.ts'),
+        import('../research/renderCheck.ts'),
+      ]);
       let total = 0;
       for (let i = 0; i < 4; i++) {
         const moves = i === 0 ? [] : randomScramble4();
@@ -547,6 +550,24 @@ if (import.meta.env.DEV) {
         total += bad;
         console.log(`[4x4 check] #${i} → ${bad === 0 ? 'ok' : `${bad} mismatch`}`);
       }
+      state.reset();
+      view.sync();
+
+      const ao = checkBakedAo(renderer, scene, 56);
+      if (!ao.ok) total++;
+      console.log(
+        `[4x4 check] 烘焙 AO → ${ao.ok ? 'ok' : 'no effect'}` +
+          `（${ao.darkenedPixels} px 变暗，最大 ${ao.maxDarkening.toFixed(0)}/255，${ao.bodies} 块）`,
+      );
+
+      const shadow = checkDesktopShadow(renderer, scene, 'cube4');
+      if (!shadow.ok) total++;
+      console.log(
+        `[4x4 check] 桌面投影 → ${shadow.ok ? 'ok' : 'missing'}` +
+          `（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255，` +
+          `半影 ${(shadow.penumbraShare * 100).toFixed(0)}%）`,
+      );
+
       state.reset();
       view.sync();
       panel.setStatus(total === 0 ? '4×4 渲染自检通过' : `4×4 渲染自检 ${total} 处不一致`, total === 0 ? 'solved' : 'busy');
