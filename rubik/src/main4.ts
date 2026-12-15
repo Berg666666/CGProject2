@@ -6,6 +6,7 @@ import { randomScramble4 } from './app/scramble4.ts';
 import { Solver4Client } from './app/solver4Client.ts';
 import {
   Cube4State,
+  SOLVED_FACELETS_4,
   formatMove4,
   moveToTurn4,
   parseMove4,
@@ -13,6 +14,7 @@ import {
   type Move4,
   type Turn4,
 } from './cube4/Cube4State.ts';
+import { applyFaceletsN } from './cubeN/codecN.ts';
 import { Cube4View } from './cube4/Cube4View.ts';
 import { TurnAnimator4 } from './cube4/TurnAnimator4.ts';
 import { hoverSlices4 } from './cube4/turnPick4.ts';
@@ -27,19 +29,42 @@ import {
 } from './scene/camera.ts';
 import { createDesktop } from './scene/desktop.ts';
 import { createInspector, type InspectMode } from './scene/inspect.ts';
-import { setupLighting } from './scene/lighting.ts';
+import { mountLightingPreset, setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
 import { mountStats } from './scene/stats.ts';
 import { mountPanel, type PlanPhase } from './ui/panel.ts';
+import { copyText } from './ui/clipboard.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('canvas #stage not found');
 
-// The 4x4 mode shares the shell but not every control: comparison, solver
-// choice and state import/share belong to the 3x3 page for now.
+function requireElement<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`missing element: ${selector}`);
+  return element;
+}
+
+const stateDialog = requireElement<HTMLDialogElement>('#state-dialog');
+const stateForm = requireElement<HTMLFormElement>('#state-form');
+const stateInput = requireElement<HTMLTextAreaElement>('#state-input');
+const stateError = requireElement<HTMLParagraphElement>('#state-error');
+const stateCancel = requireElement<HTMLButtonElement>('#state-cancel');
+const stateHint = document.querySelector<HTMLElement>('#state-hint');
+if (stateHint) {
+  stateHint.textContent =
+    '粘贴 96 位 URFDLB 面片串（每面 16 格，可含空格，大小写不敏感）。当前状态已填入，可直接修改或覆盖粘贴；非法串会指出原因且不会改动当前魔方。';
+}
+const stateDialogTitle = document.querySelector<HTMLElement>('#state-dialog-title');
+if (stateDialogTitle) stateDialogTitle.textContent = '导入四阶状态';
+const stateButton = document.querySelector<HTMLElement>('#btn-state');
+stateButton?.setAttribute('title', '粘贴 96 位 URFDLB 面片串导入四阶状态');
+stateInput.placeholder = SOLVED_FACELETS_4;
+
+// The 4x4 mode shares the shell but not every control: comparison and solver
+// choice remain 3x3-only; state import/share are supported since codecN.
 const solverLabel = document.querySelector('#solver')?.closest('label');
 if (solverLabel instanceof HTMLElement) solverLabel.style.display = 'none';
-for (const selector of ['#btn-compare', '#btn-compare-finish', '#btn-state', '#btn-share']) {
+for (const selector of ['#btn-compare', '#btn-compare-finish']) {
   const element = document.querySelector<HTMLElement>(selector);
   if (element) element.style.display = 'none';
 }
@@ -85,6 +110,7 @@ const camera = createCamera(window.innerWidth / window.innerHeight);
 const controls = createControls(camera, canvas);
 
 const rig = setupLighting(scene, renderer);
+mountLightingPreset(scene, rig, renderer);
 const desktop = createDesktop(scene);
 const inspector = createInspector(scene, rig, desktop.group);
 const frameStats = mountStats('#stats');
@@ -137,7 +163,7 @@ const panel = mountPanel({
   solve: () => {
     void solve();
   },
-  compare: () => panel.setStatus('四阶模式采用降阶法，无对比模式', 'idle'),
+  compare: () => panel.setStatus('对比模式仅支持三阶；四阶使用降阶法求解', 'idle'),
   finishCompare: () => {},
   reset: () => reset(),
   explode: () => toggleExplode(),
@@ -146,8 +172,10 @@ const panel = mountPanel({
   playPause: () => togglePlay(),
   step: (delta) => stepPlan(delta),
   setInspect: (mode) => inspector.apply(mode as InspectMode),
-  importState: () => panel.setStatus('四阶模式暂不支持状态导入', 'idle'),
-  share: () => panel.setStatus('四阶模式暂不支持链接分享', 'idle'),
+  importState: () => importFacelets(),
+  share: () => {
+    void shareState();
+  },
   setSpeed: (speed) => {
     baseSpeed = speed;
     applySpeed();
@@ -227,6 +255,10 @@ function togglePlay(): void {
 }
 
 function handleEscape(): void {
+  if (stateDialog.open) {
+    stateDialog.close();
+    return;
+  }
   if (solving) {
     cancelPendingSolve?.();
     return;
@@ -260,8 +292,11 @@ animator.onTurnApplied = (turn: Turn4) => {
   if (plan) {
     plan.cursor++;
     publishPlan();
+    if (playing) scheduleHash();
+    else publishHash();
     return;
   }
+  publishHash();
   const move = turnToMove4(turn);
   const label = formatMove4(move);
   const last = history[history.length - 1];
@@ -278,6 +313,7 @@ animator.onIdle = () => {
   playing = false;
   applySpeed();
   panel.setPlaying(false);
+  publishHash();
   const solved = state.isSolved();
   if (solved) {
     panel.setStatus(plan ? `已还原 · ${plan.moves.length} 步` : '已还原', 'solved');
@@ -298,6 +334,7 @@ function seek(index: number): void {
   state.copyFrom(plan.base);
   state.applyMoves(plan.moves.slice(0, clamped));
   view.sync();
+  publishHash();
 
   plan.cursor = clamped;
   publishPlan();
@@ -405,9 +442,133 @@ function reset(): void {
   clearPlan();
   state.reset();
   view.sync();
+  publishHash();
   history.length = 0;
   panel.setMoves(history);
   panel.setStatus('已还原', 'solved');
+}
+
+/** Facelet string last written to the URL hash, so unchanged states do nothing. */
+let lastHashFacelets = '';
+let hashTimer: number | null = null;
+
+function publishHash(): void {
+  if (hashTimer !== null) {
+    window.clearTimeout(hashTimer);
+    hashTimer = null;
+  }
+
+  const facelets = state.toFacelets();
+  if (facelets === lastHashFacelets) return;
+  lastHashFacelets = facelets;
+  const base = `${location.pathname}${location.search}`;
+  window.history.replaceState(
+    null,
+    '',
+    facelets === SOLVED_FACELETS_4 ? base : `${base}#state=${facelets}`,
+  );
+}
+
+function scheduleHash(): void {
+  if (hashTimer !== null) return;
+  hashTimer = window.setTimeout(() => {
+    hashTimer = null;
+    publishHash();
+  }, 200);
+}
+
+function hashState(): string | null {
+  if (location.hash.length < 2) return null;
+  return new URLSearchParams(location.hash.slice(1)).get('state');
+}
+
+function loadState(next: Cube4State, label: string): void {
+  collapseExplode();
+  animator.cancel();
+  view.clearHighlight();
+  clearPlan();
+  history.length = 0;
+  panel.setMoves(history);
+  state.copyFrom(next);
+  view.sync();
+  publishHash();
+
+  const solved = state.isSolved();
+  panel.setStatus(solved ? '已还原' : label, solved ? 'solved' : 'idle');
+}
+
+function importFacelets(): void {
+  if (!canTurn()) return;
+
+  stateInput.value = state.toFacelets();
+  stateError.textContent = '';
+  stateDialog.showModal();
+  stateInput.focus();
+  stateInput.select();
+}
+
+function closeImportDialog(): void {
+  if (stateDialog.open) stateDialog.close();
+}
+
+function submitImport(): void {
+  try {
+    const next = new Cube4State();
+    applyFaceletsN(next, 4, stateInput.value);
+    closeImportDialog();
+    loadState(next, '已导入状态');
+  } catch (error) {
+    stateError.textContent = (error as Error).message;
+    stateInput.focus();
+  }
+}
+
+function restoreFromHash(): void {
+  const value = hashState();
+  if (value === null) {
+    lastHashFacelets = state.toFacelets();
+    return;
+  }
+
+  try {
+    const next = new Cube4State();
+    applyFaceletsN(next, 4, value);
+    loadState(next, '已从链接恢复状态');
+  } catch (error) {
+    lastHashFacelets = state.toFacelets();
+    panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
+  }
+}
+
+function onHashChange(): void {
+  if (!canTurn()) return;
+  const value = hashState();
+  if (value === null) return;
+
+  try {
+    const next = new Cube4State();
+    applyFaceletsN(next, 4, value);
+    if (next.toFacelets() !== state.toFacelets()) loadState(next, '已从链接恢复状态');
+  } catch (error) {
+    panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
+  }
+}
+
+async function shareState(): Promise<void> {
+  if (!canTurn()) return;
+  publishHash();
+
+  const url = new URL(location.href);
+  const facelets = state.toFacelets();
+  url.hash = facelets === SOLVED_FACELETS_4 ? '' : `state=${facelets}`;
+
+  const version = panel.statusVersion();
+  const ok = await copyText(url.href);
+  if (panel.statusVersion() !== version || state.toFacelets() !== facelets) return;
+  panel.setStatus(
+    ok ? '状态链接已复制' : `复制失败，请手动复制：${url.href}`,
+    ok ? 'solved' : 'busy',
+  );
 }
 
 function canTurn(): boolean {
@@ -470,7 +631,7 @@ bindKeyboard({
   onSolve: () => {
     void solve();
   },
-  onCompare: () => panel.setStatus('四阶模式采用降阶法，无对比模式', 'idle'),
+  onCompare: () => panel.setStatus('对比模式仅支持三阶；四阶使用降阶法求解', 'idle'),
   onExplode: () => toggleExplode(),
 });
 
@@ -511,7 +672,18 @@ renderer.setAnimationLoop((timestamp) => {
 });
 
 panel.setStatus('已还原', 'solved');
+restoreFromHash();
+window.addEventListener('hashchange', onHashChange);
 document.body.classList.add('is-ready');
+
+stateForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  submitImport();
+});
+stateCancel.addEventListener('click', closeImportDialog);
+stateDialog.addEventListener('click', (event) => {
+  if (event.target === stateDialog) closeImportDialog();
+});
 
 // Build the 4x4 setup tables and the 3x3 pruning tables off the main thread so
 // the first solve only waits for the search itself.

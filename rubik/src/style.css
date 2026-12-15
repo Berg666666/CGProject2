@@ -882,14 +882,12 @@ button kbd {
   line-height: 1.55;
 }
 
-body[data-size="4"] #btn-compare,
-body[data-size="4"] #btn-compare-finish,
-body[data-size="4"] #btn-state,
-body[data-size="4"] #btn-share {
+body:not([data-size="3"]) #btn-compare,
+body:not([data-size="3"]) #btn-compare-finish {
   display: none;
 }
 
-body[data-size="4"] .hud--help dl > div[data-size-only="3"] {
+body:not([data-size="3"]) .hud--help dl > div[data-size-only="3"] {
   display: none;
 }
 

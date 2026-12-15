@@ -34,10 +34,11 @@ import {
 } from './scene/camera.ts';
 import { createInspector, type InspectMode } from './scene/inspect.ts';
 import { createDesktop } from './scene/desktop.ts';
-import { setupLighting } from './scene/lighting.ts';
+import { mountLightingPreset, setupLighting } from './scene/lighting.ts';
 import { createRenderer, createScene } from './scene/renderer.ts';
 import { mountStats } from './scene/stats.ts';
 import { mountPanel, type PlanPhase } from './ui/panel.ts';
+import { copyText } from './ui/clipboard.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 if (!canvas) throw new Error('canvas #stage not found');
@@ -60,6 +61,7 @@ const camera = createCamera(window.innerWidth / window.innerHeight);
 const controls = createControls(camera, canvas);
 
 const rig = setupLighting(scene, renderer);
+mountLightingPreset(scene, rig, renderer);
 const desktop = createDesktop(scene);
 const inspector = createInspector(scene, rig, desktop.group);
 const frameStats = mountStats('#stats');
@@ -659,33 +661,6 @@ function onHashChange(): void {
     if (next.toFacelets() !== state.toFacelets()) loadState(next, '已从链接恢复状态');
   } catch (error) {
     panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
-  }
-}
-
-/** Clipboard write with a selection fallback for contexts without the async API. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Permission denied or insecure context: fall through to the legacy path.
-  }
-
-  try {
-    const scratch = document.createElement('textarea');
-    scratch.value = text;
-    scratch.setAttribute('readonly', '');
-    scratch.style.position = 'fixed';
-    scratch.style.opacity = '0';
-    document.body.appendChild(scratch);
-    scratch.select();
-    const ok = document.execCommand('copy');
-    scratch.remove();
-    return ok;
-  } catch {
-    return false;
   }
 }
 

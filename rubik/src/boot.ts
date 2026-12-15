@@ -5,6 +5,8 @@
 const requested = new URLSearchParams(location.search).get('size');
 const size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
 document.body.dataset.size = size;
+const stage = document.querySelector<HTMLCanvasElement>('#stage');
+if (stage) stage.setAttribute('aria-label', `3D ${size === '3' ? '三阶' : size === '4' ? '四阶' : '五阶'}魔方：左键拖拽转动某一层，右键拖拽旋转视角`);
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a')) {
   if (link.dataset.mode === size) {
