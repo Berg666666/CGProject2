@@ -901,16 +901,6 @@ button kbd {
   line-height: 1.55;
 }
 
-html:not([data-size="3"]) #btn-compare,
-html:not([data-size="3"]) #btn-compare-finish,
-html:not([data-size="3"]) #solver-label {
-  display: none;
-}
-
-html:not([data-size="3"]) .hud--help dl > div[data-size-only="3"] {
-  display: none;
-}
-
 html[data-size="3"] .layer-mode {
   display: none;
 }
