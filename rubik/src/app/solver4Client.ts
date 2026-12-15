@@ -13,9 +13,16 @@ export interface Solve4ClientResult {
   ollParity: boolean;
   pllParity: boolean;
   elapsedMs: number;
+  /** Time spent building tables during this request; 0 when pre-warmed. */
+  tableMs: number;
+}
+
+export interface Solver4ReadyStats {
+  buildMs: number;
 }
 
 type WorkerMessage =
+  | { type: 'ready'; buildMs: number }
   | {
       type: 'solved';
       id: number;
@@ -24,6 +31,7 @@ type WorkerMessage =
       ollParity: boolean;
       pllParity: boolean;
       elapsedMs: number;
+      tableMs: number;
     }
   | { type: 'error'; id?: number; message: string };
 
@@ -42,6 +50,8 @@ function createBrowserWorker(): Worker {
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 export class Solver4Client {
+  onReady: ((stats: Solver4ReadyStats) => void) | null = null;
+
   private readonly createWorker: Worker4Factory;
   private worker: Worker | null = null;
   private nextId = 1;
@@ -49,6 +59,11 @@ export class Solver4Client {
 
   constructor(options: { createWorker?: Worker4Factory } = {}) {
     this.createWorker = options.createWorker ?? createBrowserWorker;
+  }
+
+  /** Starts the worker and builds its tables without waiting for a solve. */
+  warmUp(): void {
+    this.ensureWorker();
   }
 
   solve(state: Cube4State, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Solve4ClientResult> {
@@ -93,10 +108,16 @@ export class Solver4Client {
       this.fail(new Error(event.message || '4x4 solver worker failed'));
     };
     this.worker = worker;
+    worker.postMessage({ type: 'prepare' });
     return worker;
   }
 
   private handle(message: WorkerMessage): void {
+    if (message.type === 'ready') {
+      this.onReady?.({ buildMs: message.buildMs });
+      return;
+    }
+
     if (message.type === 'error') {
       const error = new Error(message.message);
       if (message.id === undefined) {
@@ -121,6 +142,7 @@ export class Solver4Client {
       ollParity: message.ollParity,
       pllParity: message.pllParity,
       elapsedMs: message.elapsedMs,
+      tableMs: message.tableMs,
     });
   }
 }
