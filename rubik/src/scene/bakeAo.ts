@@ -55,11 +55,11 @@ export function injectBakedAo(shader: { vertexShader: string; fragmentShader: st
     .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBakeAo = ${AO_ATTRIBUTE};`);
 
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying float vBakeAo;`)
+    .replace('#include <common>', `#include <common>\nuniform float uBakeAoAmount;\nvarying float vBakeAo;`)
     .replace(
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
-float bakeAo = vBakeAo;
+float bakeAo = mix( 1.0, vBakeAo, uBakeAoAmount );
 reflectedLight.indirectDiffuse *= bakeAo;
 #ifdef USE_CLEARCOAT
   clearcoatSpecularIndirect *= bakeAo;

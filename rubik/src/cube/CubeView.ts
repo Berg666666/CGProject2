@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCubie } from './Cubie.ts';
+import { createCubie, setBodyAoAmount } from './Cubie.ts';
 import type { CubieState, CubeState } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
 import type { StickerHighlight } from '../scene/highlight.ts';
@@ -64,6 +64,7 @@ export class CubeView {
   sync(): void {
     const { cubies } = this.state;
     const scale = 1 + this.explode * 0.55;
+    setBodyAoAmount(1 - this.explode);
 
     for (let i = 0; i < cubies.length; i++) {
       const cubie = cubies[i];

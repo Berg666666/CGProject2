@@ -12,6 +12,7 @@ import { HIGHLIGHT_COLOR, withHighlight, type StickerHighlight } from '../scene/
 import {
   baseStickerMaterial,
   createBodyMaterial,
+  setBakedAoAmount,
   stickerFaceQuaternion,
 } from '../scene/materials.ts';
 import { homeNormals4, PITCH_4, type CubieState4 } from './Cube4State.ts';
@@ -48,6 +49,11 @@ const stickerGeometry = new RoundedBoxGeometry(
 );
 
 const bodyMaterial = createBodyMaterial('cubie4-body-ao');
+
+/** Scales the baked seam occlusion as the cube explodes (1 = assembled). */
+export function setBodyAoAmount4(amount: number): void {
+  setBakedAoAmount(bodyMaterial, amount);
+}
 
 /**
  * One material per sticker, so each can carry its own hover-highlight amount.

@@ -19,8 +19,15 @@ export const STICKER_COLORS: Record<Face, number> = {
   B: 0x1e5fc0,
 };
 
-/** Black plastic body with the baked-AO shader hook installed. */
+/**
+ * Black plastic body with the baked-AO shader hook installed.
+ *
+ * The baked field describes the assembled cube; `bakeAoAmount` lets the view
+ * fade the occlusion out as the cube explodes, because once pieces separate
+ * the seams they were baked against no longer exist.
+ */
 export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial {
+  const bakeAoAmount = { value: 1 };
   const material = new THREE.MeshPhysicalMaterial({
     color: 0x0d0f14,
     roughness: 0.42,
@@ -28,9 +35,19 @@ export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial
     clearcoat: 0.6,
     clearcoatRoughness: 0.35,
   });
-  material.onBeforeCompile = (shader) => injectBakedAo(shader);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBakeAoAmount = bakeAoAmount;
+    injectBakedAo(shader);
+  };
   material.customProgramCacheKey = () => cacheKey;
+  material.userData.bakeAoAmount = bakeAoAmount;
   return material;
+}
+
+/** 1 = assembled cube (baked occlusion), 0 = separated pieces (no occlusion). */
+export function setBakedAoAmount(material: THREE.Material, amount: number): void {
+  const uniform = material.userData.bakeAoAmount as { value: number } | undefined;
+  if (uniform) uniform.value = Math.min(1, Math.max(0, amount));
 }
 
 const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
