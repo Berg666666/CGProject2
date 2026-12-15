@@ -8,21 +8,9 @@
 import { Cube4State, formatMove4 } from '../cube4/Cube4State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
 import { centerSetupTable } from '../solver4/centerSolver.ts';
-import { solve4, type Finish4 } from '../solver4/solve4.ts';
+import { solve4 } from '../solver4/solve4.ts';
 import { wingSetupTable } from '../solver4/wingSolver.ts';
-
-interface PrepareMessage {
-  type: 'prepare';
-}
-
-interface Solve4Message {
-  type: 'solve';
-  id: number;
-  snapshot: { pos: number[]; rot: number[] };
-  finish?: Finish4;
-}
-
-type Incoming = PrepareMessage | Solve4Message;
+import type { Solver4Request as Incoming } from './protocol.ts';
 
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent<Incoming>) => void) | null;

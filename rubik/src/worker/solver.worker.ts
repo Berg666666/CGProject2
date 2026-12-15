@@ -7,22 +7,7 @@
 import { formatMove } from '../cube/CubeState.ts';
 import { fastFromArrays } from '../solver/fastCube.ts';
 import { prepareKociemba, solveKociembaFast } from '../solver/kociemba/index.ts';
-
-interface PrepareMessage {
-  type: 'prepare';
-}
-
-interface SolveMessage {
-  type: 'solve';
-  id: number;
-  cp: number[];
-  co: number[];
-  ep: number[];
-  eo: number[];
-  targetLength?: number;
-}
-
-type Incoming = PrepareMessage | SolveMessage;
+import type { TwoPhaseRequest as Incoming } from './protocol.ts';
 
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent<Incoming>) => void) | null;
