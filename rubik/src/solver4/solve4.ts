@@ -12,6 +12,7 @@ import { Cube4State, type Move4 } from '../cube4/Cube4State.ts';
 import { FACES } from '../cube/CubeState.ts';
 import { FaceletError, fromFacelets } from '../cube/codec.ts';
 import { solveKociemba } from '../solver/kociemba/index.ts';
+import { solveLayerByLayer } from '../solver/beginner.ts';
 import { solveCenters4 } from './centerSolver.ts';
 import { solveWings4, wingPairingValid } from './wingSolver.ts';
 import { OLL_PARITY_MOVES, PLL_PARITY_MOVES } from './parity.ts';
@@ -22,12 +23,20 @@ export interface Stage4Record {
   moves: number;
 }
 
+/** How the reduced 3x3 state is finished: near-optimal Kociemba or human-style layer by layer. */
+export type Finish4 = 'kociemba' | 'layer';
+
+export interface Solve4Options {
+  finish?: Finish4;
+}
+
 export interface Solve4Result {
   moves: Move4[];
   stages: Stage4Record[];
   /** Whether each parity case had to be repaired. */
   ollParity: boolean;
   pllParity: boolean;
+  finish: Finish4;
   elapsedMs: number;
 }
 
@@ -61,8 +70,9 @@ export function reducedFacelets(state: Cube4State): string {
   return out.join('');
 }
 
-export function solve4(input: Cube4State): Solve4Result {
+export function solve4(input: Cube4State, options: Solve4Options = {}): Solve4Result {
   const started = performance.now();
+  const finish = options.finish ?? 'kociemba';
   const state = input.clone();
   const moves: Move4[] = [];
   const stageNames: string[] = [];
@@ -131,15 +141,15 @@ export function solve4(input: Cube4State): Solve4Result {
     }
   }
 
-  // 4. 3x3 finish
+  // 4. 3x3 finish: Kociemba (near-optimal) or the human-style layer method.
   const legal3 = fromFacelets(reducedFacelets(state));
-  const solution3 = solveKociemba(legal3);
+  const solution3 = finish === 'layer' ? solveLayerByLayer(legal3) : solveKociemba(legal3);
   const finishMoves: Move4[] = solution3.moves.map((move) => ({
     face: move.face,
     slice: 'outer',
     turns: move.turns,
   }));
-  pushStage('三阶收尾', finishMoves);
+  pushStage(finish === 'layer' ? '层先法收尾' : '两阶段收尾', finishMoves);
 
   if (!state.isSolved()) throw new Error('4x4 solver finished but the cube is not solved');
 
@@ -164,6 +174,7 @@ export function solve4(input: Cube4State): Solve4Result {
     stages: summarize(useMerged ? merged : tagged),
     ollParity,
     pllParity,
+    finish,
     elapsedMs: performance.now() - started,
   };
 }

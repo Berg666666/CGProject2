@@ -9,6 +9,7 @@ import { Cube5State, type Move5 as MoveN } from '../cubeN/Cube5State.ts';
 import { FACES } from '../cube/CubeState.ts';
 import { fromFacelets } from '../cube/codec.ts';
 import { solveKociemba } from '../solver/kociemba/index.ts';
+import { solveLayerByLayer } from '../solver/beginner.ts';
 import { solveCenters5 } from './center5.ts';
 import { parseMovesN } from '../cubeN/CubeNState.ts';
 import { planWings5, solveWings5, wingPairingValid5 } from './wing5.ts';
@@ -19,9 +20,17 @@ export interface Stage5Record {
   moves: number;
 }
 
+/** How the reduced 3x3 state is finished: near-optimal Kociemba or human-style layer by layer. */
+export type Finish5 = 'kociemba' | 'layer';
+
+export interface Solve5Options {
+  finish?: Finish5;
+}
+
 export interface Solve5Result {
   moves: MoveN[];
   stages: Stage5Record[];
+  finish: Finish5;
   elapsedMs: number;
 }
 
@@ -43,8 +52,9 @@ export function reducedFacelets5(state: Cube5State): string {
   return out.join('');
 }
 
-export function solve5(input: Cube5State): Solve5Result {
+export function solve5(input: Cube5State, options: Solve5Options = {}): Solve5Result {
   const started = performance.now();
+  const finish = options.finish ?? 'kociemba';
   const state = input.clone();
   const moves: MoveN[] = [];
   const stageNames: string[] = [];
@@ -88,13 +98,13 @@ export function solve5(input: Cube5State): Solve5Result {
 
   if (!wingPairingValid5(state)) throw new Error('5x5 solver: wing pairing invalid');
   const legal3 = fromFacelets(reducedFacelets5(state));
-  const solution3 = solveKociemba(legal3);
+  const solution3 = finish === 'layer' ? solveLayerByLayer(legal3) : solveKociemba(legal3);
   const finishMoves: MoveN[] = solution3.moves.map((move) => ({
     face: move.face,
     slice: 'outer',
     turns: move.turns,
   }));
-  recordStage('三阶收尾', finishMoves);
+  recordStage(finish === 'layer' ? '层先法收尾' : '两阶段收尾', finishMoves);
 
   if (!state.isSolved()) throw new Error('5x5 solver finished but the cube is not solved');
 
@@ -116,6 +126,7 @@ export function solve5(input: Cube5State): Solve5Result {
   return {
     moves: useMerged ? candidate : moves,
     stages: summarize(useMerged ? merged : tagged),
+    finish,
     elapsedMs: performance.now() - started,
   };
 }

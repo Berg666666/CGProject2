@@ -288,6 +288,28 @@ console.log('\n[7] solver pipeline over random states');
   );
 }
 
+console.log('\n[7c] 5x5 alternate finish: layer by layer');
+{
+  const samples = 2;
+  let solvedLayer = 0;
+  let hasStage = 0;
+  let longer = 0;
+  for (let t = 0; t < samples; t++) {
+    const state = new Cube5State();
+    state.applyMoves(randomScramble5(60));
+    const twoPhase = solve5(state, { finish: 'kociemba' });
+    const layer = solve5(state, { finish: 'layer' });
+    const replay = state.clone();
+    replay.applyMoves(layer.moves);
+    if (replay.isSolved()) solvedLayer++;
+    if (layer.stages.some((stage) => stage.name.includes('层先'))) hasStage++;
+    if (layer.moves.length > twoPhase.moves.length) longer++;
+  }
+  check(`${samples}/${samples} layer-finish solves verified`, solvedLayer === samples, `${solvedLayer}/${samples}`);
+  check('layer finish is labelled in stages', hasStage === samples, `${hasStage}/${samples}`);
+  check('layer finish uses more moves than two-phase finish', longer === samples, `${longer}/${samples}`);
+}
+
 console.log('\n[8] baked AO field for the 5x5');
 {
   const field = createAoFieldN(5);

@@ -5,11 +5,19 @@
  */
 import type { Cube5State } from '../cubeN/Cube5State.ts';
 
+export type Solver5Finish = 'kociemba' | 'layer';
+
 export interface Solve5ClientResult {
   moves: string[];
   stages: { name: string; moves: number }[];
+  finish: Solver5Finish;
   elapsedMs: number;
   tableMs: number;
+}
+
+export interface Solve5Options {
+  finish?: Solver5Finish;
+  timeoutMs?: number;
 }
 
 type WorkerMessage =
@@ -19,6 +27,7 @@ type WorkerMessage =
       id: number;
       moves: string[];
       stages: { name: string; moves: number }[];
+      finish?: Solver5Finish;
       elapsedMs: number;
       tableMs: number;
     }
@@ -54,9 +63,10 @@ export class Solver5Client {
     this.ensureWorker();
   }
 
-  solve(state: Cube5State, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Solve5ClientResult> {
+  solve(state: Cube5State, options: Solve5Options = {}): Promise<Solve5ClientResult> {
     const worker = this.ensureWorker();
     const id = this.nextId++;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
     return new Promise<Solve5ClientResult>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -66,7 +76,7 @@ export class Solver5Client {
       }, timeoutMs);
 
       this.pending.set(id, { resolve, reject, timer });
-      worker.postMessage({ type: 'solve', id, snapshot: state.toSnapshot() });
+      worker.postMessage({ type: 'solve', id, snapshot: state.toSnapshot(), finish: options.finish });
     });
   }
 
@@ -127,6 +137,7 @@ export class Solver5Client {
     pending.resolve({
       moves: message.moves,
       stages: message.stages,
+      finish: message.finish ?? 'kociemba',
       elapsedMs: message.elapsedMs,
       tableMs: message.tableMs,
     });

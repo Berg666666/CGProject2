@@ -8,7 +8,7 @@
 import { Cube4State, formatMove4 } from '../cube4/Cube4State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
 import { centerSetupTable } from '../solver4/centerSolver.ts';
-import { solve4 } from '../solver4/solve4.ts';
+import { solve4, type Finish4 } from '../solver4/solve4.ts';
 import { wingSetupTable } from '../solver4/wingSolver.ts';
 
 interface PrepareMessage {
@@ -19,6 +19,7 @@ interface Solve4Message {
   type: 'solve';
   id: number;
   snapshot: { pos: number[]; rot: number[] };
+  finish?: Finish4;
 }
 
 type Incoming = PrepareMessage | Solve4Message;
@@ -60,7 +61,7 @@ ctx.onmessage = (event) => {
     ensureTables();
     const tableMs = wasReady ? 0 : performance.now() - tableStart;
     const state = Cube4State.fromSnapshot(data.snapshot);
-    const result = solve4(state);
+    const result = solve4(state, { finish: data.finish });
     ctx.postMessage({
       type: 'solved',
       id: data.id,
@@ -68,6 +69,7 @@ ctx.onmessage = (event) => {
       stages: result.stages,
       ollParity: result.ollParity,
       pllParity: result.pllParity,
+      finish: result.finish,
       elapsedMs: result.elapsedMs,
       tableMs,
     });
