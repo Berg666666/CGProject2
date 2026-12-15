@@ -78,7 +78,8 @@ function buildRotations(): Mat3[] {
   return rotations;
 }
 
-const ROTATIONS = buildRotations();
+/** The 24 proper cube rotations, shared with the N x N facelet codec. */
+export const ROTATIONS = buildRotations();
 
 function degree(v: Vec3): number {
   return Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]);
