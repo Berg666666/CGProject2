@@ -1,8 +1,9 @@
 /**
- * Entry selection: `?size=4` boots the 4x4 mode, everything else boots the
- * 3x3 mode. Both modes live side by side and share the same UI shell.
+ * Entry selection: `?size=4` boots the 4x4 mode, `?size=5` boots the 5x5
+ * mode, and everything else boots the 3x3 mode. All modes share the UI shell.
  */
-const size = new URLSearchParams(location.search).get('size') === '4' ? '4' : '3';
+const requested = new URLSearchParams(location.search).get('size');
+const size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
 document.body.dataset.size = size;
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a')) {
@@ -14,6 +15,8 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a'
 
 if (size === '4') {
   void import('./main4.ts');
+} else if (size === '5') {
+  void import('./main5.ts');
 } else {
   void import('./main.ts');
 }
