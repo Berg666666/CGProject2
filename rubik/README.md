@@ -41,13 +41,14 @@ npm run stress5    # 五阶 200 步深打乱压测（默认 10 组）
 npm run evaluate   # 三阶求解器评测，结果写入 research/out/
 npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluation4.json
 npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluation5.json
+npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Playwright Chromium，或设 PLAYWRIGHT_CHANNEL=msedge/chrome）
 ```
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`），已写进 `package.json` 的 `engines`。
 
 评测是可复现的：打乱序列来自可注入的种子随机数，默认种子 `539365921`，`npm run evaluate -- 800 --seed 42` 换种子即可得到另一组同样可复现的样本。
 
-持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(10, 固定种子) → stress5(5, 固定种子) → build`；`main` 上的构建产物会以 `/<repo>/` 为 base 发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
+持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(20, 固定种子) → stress5(10, 固定种子) → build`，并并行跑 `render-check` job（`npx playwright install --with-deps chromium` 后执行 `npm run check:browser`，在无头 Chromium 的 ANGLE/SwiftShader WebGL 上打开 `?check`、`?size=4&check`、`?size=5&check`，断言状态栏通过且无 console error）；`main` 上两者都通过后，构建产物以 `/<repo>/` 为 base 发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
 
 `tsconfig.json` 打开 `strict`，`tsconfig.research.json` 把 `research/` 也纳入类型检查——自检脚本以前只靠 Node 擦除类型运行，断掉的导入不会被发现。
 
@@ -72,6 +73,7 @@ npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluatio
 页面顶部增加 `五阶 5×5`，或直接访问 `?size=5`；与四阶共用同一套渲染、光照、HUD、时间轴与键盘交互。
 
 - **通用 N×N 基础设施**（`src/cubeN/`）：`CubeNState` 以整数网格描述任意 N≥4 的魔方，支持外层 `R`、内层 `2R`、双层 `Rw`；`CubieN` / `CubeNView` / `TurnAnimatorN` 负责几何、共享 PBR 材质、按块烘焙 AO 与悬停高亮；`turnPickN` / `dragTurnN` 负责拖拽切片与固定中心的外层转动。
+- **与 `cube4/` / `solver4/` 并存说明**：四阶仍保留早期专用的 `cube4/` 与 `solver4/`（奇偶修正、翼配对与视图逻辑已经过 100 样本评测与压测验证，迁移风险大于收益），五阶使用通用的 `cubeN/` 与 `solverN/`。为防止两条路径分叉，`verify4.ts` 第 [11] 组用固定种子的 50 条随机 4×4 序列逐项比对 `Cube4State` 与 `CubeNState(4)` 的面片串、逐块位置/朝向、记法往返与 `codecN` 解码结果，任何一侧改动导致行为不一致都会让 `npm run check` 失败。
 - **降阶法求解器**（`src/solverN/`）：
   1. **中心块**：T 中心（`4,2,0` 轨道）与 X 中心（`4,2,2` 轨道）分别用 24 槽位三元组 BFS 共轭三循环宏归位；X 中心使用 10 步纯三循环 `2U 2R 2U' 2R' D' 2R 2U 2R' 2U' D`，不破坏 T 中心、棱、中棱与角块。
   2. **棱块配对**：24 个棱块（`4,4,2`）使用与四阶相同的中心安全三循环宏；按每个位置中棱（`4,4,0`）的实际朝向锁定唯一颜色匹配目标，若相对置换为奇偶则先做一次 `2R` 并重解中心块翻转奇偶，再贪心三循环排序。
@@ -431,13 +433,13 @@ G1 = ⟨U, D, R2, L2, F2, B2⟩，再在 G1 内收尾：
 |---|---|---|
 | 平均步数 | 122.3 | **20.06** |
 | 中位 / 最短 / 最长 | 123 / 69 / 167 | 20 / 18 / 22 |
-| 平均耗时 | 2.3 ms | 102 ms |
-| p50 / p95 / p99 | 1.2 / 8.5 / 12.4 ms | 21 / 416 / 545 ms |
+| 平均耗时 | 3.06 ms | 150 ms |
+| p50 / p95 / p99 | 1.58 / 11.10 / 15.94 ms | 29.2 / 604.9 / 831.0 ms |
 | ≤20 步占比 | — | **85.0%** |
 | ≤21 步占比 | — | 99.5% |
 | 平均搜索节点 | — | 125k |
 
-> 步数、占比与节点数由种子完全决定；耗时随机器和后台负载略有波动（这台机器是 i7-14650HX / Node 22.14，评测输出里会带上环境）。
+> 步数、占比与节点数由种子完全决定；耗时取自归档文件 `docs/evaluation-3x3.txt` 的那次运行（i7-14650HX / Node 22.14，评测输出里会带上环境），随机器和后台负载波动（两阶段平均耗时可落在 100–170 ms 区间）。四阶 / 五阶评测归档为 `docs/evaluation-4x4.txt`（349.9 步 / 100 样本）与 `docs/evaluation-5x5.txt`（518.85 步 / 20 样本）。
 
 两阶段平均步数是层先法的 **1/6.1**。
 
