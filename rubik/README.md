@@ -42,13 +42,14 @@ npm run evaluate   # 三阶求解器评测，结果写入 research/out/
 npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluation4.json
 npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluation5.json
 npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Playwright Chromium，或设 PLAYWRIGHT_CHANNEL=msedge/chrome）
+npm run check:interactions  # 无头浏览器交互冒烟测试（求解/对比/导入/窄屏/上下文丢失与恢复）
 ```
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`），已写进 `package.json` 的 `engines`。
 
 评测是可复现的：打乱序列来自可注入的种子随机数，默认种子 `539365921`，`npm run evaluate -- 800 --seed 42` 换种子即可得到另一组同样可复现的样本。
 
-持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(20, 固定种子) → stress5(10, 固定种子) → build`，并并行跑 `render-check` job（`npx playwright install --with-deps chromium` 后执行 `npm run check:browser`，在无头 Chromium 的 ANGLE/SwiftShader WebGL 上打开 `?check`、`?size=4&check`、`?size=5&check`，断言状态栏通过且无 console error）；`main` 上两者都通过后，构建产物以 `/<repo>/` 为 base 发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
+持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(20, 固定种子) → stress5(10, 固定种子) → build`，并并行跑 `render-check` job（`npx playwright install --with-deps chromium` 后执行 `npm run check:browser`，在无头 Chromium 的 ANGLE/SwiftShader WebGL 上打开 `?check`、`?size=4&check`、`?size=5&check`，断言状态栏通过且无 console error；随后执行 `npm run check:interactions`，对三阶/四阶/五阶逐一驱动真实 UI：标题、打乱、`#state=` 恢复、按钮求解并跳到结束、复位、对比模式与 Esc 退出、导入校验、四/五阶层键、光照预设、390 px 窄屏无横向溢出，以及 WebGL 上下文丢失/恢复）；`main` 上两者都通过后，构建产物以 `/<repo>/` 为 base 发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
 
 `tsconfig.json` 打开 `strict`，`tsconfig.research.json` 把 `research/` 也纳入类型检查——自检脚本以前只靠 Node 擦除类型运行，断掉的导入不会被发现。
 
@@ -62,7 +63,7 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
   2. **棱块配对**：使用逐点固定中心的最短三循环宏 `2R U R U' 2R U R' U' 2R2`（9 步），同样经三元组 BFS 共轭；目标排列会在合法的奇偶翻转组合里选循环数最少的一个，将 24 条棱配成 12 对。
   3. **奇偶修正**：用降阶后 54 位面片串调用三阶合法性检验，自动识别并修正 OLL 奇偶（`2R2 B2 U2 ...`）与 PLL 奇偶（`2R2 U2 2R2 Uw2 2R2 Uw2`）。
   4. **三阶收尾**：把成对棱、角和中心采样为 3×3 面片串，复用现有 `solveLayerByLayer`（层先法收尾）或 `solveKociemba`（两阶段收尾），由底部「收尾」下拉选择，默认两阶段。
-  求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次（合并后回放校验通过才采用）。随机 40 步打乱平均约 350 步（`npm run evaluate4 -- 100`：362.9 → 349.9 步，中心块/棱块阶段优先选择最短共轭宏）。
+  求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次，并利用对面通勤（R/L、U/D、F/B 作用于不相交的层）消去 `R L R' → L` 一类跨步冗余（合并后回放校验通过才采用）。随机 40 步打乱平均约 350 步（`npm run evaluate4 -- 100`：362.9 → 349.9 → 349.5 步，中心块/棱块阶段优先选择最短共轭宏，最新一次为同面/对面通勤化简）。
 - **多方法选择与对比**：底部「收尾」下拉在层先收尾 / 两阶段收尾之间切换（默认两阶段收尾）；按 `X` 或点「对比」用同一打乱并排回放两种收尾方法（左「降阶 + 层先收尾」，右「降阶 + 两阶段收尾」），支持 `跳到结束` 与 `Esc` 退出，逻辑由通用 `app/compareN.ts` 的 `ComparisonN` 承载。
 - **交互与渲染**：左键在某张贴纸上拖动，拖动方向决定绕哪条面内轴转动，命中块在该轴上的坐标决定转外层还是内层（例如在前表面横拖，会转你抓到的那一行）；命中黑色缝隙时按「最近可见面」选面，不会穿透到背面。面键 `Q E W A S D` 默认转外层，按 `1 / 2 / 3` 或底部「层」下拉切换外层 / 内层 / 双层。右键仍旋转视角；`R` 打乱（40 步外层/双层）、`F` 复位、`B` 爆炸、`V` 视角、`Enter` 求解，其余回放键与三阶一致。四阶本体同样带按块烘焙的顶点 AO（参数化到 4×4 栅格），只在间接光项相乘。
 - **状态导入 / 分享**：工具卡的「导入状态」与「复制链接」在四阶同样可用；粘贴 96 位 URFDLB 面片串（每面 16 格）经 `cubeN/codecN.ts` 校验长度、颜色计数、块可放置性与角块朝向和后载入；状态同步到 `#state=<96 位>`，刷新或分享链接即恢复。
@@ -116,6 +117,7 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
 | `?light=studio` / `?light=warm` / `?light=cool` | 首次加载时选中影棚 / 暖阳 / 冷夜光照预设 |
 | `#state=<面片串>` | 恢复局面：三阶 54 位、四阶 96 位、五阶 150 位 `URFDLB` 面片串 |
 | `?nopcss` | 关闭 PCSS 补丁做 A/B 对比（仅开发调试） |
+| `?quality=off` | 关闭低帧率时的自适应像素比降级 |
 | `?check` / `?size=4&check` / `?size=5&check` | 开发模式下运行对应阶数的渲染自检 |
 
 ### 光照预设
@@ -205,12 +207,14 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
 
 ### 帧率与绘制调用
 
-左上角常驻一行 `60 fps · 16.7 ms · 108 draws`（悬停可见 `title` 里的三角面数与窗口内最慢一帧）。
+左上角常驻一行 `60 fps · 16.7 ms · 82 draws`（三阶静止；悬停可见 `title` 里的三角面数与窗口内最慢一帧）。
 
 - 帧时来自与动画同一个 `delta`，先做指数平滑再显示，避免数字跳动；fps 则按 250 ms 窗口的**真实帧数**算，所以一次掉帧不会被平均值抹掉——窗口最慢一帧单独统计。
 - 绘制次数读 `renderer.info.render.calls`。默认 `info.autoReset` 会在每次 `render()` 开头清零，而对比模式一帧要渲染两次、阴影还要再渲染一次，所以这里手动 `renderer.info.autoReset = false` 并在每帧末尾 `reset()`，`calls` 才是**整帧**的总量。
+- 阴影贴图只依赖几何与光源、不依赖相机，因此关闭 `shadowMap.autoUpdate`，仅在 `view.sync()`、转动动画与对比模式期间把 `needsUpdate` 置真；静止帧省掉一整遍投射体阴影 pass（三阶 108 → 82 draws、四阶 210 → 154、五阶 348 → 250）。
+- 帧时间窗持续低于 40 fps 时，`scene/quality.ts` 把有效像素比按 0.25 步长逐级降到 1（只降不升，避免抖动）；`?quality=off` 或 `?check` 下关闭。
 
-实测（1316×877、DPR 1.5、RTX 4050 Laptop）：常规 108 draws / 82k 三角面、对比模式 216 draws / 165k 三角面，两种情形都是稳定 60 fps、帧时 16.7 ms。
+实测（1316×877、DPR 1.5、RTX 4050 Laptop）：常规静止 82 draws / 82k 三角面、对比模式 216 draws / 165k 三角面，均稳定 60 fps、帧时 16.7 ms；四阶 / 五阶静止分别为 154 / 250 draws。
 
 ### 导入状态与分享链接
 
@@ -439,7 +443,7 @@ G1 = ⟨U, D, R2, L2, F2, B2⟩，再在 G1 内收尾：
 | ≤21 步占比 | — | 99.5% |
 | 平均搜索节点 | — | 125k |
 
-> 步数、占比与节点数由种子完全决定；耗时取自归档文件 `docs/evaluation-3x3.txt` 的那次运行（i7-14650HX / Node 22.14，评测输出里会带上环境），随机器和后台负载波动（两阶段平均耗时可落在 100–170 ms 区间）。四阶 / 五阶评测归档为 `docs/evaluation-4x4.txt`（349.9 步 / 100 样本）与 `docs/evaluation-5x5.txt`（518.85 步 / 20 样本）。
+> 步数、占比与节点数由种子完全决定；耗时取自归档文件 `docs/evaluation-3x3.txt` 的那次运行（i7-14650HX / Node 22.14，评测输出里会带上环境），随机器和后台负载波动（两阶段平均耗时可落在 100–170 ms 区间）。四阶 / 五阶评测归档为 `docs/evaluation-4x4.txt`（349.5 步 / 100 样本）与 `docs/evaluation-5x5.txt`（517.05 步 / 20 样本）。
 
 两阶段平均步数是层先法的 **1/6.1**。
 
