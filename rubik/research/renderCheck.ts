@@ -14,7 +14,6 @@
  */
 import * as THREE from 'three';
 import { FACES, FACE_LAYOUT, FACE_NORMAL, type CubeState, type Face } from '../src/cube/CubeState.ts';
-import type { CubeView } from '../src/cube/CubeView.ts';
 
 const SIZE = 192;
 const DISTANCE = 9;
@@ -339,11 +338,18 @@ export interface HighlightCheck {
  * zero. Comparing the same camera with the cue off and on catches both, and the
  * per-piece bookkeeping catches a mask that lights the wrong pieces.
  */
+export interface HighlightView {
+  clearHighlight(): void;
+  update(deltaSeconds: number): void;
+  highlightAmounts(): { cubieIndex: number; amount: number }[];
+}
+
 export function checkHighlightVisible(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  view: CubeView,
-  layer: { axis: 0 | 1 | 2; layer: 1 | -1 },
+  view: HighlightView,
+  applyHighlight: () => void,
+  expectedPieces = 9,
 ): HighlightCheck {
   const width = 320;
   const height = 200;
@@ -374,7 +380,7 @@ export function checkHighlightVisible(
     settle();
     const before = grab();
 
-    view.highlightLayer(layer);
+    applyHighlight();
     settle();
     const after = grab();
 
@@ -388,7 +394,11 @@ export function checkHighlightVisible(
       if (entry.amount > 0.5) lit.add(entry.cubieIndex);
     }
 
-    return { ok: changedPixels > 300 && lit.size === 9, changedPixels, litPieces: lit.size };
+    return {
+      ok: changedPixels > 300 && lit.size === expectedPieces,
+      changedPixels,
+      litPieces: lit.size,
+    };
   } finally {
     renderer.setRenderTarget(null);
     target.dispose();

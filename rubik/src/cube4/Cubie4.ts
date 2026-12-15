@@ -8,6 +8,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
 import { withBakedAo } from '../scene/bakeAo.ts';
+import { HIGHLIGHT_COLOR, withHighlight, type StickerHighlight } from '../scene/highlight.ts';
 import {
   baseStickerMaterial,
   createBodyMaterial,
@@ -48,6 +49,19 @@ const stickerGeometry = new RoundedBoxGeometry(
 
 const bodyMaterial = createBodyMaterial('cubie4-body-ao');
 
+/**
+ * One material per sticker, so each can carry its own hover-highlight amount.
+ * The clones are cheap and share one compiled program; see `withHighlight`.
+ */
+function createStickerMaterial(face: Face): {
+  material: THREE.MeshPhysicalMaterial;
+  highlight: StickerHighlight;
+} {
+  const material = baseStickerMaterial(face).clone();
+  const highlight = withHighlight(material, STICKER_SIZE / 2, HIGHLIGHT_COLOR);
+  return { material, highlight };
+}
+
 /** Converts a logical cubie coordinate (odd integer) to view space. */
 export function viewPosition4(pos: readonly [number, number, number], explode = 0): THREE.Vector3 {
   const scale = SCALE_TO_VIEW_4 * (1 + explode * 0.55);
@@ -72,7 +86,8 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
     }
     if (!face) continue;
 
-    const sticker = new THREE.Mesh(stickerGeometry, baseStickerMaterial(face));
+    const { material, highlight } = createStickerMaterial(face);
+    const sticker = new THREE.Mesh(stickerGeometry, material);
     sticker.position.set(
       normal[0] * STICKER_OFFSET,
       normal[1] * STICKER_OFFSET,
@@ -81,6 +96,7 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
     sticker.quaternion.copy(stickerFaceQuaternion(face));
     sticker.receiveShadow = true;
     sticker.userData.localNormal = normal;
+    sticker.userData.highlight = highlight;
     group.add(sticker);
   }
 

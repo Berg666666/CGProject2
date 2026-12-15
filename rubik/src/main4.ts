@@ -15,6 +15,7 @@ import {
 } from './cube4/Cube4State.ts';
 import { Cube4View } from './cube4/Cube4View.ts';
 import { TurnAnimator4 } from './cube4/TurnAnimator4.ts';
+import { hoverSlices4 } from './cube4/turnPick4.ts';
 import {
   VIEW_PRESETS,
   CameraTween,
@@ -290,6 +291,7 @@ function seek(index: number): void {
   const clamped = Math.max(0, Math.min(plan.moves.length, index));
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   playing = false;
   applySpeed();
 
@@ -316,6 +318,7 @@ function scramble(): void {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -343,6 +346,7 @@ async function solve(): Promise<void> {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -397,6 +401,7 @@ function reset(): void {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
+  view.clearHighlight();
   clearPlan();
   state.reset();
   view.sync();
@@ -415,6 +420,7 @@ let mergingTap = false;
 function turn(move: Move4, merge = false): void {
   if (!canTurn()) return;
   collapseExplode();
+  view.clearHighlight();
 
   if (plan) {
     animator.cancel();
@@ -440,6 +446,14 @@ bindDragTurn4({
   view,
   onMove: (move) => turn(move),
   blocked: () => !canTurn() || animator.isBusy,
+  onHover: (pick) => {
+    if (!pick) {
+      view.clearHighlight();
+      return;
+    }
+    const cubie = state.cubies[pick.cubieIndex];
+    view.highlightSlices(cubie ? hoverSlices4(cubie, pick.localNormal) : null);
+  },
 });
 
 bindKeyboard({
@@ -478,6 +492,9 @@ renderer.setAnimationLoop((timestamp) => {
 
   animator.update(delta);
   cameraTween.update(camera, delta);
+
+  if (solving || animator.isBusy) view.clearHighlight();
+  view.update(delta);
 
   if (!animator.isBusy && view.explode !== explodeTarget) {
     const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
@@ -534,10 +551,11 @@ if (import.meta.env.DEV) {
   const params = new URLSearchParams(location.search);
   if (params.has('check')) {
     void (async () => {
-      const [{ checkRenderedFaces4 }, { checkDesktopShadow, checkBakedAo }] = await Promise.all([
-        import('../research/renderCheck4.ts'),
-        import('../research/renderCheck.ts'),
-      ]);
+      const [{ checkRenderedFaces4 }, { checkDesktopShadow, checkBakedAo, checkHighlightVisible }] =
+        await Promise.all([
+          import('../research/renderCheck4.ts'),
+          import('../research/renderCheck.ts'),
+        ]);
       let total = 0;
       for (let i = 0; i < 4; i++) {
         const moves = i === 0 ? [] : randomScramble4();
@@ -552,6 +570,21 @@ if (import.meta.env.DEV) {
       }
       state.reset();
       view.sync();
+
+      // Hovering a 4x4 sticker lights the two perpendicular slices a drag can
+      // choose between: 16 + 16 pieces minus their 4-piece intersection.
+      const highlight = checkHighlightVisible(
+        renderer,
+        scene,
+        view,
+        () => view.highlightSlices([{ axis: 1, layer: 3 }, { axis: 0, layer: 3 }]),
+        28,
+      );
+      if (!highlight.ok) total++;
+      console.log(
+        `[4x4 check] 悬停高亮 → ${highlight.ok ? 'ok' : 'invisible'}` +
+          `（${highlight.changedPixels} px 变化，${highlight.litPieces} 块）`,
+      );
 
       const ao = checkBakedAo(renderer, scene, 56);
       if (!ao.ok) total++;

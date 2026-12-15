@@ -1161,7 +1161,9 @@ if (import.meta.env.DEV) {
       // The hover rim lives in injected GLSL: it can fail to compile (three
       // logs and drops it) or compile but never leave zero. Both are invisible
       // in code review, so the check renders the same frame twice.
-      const highlight = checkHighlightVisible(renderer, scene, view, { axis: 0, layer: 1 });
+      const highlight = checkHighlightVisible(renderer, scene, view, () =>
+        view.highlightLayer({ axis: 0, layer: 1 }),
+      );
       if (!highlight.ok) total++;
       results.push(
         `悬停高亮 → ${highlight.ok ? 'ok' : 'invisible'}（${highlight.changedPixels} px 变化，${highlight.litPieces} 块）`,

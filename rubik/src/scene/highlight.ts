@@ -13,6 +13,9 @@
  */
 import * as THREE from 'three';
 
+/** Colour of the hover rim; matches the HUD accent. */
+export const HIGHLIGHT_COLOR = 0x6f9bff;
+
 export interface StickerHighlight {
   /** 0..1; the shader multiplies its rim by this, so it doubles as the fade. */
   amount: { value: number };
