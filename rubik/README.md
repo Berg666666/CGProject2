@@ -19,6 +19,7 @@
 | M9 | 提交前审查修复、可复现评测、CI + Pages 发布 | 完成 |
 | M10 | 悬停高亮（自写 GLSL 注入）与帧率 / 绘制调用 HUD | 完成 |
 | M11 | 渲染深度：PCSS 接触硬化阴影、按块烘焙的 AO、贴纸各向异性 | 完成 |
+| M12 | 四阶 4×4 模式：整数状态模型、降阶法求解器、Worker 预热、AO 与渲染自检 | 完成 |
 
 ## 快速开始
 
@@ -53,9 +54,9 @@ npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluatio
   2. **棱块配对**：使用逐点固定中心的最短三循环宏 `2R U R U' 2R U R' U' 2R2`（9 步），同样经三元组 BFS 共轭；目标排列会在合法的奇偶翻转组合里选循环数最少的一个，将 24 条棱配成 12 对。
   3. **奇偶修正**：用降阶后 54 位面片串调用三阶合法性检验，自动识别并修正 OLL 奇偶（`2R2 B2 U2 ...`）与 PLL 奇偶（`2R2 U2 2R2 Uw2 2R2 Uw2`）。
   4. **三阶收尾**：把成对棱、角和中心采样为 3×3 面片串，复用现有 Kociemba 两阶段求解。
-  求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次（合并后回放校验通过才采用）。随机 40 步打乱平均约 360 步。
+  求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次（合并后回放校验通过才采用）。随机 40 步打乱平均约 350 步（`npm run evaluate4 -- 100`：362.9 → 349.9 步，中心块/棱块阶段优先选择最短共轭宏）。
 - **交互与渲染**：左键在某张贴纸上拖动，拖动方向决定绕哪条面内轴转动，命中块在该轴上的坐标决定转外层还是内层（例如在前表面横拖，会转你抓到的那一行）；命中黑色缝隙时按「最近可见面」选面，不会穿透到背面。面键 `Q E W A S D` 默认转外层，按 `1 / 2 / 3` 或底部「层」下拉切换外层 / 内层 / 双层。右键仍旋转视角；`R` 打乱（40 步外层/双层）、`F` 复位、`B` 爆炸、`V` 视角、`Enter` 求解，其余回放键与三阶一致。四阶本体同样带按块烘焙的顶点 AO（参数化到 4×4 栅格），只在间接光项相乘。
-- **自检**：`npm run check` 同时跑三阶与四阶自检；`npm run check4` 单独运行 `research/verify4.ts`（移动群阶与三阶投影一致、记法、基础宏、OLL/PLL 奇偶、化简等价、拖拽几何、缝隙选面、AO 场、20+1 个随机/深打乱求解回放、Worker 客户端生命周期）。开发模式下打开 `?size=4&check` 会离屏渲染已还原态与随机打乱态的四阶六面并逐格比对颜色与 `toFacelets()`。
+- **自检**：`npm run check` 同时跑三阶与四阶自检；`npm run check4` 单独运行 `research/verify4.ts`（移动群阶与三阶投影一致、记法、基础宏、OLL/PLL 奇偶、化简等价、拖拽几何、缝隙选面、AO 场、20+1 个随机/深打乱求解回放、Worker 客户端生命周期）。开发模式下打开 `?size=4&check` 会离屏渲染已还原态与随机打乱态的四阶六面并逐格比对颜色与 `toFacelets()`，并复用三阶的渲染检查验证四阶的烘焙 AO 与桌面 PCSS 投影。
 
 ## 操作
 
@@ -218,17 +219,27 @@ npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluatio
 
 ```
 src/
+  main.ts             3x3 模式装配与回放状态机
+  main4.ts            4x4 模式装配与回放状态机
+  boot.ts             按 ?size=4 选择入口
   cube/      状态与几何：纯整数运算，无渲染依赖
     math.ts            3x3 整数旋转矩阵
     slots.ts           20 个块的槽位与朝向参考轴（求解器与编解码共用）
     CubeState.ts       26 个方块的位置/朝向、层转动、面片编码
-    codec.ts           面片串 -> 状态，含合法性校验（三个不变量）
+    codec.ts           面片串 -> 状态，含合法性校验（结构化错误码 FaceletError）
     Cubie.ts           单个方块的几何与材质（AO 顶点属性、各向异性贴纸）
     aoField.ts         按块烘焙的自遮挡场（半球射线 + 圆角盒 SDF，纯 TS，可在 Node 里断言）
     CubeView.ts        CubeState -> 场景对象
     TurnAnimator.ts    串行播放层转动（四元数 + 缓动）
     turnPick.ts        拖拽 -> 转动（纯几何 + 屏幕判据，可单测）
-  solver/    求解器：与渲染完全解耦
+  cube4/     4x4 状态与视图：整数网格 {-3,-1,1,3}³，56 块
+    Cube4State.ts      4x4 状态、外层/内层/双层转动、96 位面片编码
+    Cubie4.ts          4x4 单块几何与共享 PBR 材质
+    Cube4View.ts       Cube4State -> 场景对象
+    TurnAnimator4.ts   4x4 转动动画
+    turnPick4.ts       拖拽 -> 切片转动（行列判定与缝隙最近面）
+    aoField4.ts        4x4 按块烘焙 AO 场
+  solver/    3x3 求解器：与渲染完全解耦
     fastCube.ts        紧凑状态（置换 + 朝向四张定长数组）与移动表
     searchFast.ts      单步迭代加深 + 宏序列搜索
     beginner.ts        层先法七阶段
@@ -237,8 +248,17 @@ src/
       pruning.ts       五张剪枝表（BFS 反向填充）
       search.ts        两阶段 IDA*，返回 G1 分界点
       index.ts         对外接口与表缓存
+  solver4/   4x4 降阶法求解器
+    slots4.ts          中心/棱/角槽位与移动表
+    tripleTable.ts     三元组 BFS 预计算共轭三循环宏
+    centerSolver.ts    中心块三循环排序
+    wingSolver.ts      棱块配对三循环排序
+    parity.ts          OLL / PLL 奇偶修正算法
+    simplify4.ts       同面转动合并（含跨阶段）
+    solve4.ts          降阶 + 奇偶修正 + 三阶 Kociemba 收尾
   worker/
-    solver.worker.ts   在 Worker 里建表并搜索，主线程不卡帧
+    solver.worker.ts   3x3 建表并搜索，主线程不卡帧
+    solver4.worker.ts  4x4 建表并求解
   scene/     渲染管线
     renderer.ts        WebGLRenderer、ACES 色调映射、背景
     lighting.ts        PMREM 环境光、主光/边缘光/地面反弹光、阴影
@@ -247,6 +267,7 @@ src/
     inspect.ts         渲染分解（直接光 / IBL / 阴影 / 法线）
     highlight.ts       悬停高亮的 GLSL 注入（onBeforeCompile）
     bakeAo.ts          把 aoField 写成每块本体的顶点属性，并注入间接光项
+    materials.ts       3x3 / 4x4 共享的塑料本体与贴纸 PBR 材质
     stats.ts           帧时 / 绘制调用的平滑统计
     camera.ts          PerspectiveCamera + OrbitControls（右键旋转，左键留给魔方）
   app/
@@ -259,10 +280,14 @@ src/
   ui/
     panel.ts           状态、回放控制、阶段着色、工具卡
 research/
-  verify.ts            逻辑自检：面片编解码/合法性、转动、往返、网格吸附、求解、拖拽、悬停层一致、G1 分界、AO 场
+  verify.ts            3x3 逻辑自检：面片编解码/合法性错误码、转动、往返、网格吸附、求解、拖拽、悬停层一致、G1 分界、AO 场
+  verify4.ts           4x4 逻辑自检：移动群、宏、奇偶、拖拽、AO、20+1 个求解回放、Worker 生命周期
   renderCheck.ts       渲染自检：离屏渲染六个面并回读像素 + 桌面投影（含半影）+ 高亮可见性 + 烘焙 AO
-  evaluate.ts          求解器评测：步数/耗时分布，输出 JSON 与 markdown 表（含运行环境）
-  stress.ts            深打乱压测：两套求解器逐条回放校验，退出码即结论
+  renderCheck4.ts      4x4 六面渲染与面片串逐格比对
+  evaluate.ts          3x3 求解器评测：步数/耗时分布，输出 JSON 与 markdown 表（含运行环境）
+  evaluate4.ts         4x4 求解器评测：步数/耗时/阶段分布与奇偶出现率
+  stress.ts            3x3 深打乱压测：两套求解器逐条回放校验，退出码即结论
+  stress4.ts           4x4 深打乱压测
   rng.ts               可复现评测用的种子随机数（mulberry32）
 ```
 
