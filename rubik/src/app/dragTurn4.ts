@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 import type { Cube4State, Move4 } from '../cube4/Cube4State.ts';
 import type { Cube4View } from '../cube4/Cube4View.ts';
-import { homeNormals4 } from '../cube4/Cube4State.ts';
-import { resolveSliceTurn4 } from '../cube4/turnPick4.ts';
+import { CUBIE_HALF_4, viewPosition4 } from '../cube4/Cubie4.ts';
+import { nearestSticker4, resolveSliceTurn4 } from '../cube4/turnPick4.ts';
 import { matVec, type Vec3 } from '../cube/math.ts';
 
 const THRESHOLD_PX = 12;
@@ -48,23 +48,6 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
   let lastHoverX = Number.NaN;
   let lastHoverY = Number.NaN;
 
-  const visibleNormalForBody = (
-    cubie: Cube4State['cubies'][number],
-    rayDir: Vec3,
-  ): Vec3 | null => {
-    let best: Vec3 | null = null;
-    let bestDot = -Infinity;
-    for (const n of homeNormals4(cubie.home)) {
-      const world = matVec(cubie.rot, n);
-      const facing = -(world[0] * rayDir[0] + world[1] * rayDir[1] + world[2] * rayDir[2]);
-      if (facing > bestDot) {
-        bestDot = facing;
-        best = n;
-      }
-    }
-    return bestDot > 0.05 ? best : null;
-  };
-
   const pickAt = (clientX: number, clientY: number): Grab | null => {
     const rect = element.getBoundingClientRect();
     ndc.set(
@@ -86,9 +69,22 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
       raycaster.ray.direction.y,
       raycaster.ray.direction.z,
     ];
-    const localNormal =
-      (nearest.object.userData.localNormal as Vec3 | undefined) ??
-      visibleNormalForBody(cubie, rayDir);
+    let localNormal = nearest.object.userData.localNormal as Vec3 | undefined;
+    if (!localNormal) {
+      const origin = viewPosition4(cubie.pos, view.explode);
+      const rel: Vec3 = [
+        nearest.point.x - origin.x,
+        nearest.point.y - origin.y,
+        nearest.point.z - origin.z,
+      ];
+      // World -> piece frame; `rot` is orthonormal, so the inverse is its transpose.
+      const localPoint: Vec3 = [
+        cubie.rot[0] * rel[0] + cubie.rot[3] * rel[1] + cubie.rot[6] * rel[2],
+        cubie.rot[1] * rel[0] + cubie.rot[4] * rel[1] + cubie.rot[7] * rel[2],
+        cubie.rot[2] * rel[0] + cubie.rot[5] * rel[1] + cubie.rot[8] * rel[2],
+      ];
+      localNormal = nearestSticker4(cubie, localPoint, rayDir, CUBIE_HALF_4) ?? undefined;
+    }
     if (!localNormal) return null;
 
     const normal = matVec(cubie.rot, localNormal);
