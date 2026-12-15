@@ -5,6 +5,7 @@ import {
   Cube4State,
   PITCH_4,
   SOLVED_FACELETS_4,
+  formatMove4,
   formatMoves4,
   homeNormals4,
   parseMove4,
@@ -14,6 +15,7 @@ import {
 import { CubeState, FACES } from '../src/cube/CubeState.ts';
 import { FaceletError, fromFacelets } from '../src/cube/codec.ts';
 import { FaceletErrorN, applyFaceletsN, decodeFaceletsN } from '../src/cubeN/codecN.ts';
+import { CubeNState, formatMoveN, parseMoveN } from '../src/cubeN/CubeNState.ts';
 import { hoverSlices4, nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
 import {
   CANONICAL_HOME4,
@@ -22,7 +24,7 @@ import {
   evaluateAoAt4,
   pieceKindOf4,
 } from '../src/cube4/aoField4.ts';
-import { matVec, type Vec3 } from '../src/cube/math.ts';
+import { matVec, vecEquals, type Vec3 } from '../src/cube/math.ts';
 import { CENTER_BASE_MACRO, solveCenters4 } from '../src/solver4/centerSolver.ts';
 import { solveWings4, wingMacroIsCenterSafe, wingPairingValid } from '../src/solver4/wingSolver.ts';
 import { cycleTripleOf } from '../src/solver4/tripleTable.ts';
@@ -36,6 +38,7 @@ import {
   pieceAtSlots,
 } from '../src/solver4/slots4.ts';
 import { Solver4Client } from '../src/app/solver4Client.ts';
+import { mulberry32 } from './rng.ts';
 
 let failures = 0;
 function check(name: string, condition: boolean, detail = ''): void {
@@ -620,6 +623,54 @@ async function runClientChecks(): Promise<void> {
 }
 
 await runClientChecks();
+
+console.log('\n[11] Cube4State and generic CubeNState(4) stay in lockstep');
+{
+  const random = mulberry32(0x2026_1215);
+  let faceletMismatches = 0;
+  let pieceMismatches = 0;
+  let notationMismatches = 0;
+  let decodeMismatches = 0;
+
+  for (let trial = 0; trial < 50; trial++) {
+    const moves = randomScramble4(40, random);
+    const state4 = new Cube4State();
+    const stateN = new CubeNState(4);
+
+    for (const move of moves) {
+      state4.applyMove(move);
+      stateN.applyMove({ face: move.face, slice: move.slice, turns: move.turns });
+      if (formatMoveN(parseMoveN(formatMove4(move))) !== formatMove4(move)) notationMismatches++;
+    }
+
+    if (state4.toFacelets() !== stateN.toFacelets()) faceletMismatches++;
+
+    const byHome = new Map(stateN.cubies.map((cubie) => [cubie.home.join(','), cubie]));
+    for (const cubie of state4.cubies) {
+      const other = byHome.get(cubie.home.join(','));
+      if (
+        !other ||
+        !vecEquals(cubie.pos, other.pos) ||
+        cubie.rot.some((value, index) => value !== other.rot[index])
+      ) {
+        pieceMismatches++;
+      }
+    }
+
+    const decoded = new CubeNState(4);
+    try {
+      applyFaceletsN(decoded, 4, state4.toFacelets());
+      if (decoded.toFacelets() !== state4.toFacelets()) decodeMismatches++;
+    } catch {
+      decodeMismatches++;
+    }
+  }
+
+  check('50 random 4x4 sequences give identical facelets', faceletMismatches === 0, String(faceletMismatches));
+  check('piece positions and orientations match by home', pieceMismatches === 0, String(pieceMismatches));
+  check('move notation round-trips through the generic parser', notationMismatches === 0, String(notationMismatches));
+  check('generic codec decodes Cube4State facelets identically', decodeMismatches === 0, String(decodeMismatches));
+}
 
 if (failures > 0) {
   console.log(`\n${failures} 4x4 CHECK(S) FAILED`);
