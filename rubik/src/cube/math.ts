@@ -46,21 +46,13 @@ export function vecEquals(a: Vec3, b: Vec3): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
-export function vecAdd(a: Vec3, b: Vec3): Vec3 {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-export function vecScale(v: Vec3, s: number): Vec3 {
-  return [v[0] * s, v[1] * s, v[2] * s];
-}
-
 /** Compact string key, handy for maps and debugging. */
 export function vecKey(v: Vec3): string {
   return `${v[0]},${v[1]},${v[2]}`;
 }
 
 /**
- * Right-handed rotation about the positive `axis` by `quarterTurns` * 90°.
+ * Right-handed rotation about the positive `axis` by `quarterTurns` * 90 degrees.
  */
 export function axisRotation(axis: 0 | 1 | 2, quarterTurns: number): Mat3 {
   const t = ((quarterTurns % 4) + 4) % 4;
