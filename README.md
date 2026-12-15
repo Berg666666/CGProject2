@@ -4,11 +4,14 @@
 
 > 计算机图形学期末大作业（2026 秋）
 
+**在线体验（GitHub Pages）**：<https://berg666666.github.io/CGProject2/>  
+四阶 / 五阶直达：<https://berg666666.github.io/CGProject2/?size=4> · <https://berg666666.github.io/CGProject2/?size=5>
+
 ![主界面](docs/screenshot-main.png)
 
 ## 特点
 
-- **三阶 / 四阶 / 五阶多模式**：页面顶部切换 `三阶 3×3`、`四阶 4×4`（`?size=4`）与 `五阶 5×5`（`?size=5`）。四阶与五阶均为自研降阶法求解（中心块 → 棱块配对 → 三阶 Kociemba 收尾，四阶另含 OLL/PLL 奇偶修正），约 350–400 / 500–650 步；支持拖拽转外层 / 内层（缝隙按最近可见面选面）、悬停高亮候选切片、键盘切换外层 / 内层 / 双层、WCA 风格打乱、烘焙 AO 与渲染一致性自检。
+- **三阶 / 四阶 / 五阶多模式**：页面顶部切换 `三阶 3×3`、`四阶 4×4`（`?size=4`）与 `五阶 5×5`（`?size=5`）。在线版：<https://berg666666.github.io/CGProject2/>。四阶与五阶均为自研降阶法求解（中心块 → 棱块配对 → 三阶 Kociemba 收尾，四阶另含 OLL/PLL 奇偶修正），约 350–400 / 500–650 步；支持拖拽转外层 / 内层（缝隙按最近可见面选面）、悬停高亮候选切片、键盘切换外层 / 内层 / 双层、WCA 风格打乱、烘焙 AO 与渲染一致性自检。
 - **两套求解器**：层先法（约 123 步，人类解法）与 Kociemba 两阶段（约 20 步），均从零实现，不依赖任何魔方库。
 - **多还原方法对比与选择**：三阶对比层先法（约 123 步）与两阶段（约 20 步）；四/五阶降阶法支持「层先收尾」与「两阶段收尾」两种方法，可在底部「收尾」下拉选择，或按 `X` 并排对比（同一打乱、两只独立魔方、左右分屏同步回放）；对比中可随时点 `跳到结束` 立即查看两侧还原态。
 - **拖拽转层**：左键拖拽贴纸转动该层，右键拖拽旋转视角，完全基于射线拾取与几何推导。就近优先选面：拖在贴纸缝隙（黑色本体）上也照样转对应那一面，而不是穿到背面去。
@@ -63,7 +66,7 @@ npm run evaluate5  # 五阶求解器批量评测，输出 markdown 表 + JSON
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(10) → stress5(5) → build`。仓库设为公开并在 Settings → Pages 选择 "GitHub Actions" 后，同一工作流还会把构建产物发布到 GitHub Pages（私有仓库自动跳过部署）。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(10) → stress5(5) → build`，并把构建产物发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 的 `GITHUB_PAGES` 切换 `/<repo>/` base；私有仓库自动跳过部署）。
 
 ## 操作
 
