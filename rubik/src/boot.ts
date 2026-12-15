@@ -58,10 +58,18 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) root.classList.remove('is-leaving');
 });
 
-if (size === '4') {
-  void import('./main4.ts');
-} else if (size === '5') {
-  void import('./main5.ts');
-} else {
-  void import('./main.ts');
+function showBootFailure(error: unknown): void {
+  console.error(error);
+  document.documentElement.classList.add('is-ready');
+  const status = document.querySelector<HTMLElement>('#status');
+  if (!status) return;
+  const message = error instanceof Error ? error.message : String(error);
+  status.textContent = /webgl/i.test(message)
+    ? '当前浏览器或设备无法初始化 WebGL2，请升级浏览器或开启硬件加速'
+    : '应用初始化失败，请刷新页面后重试';
+  status.dataset.tone = 'busy';
 }
+
+const load =
+  size === '4' ? import('./main4.ts') : size === '5' ? import('./main5.ts') : import('./main.ts');
+void load.catch(showBootFailure);
