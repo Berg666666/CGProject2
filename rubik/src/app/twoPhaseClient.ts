@@ -5,6 +5,7 @@
  * so a solve request that arrives early simply waits for the preparation.
  */
 import type { FastCube } from '../solver/fastCube.ts';
+import type { TwoPhaseResponse as WorkerMessage } from '../worker/protocol.ts';
 
 export interface TwoPhaseSolution {
   moves: string[];
@@ -23,12 +24,6 @@ export interface TableStats {
   bytes: number;
   diameters: Record<string, number>;
 }
-
-type WorkerMessage =
-  | { type: 'progress'; label: string; fraction: number }
-  | { type: 'ready'; buildMs: number; bytes: number; diameters: Record<string, number> }
-  | { type: 'solved'; id: number; moves: string[]; split: number; phase1: number; phase2: number; length: number; nodes: number; searchMs: number; truncated: boolean }
-  | { type: 'error'; id?: number; message: string };
 
 interface Pending {
   resolve: (value: TwoPhaseSolution) => void;

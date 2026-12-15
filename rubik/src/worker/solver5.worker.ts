@@ -7,21 +7,9 @@
 import { Cube5State, formatMoves5 } from '../cubeN/Cube5State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
 import { centerTTable, centerXTable } from '../solverN/center5.ts';
-import { solve5, type Finish5 } from '../solverN/solve5.ts';
+import { solve5 } from '../solverN/solve5.ts';
 import { wingTable5 } from '../solverN/wing5.ts';
-
-interface PrepareMessage {
-  type: 'prepare';
-}
-
-interface Solve5Message {
-  type: 'solve';
-  id: number;
-  snapshot: { pos: number[]; rot: number[] };
-  finish?: Finish5;
-}
-
-type Incoming = PrepareMessage | Solve5Message;
+import type { Solver5Request as Incoming } from './protocol.ts';
 
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent<Incoming>) => void) | null;

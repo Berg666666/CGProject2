@@ -4,6 +4,7 @@
  * worker, and a fresh worker on the next solve.
  */
 import type { Cube5State } from '../cubeN/Cube5State.ts';
+import type { Solver5Response as WorkerMessage } from '../worker/protocol.ts';
 
 export type Solver5Finish = 'kociemba' | 'layer';
 
@@ -20,18 +21,6 @@ export interface Solve5Options {
   timeoutMs?: number;
 }
 
-type WorkerMessage =
-  | { type: 'ready'; buildMs: number }
-  | {
-      type: 'solved';
-      id: number;
-      moves: string[];
-      stages: { name: string; moves: number }[];
-      finish?: Solver5Finish;
-      elapsedMs: number;
-      tableMs: number;
-    }
-  | { type: 'error'; id?: number; message: string };
 
 interface Pending {
   resolve: (value: Solve5ClientResult) => void;

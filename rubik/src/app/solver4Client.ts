@@ -6,6 +6,7 @@
  * worker so the next solve rebuilds its tables from scratch.
  */
 import type { Cube4State } from '../cube4/Cube4State.ts';
+import type { Solver4Response as WorkerMessage } from '../worker/protocol.ts';
 
 export type Solver4Finish = 'kociemba' | 'layer';
 
@@ -29,20 +30,6 @@ export interface Solver4ReadyStats {
   buildMs: number;
 }
 
-type WorkerMessage =
-  | { type: 'ready'; buildMs: number }
-  | {
-      type: 'solved';
-      id: number;
-      moves: string[];
-      stages: { name: string; moves: number }[];
-      ollParity: boolean;
-      pllParity: boolean;
-      finish?: Solver4Finish;
-      elapsedMs: number;
-      tableMs: number;
-    }
-  | { type: 'error'; id?: number; message: string };
 
 interface Pending {
   resolve: (value: Solve4ClientResult) => void;
