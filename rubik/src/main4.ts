@@ -78,8 +78,6 @@ createNativeCubeApp<Cube4State, Move4, Turn4, Cube4View, TurnAnimator4, Awaited<
     });
   },
   solver: solver4,
-  checkRender: async (renderer, scene, state) =>
-    (await import('../research/renderCheck4.ts')).checkRenderedFaces4(renderer, scene, state),
   highlightForCheck: (view) => view.highlightSlices([{ axis: 1, layer: 3 }, { axis: 0, layer: 3 }]),
   highlightPieces: 28,
   aoBodies: 56,

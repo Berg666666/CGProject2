@@ -65,11 +65,6 @@ export interface NativeSpec<
     onHover: (pick: HoverPick | null) => void,
   ): void;
   solver: NativeSolverClient<S, R>;
-  checkRender(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    state: S,
-  ): Promise<{ mismatches: number }[]>;
   highlightForCheck(view: V): void;
   highlightPieces: number;
   aoBodies: number;
@@ -234,6 +229,10 @@ export function createNativeCubeApp<
 
       const parseText = (text: string): M[] =>
         text.trim().split(/\s+/).filter(Boolean).map(spec.parseMove);
+      const checkFaces = async (): Promise<{ mismatches: number }[]> => {
+        const { checkRenderedFacesFor } = await import('../dev/checks.ts');
+        return checkRenderedFacesFor(n, app.renderer, app.scene, app.state);
+      };
 
       (window as unknown as Record<string, unknown>)[`__cube${n}`] = {
         THREE,
@@ -252,7 +251,7 @@ export function createNativeCubeApp<
         startSolve: () => app.requestSolve(),
         applyMovesNow: (text: string) => app.applyMovesNow(parseText(text)),
         seek: (index: number) => app.seek(index),
-        checkRender: async () => spec.checkRender(app.renderer, app.scene, app.state),
+        checkRender: checkFaces,
       };
 
       // `?size=4&check` / `?size=5&check` verifies that every rendered sticker
@@ -269,7 +268,7 @@ export function createNativeCubeApp<
             baseline.applyMoves(moves);
             app.state.copyFrom(baseline);
             app.view.sync();
-            const faces = await spec.checkRender(app.renderer, app.scene, app.state);
+            const faces = await checkFaces();
             const bad = faces.reduce((sum, face) => sum + face.mismatches, 0);
             total += bad;
             console.log(`[${cubeTag} check] #${i} → ${bad === 0 ? 'ok' : `${bad} mismatch`}`);
