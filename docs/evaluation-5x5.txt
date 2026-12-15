@@ -1,0 +1,40 @@
+
+> rubik@0.0.0 evaluate5
+> node --experimental-strip-types research/evaluate5.ts 20
+
+(node:17840) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+五阶求解器评测 · 20 个随机 60 步打乱 · 种子 539365921
+
+运行环境 v22.14.0 · win32 x64 · Intel(R) Core(TM) i7-14650HX · 24 线程
+
+  已完成 5/20
+  已完成 10/20
+  已完成 15/20
+  已完成 20/20
+{
+  "trials": 20,
+  "scrambleLength": 60,
+  "seed": 539365921,
+  "failures": 0,
+  "replayFailures": 0,
+  "moves": {
+    "mean": 518.85,
+    "min": 405,
+    "p50": 502,
+    "p95": 641,
+    "max": 641
+  },
+  "ms": {
+    "mean": 281,
+    "p50": 296.5,
+    "p95": 1047.7
+  },
+  "stageMean": {
+    "中心块": 333.5,
+    "棱块配对": 165.3,
+    "两阶段收尾": 20
+  }
+}
+评测断言通过
