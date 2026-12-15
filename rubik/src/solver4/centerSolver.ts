@@ -60,25 +60,26 @@ export function solveCenters4(input: Cube4State): CenterSolution {
 
     if (j >= 0) {
       // Prefer a third slot k whose colour is what j needs: cycling
-      // j→i→k→j then fixes both i and j instead of only i.
-      let k = -1;
+      // j→i→k→j then fixes both i and j instead of only i. Among equally
+      // good candidates, pick the one with the shortest conjugated macro.
+      const preferred: number[] = [];
       for (let t = i + 1; t < CENTER_SLOTS.length; t++) {
-        if (t !== j && t !== i && colors[t] === target[j]) {
-          k = t;
-          break;
-        }
+        if (t !== j && t !== i && colors[t] === target[j]) preferred.push(t);
       }
-      if (k < 0) {
+      const candidates = preferred.length > 0 ? preferred : [];
+      if (candidates.length === 0) {
         for (let t = i + 1; t < CENTER_SLOTS.length; t++) {
-          if (t !== j && t !== i) {
-            k = t;
-            break;
-          }
+          if (t !== j && t !== i) candidates.push(t);
         }
       }
-      if (k >= 0) {
+      if (candidates.length > 0) {
+        let bestMacro = setup.cycleMacro(j, i, candidates[0]);
+        for (let c = 1; c < candidates.length; c++) {
+          const macro = setup.cycleMacro(j, i, candidates[c]);
+          if (macro.length < bestMacro.length) bestMacro = macro;
+        }
         // Cycle j→i→k→j: colour from j lands in i.
-        apply(setup.cycleMacro(j, i, k));
+        apply(bestMacro);
         continue;
       }
     }
