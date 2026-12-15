@@ -36,7 +36,6 @@ if (!canvas) throw new Error('canvas #stage not found');
 
 // The 4x4 mode shares the shell but not every control: comparison, solver
 // choice and state import/share belong to the 3x3 page for now.
-document.body.dataset.size = '4';
 const solverLabel = document.querySelector('#solver')?.closest('label');
 if (solverLabel instanceof HTMLElement) solverLabel.style.display = 'none';
 for (const selector of ['#btn-compare', '#btn-compare-finish', '#btn-state', '#btn-share']) {
@@ -262,7 +261,15 @@ animator.onTurnApplied = (turn: Turn4) => {
     publishPlan();
     return;
   }
-  history.push(formatMove4(turnToMove4(turn)));
+  const move = turnToMove4(turn);
+  const label = formatMove4(move);
+  const last = history[history.length - 1];
+  if (mergingTap && move.turns === 1 && last === label) {
+    history[history.length - 1] = formatMove4({ ...move, turns: 2 });
+  } else {
+    history.push(label);
+  }
+  mergingTap = false;
   panel.setMoves(history);
 };
 
@@ -402,6 +409,9 @@ function canTurn(): boolean {
   return !solving;
 }
 
+/** Set while a double press is being completed by its second quarter turn. */
+let mergingTap = false;
+
 function turn(move: Move4, merge = false): void {
   if (!canTurn()) return;
   collapseExplode();
@@ -411,10 +421,13 @@ function turn(move: Move4, merge = false): void {
     clearPlan();
   }
 
+  mergingTap = false;
   if (merge && animator.extendToHalfTurn(moveToTurn4(move))) {
     panel.setStatus(`转 ${formatMove4({ ...move, turns: 2 })}`, 'busy');
     return;
   }
+
+  mergingTap = merge;
   panel.setStatus('转动中…', 'busy');
   animator.enqueueMove(move);
 }
