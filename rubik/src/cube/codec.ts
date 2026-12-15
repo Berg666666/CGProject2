@@ -23,6 +23,27 @@ import {
 import { CORNER_DIRS, CORNER_SLOTS, EDGE_DIRS, EDGE_SLOTS } from './slots.ts';
 import { matVec, vecEquals, vecKey, type Mat3, type Vec3 } from './math.ts';
 
+export type FaceletErrorCode =
+  | 'LENGTH'
+  | 'UNKNOWN_COLOR'
+  | 'COLOR_COUNT'
+  | 'CENTER'
+  | 'UNPLACEABLE'
+  | 'CORNER_TWIST'
+  | 'EDGE_FLIP'
+  | 'PARITY';
+
+/** Thrown when a facelet string cannot describe a legal cube state. */
+export class FaceletError extends Error {
+  readonly code: FaceletErrorCode;
+
+  constructor(code: FaceletErrorCode, message: string) {
+    super(message);
+    this.name = 'FaceletError';
+    this.code = code;
+  }
+}
+
 function permutationSign(perm: readonly number[]): number {
   let inversions = 0;
   for (let i = 0; i < perm.length; i++) {
@@ -89,20 +110,24 @@ function centreOf(face: Face): Vec3 {
 
 function normalise(input: string): string {
   const text = input.replace(/\s+/g, '').toUpperCase();
-  if (text.length !== 54) throw new Error(`面片串应为 54 个字符，实际 ${text.length}`);
+  if (text.length !== 54) {
+    throw new FaceletError('LENGTH', `面片串应为 54 个字符，实际 ${text.length}`);
+  }
 
   const counts = new Map<string, number>();
   for (const ch of text) {
-    if (!'URFDLB'.includes(ch)) throw new Error(`出现了未知颜色 ${ch}`);
+    if (!'URFDLB'.includes(ch)) throw new FaceletError('UNKNOWN_COLOR', `出现了未知颜色 ${ch}`);
     counts.set(ch, (counts.get(ch) ?? 0) + 1);
   }
   for (const face of FACES) {
     const count = counts.get(face) ?? 0;
-    if (count !== 9) throw new Error(`${face} 色有 ${count} 块，应为 9 块`);
+    if (count !== 9) throw new FaceletError('COLOR_COUNT', `${face} 色有 ${count} 块，应为 9 块`);
   }
   for (const face of FACES) {
     const centre = readSticker(text, face, centreOf(face));
-    if (centre !== face) throw new Error(`${face} 面的中心块是 ${centre}，与 URFDLB 顺序不符`);
+    if (centre !== face) {
+      throw new FaceletError('CENTER', `${face} 面的中心块是 ${centre}，与 URFDLB 顺序不符`);
+    }
   }
 
   return text;
@@ -147,19 +172,21 @@ function assertLegal(state: CubeState): void {
   for (let slot = 0; slot < 8; slot++) {
     const pos = CORNER_SLOTS[slot];
     const piece = state.cubies.find((cubie) => vecEquals(cubie.pos, pos));
-    if (!piece) throw new Error(`角块位置 ${vecKey(pos)} 为空`);
+    if (!piece) throw new FaceletError('UNPLACEABLE', `角块位置 ${vecKey(pos)} 为空`);
 
     cornerPerm.push(indexOfVec(CORNER_SLOTS, piece.home));
     const reference = matVec(piece.rot, [0, piece.home[1] > 0 ? 1 : -1, 0]);
     const twist = indexOfVec(CORNER_DIRS[slot], reference);
-    if (twist < 0) throw new Error(`角块 ${vecKey(piece.home)} 的朝向不在允许值内`);
+    if (twist < 0) {
+      throw new FaceletError('CORNER_TWIST', `角块 ${vecKey(piece.home)} 的朝向不在允许值内`);
+    }
     twistSum += twist;
   }
 
   for (let slot = 0; slot < 12; slot++) {
     const pos = EDGE_SLOTS[slot];
     const piece = state.cubies.find((cubie) => vecEquals(cubie.pos, pos));
-    if (!piece) throw new Error(`棱块位置 ${vecKey(pos)} 为空`);
+    if (!piece) throw new FaceletError('UNPLACEABLE', `棱块位置 ${vecKey(pos)} 为空`);
 
     edgePerm.push(indexOfVec(EDGE_SLOTS, piece.home));
     const reference = matVec(
@@ -167,16 +194,22 @@ function assertLegal(state: CubeState): void {
       piece.home[1] !== 0 ? [0, piece.home[1] > 0 ? 1 : -1, 0] : [0, 0, piece.home[2] > 0 ? 1 : -1],
     );
     const flip = indexOfVec(EDGE_DIRS[slot], reference);
-    if (flip < 0) throw new Error(`棱块 ${vecKey(piece.home)} 的朝向不在允许值内`);
+    if (flip < 0) throw new FaceletError('EDGE_FLIP', `棱块 ${vecKey(piece.home)} 的朝向不在允许值内`);
     flipSum += flip;
   }
 
-  if (twistSum % 3 !== 0) throw new Error('角块朝向之和不是 3 的倍数（有角块被单独扭转）');
-  if (flipSum % 2 !== 0) throw new Error('棱块朝向之和是奇数（有棱块被单独翻转）');
+  if (twistSum % 3 !== 0) {
+    throw new FaceletError('CORNER_TWIST', '角块朝向之和不是 3 的倍数（有角块被单独扭转）');
+  }
+  if (flipSum % 2 !== 0) {
+    throw new FaceletError('EDGE_FLIP', '棱块朝向之和是奇数（有棱块被单独翻转）');
+  }
 
   const cornerSign = permutationSign(cornerPerm);
   const edgeSign = permutationSign(edgePerm);
-  if (cornerSign !== edgeSign) throw new Error('角块与棱块的置换奇偶性不一致（交换了两个块）');
+  if (cornerSign !== edgeSign) {
+    throw new FaceletError('PARITY', '角块与棱块的置换奇偶性不一致（交换了两个块）');
+  }
 }
 
 /**
@@ -198,7 +231,10 @@ export function fromFacelets(input: string): CubeState {
     const slots = size === 3 ? CORNER_SLOTS : EDGE_SLOTS;
     const placed = placePiece(text, piece, slots, claimed);
     if (!placed) {
-      throw new Error(`找不到 ${vecKey(piece.home)} 这块的位置或朝向（颜色组合非法）`);
+      throw new FaceletError(
+        'UNPLACEABLE',
+        `找不到 ${vecKey(piece.home)} 这块的位置或朝向（颜色组合非法）`,
+      );
     }
 
     piece.pos = placed.slot;

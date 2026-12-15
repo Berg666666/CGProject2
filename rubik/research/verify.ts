@@ -21,7 +21,7 @@ import {
 } from '../src/cube/CubeState.ts';
 import { matVec, vecEquals, type Vec3 } from '../src/cube/math.ts';
 import { resolveDragTurn, classifyDragSign, facePlaneBasis, isOnAxis, layerOfSticker, nearestSticker, resolveCentreGrab } from '../src/cube/turnPick.ts';
-import { fromFacelets } from '../src/cube/codec.ts';
+import { FaceletError, fromFacelets, type FaceletErrorCode } from '../src/cube/codec.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
@@ -538,18 +538,20 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
     [letters[a], letters[b]] = [letters[b], letters[a]];
     return letters.join('');
   };
-  const rejected = (label: string, text: string) => {
+  const rejected = (label: string, text: string, expected: FaceletErrorCode) => {
     let threw = false;
+    let code: FaceletErrorCode | null = null;
     try {
       fromFacelets(text);
-    } catch {
-      threw = true;
+    } catch (error) {
+      threw = error instanceof FaceletError;
+      code = error instanceof FaceletError ? error.code : null;
     }
-    check(label, threw);
+    check(label, threw && code === expected, `got ${String(code)}, expected ${expected}`);
   };
 
   // A single flipped edge: U face (row 2, col 1) <-> F face (row 0, col 1).
-  rejected('a single flipped edge is rejected', swap(SOLVED_FACELETS, 7, 19));
+  rejected('a single flipped edge is rejected', swap(SOLVED_FACELETS, 7, 19), 'EDGE_FLIP');
 
   // A single twisted corner: cycle the three stickers of the URF corner.
   const twisted = (() => {
@@ -560,14 +562,14 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
     letters[20] = held;
     return letters.join('');
   })();
-  rejected('a single twisted corner is rejected', twisted);
+  rejected('a single twisted corner is rejected', twisted, 'CORNER_TWIST');
 
   // Swapping two whole edges breaks permutation parity.
   const parity = swap(swap(SOLVED_FACELETS, 7, 5), 19, 10);
-  rejected('two swapped edges are rejected (parity)', parity);
+  rejected('two swapped edges are rejected (parity)', parity, 'PARITY');
 
-  rejected('a 53-character string is rejected', SOLVED_FACELETS.slice(0, 53));
-  rejected('an unknown colour is rejected', `X${SOLVED_FACELETS.slice(1)}`);
+  rejected('a 53-character string is rejected', SOLVED_FACELETS.slice(0, 53), 'LENGTH');
+  rejected('an unknown colour is rejected', `X${SOLVED_FACELETS.slice(1)}`, 'UNKNOWN_COLOR');
 
   // `split` must mark the real G1 boundary, so the chip colouring is honest.
   let badSplit = 0;
