@@ -1,20 +1,39 @@
 /**
- * Self-check for the 4x4 cube model and solver.
+ * Self-check for the 4x4 cube model, geometry, solver and worker client.
  */
 import {
   Cube4State,
+  PITCH_4,
   SOLVED_FACELETS_4,
   formatMoves4,
   parseMove4,
   parseMoves4,
   type Move4,
 } from '../src/cube4/Cube4State.ts';
-import { FACES } from '../src/cube/CubeState.ts';
+import { CubeState, FACES } from '../src/cube/CubeState.ts';
+import { fromFacelets } from '../src/cube/codec.ts';
+import { nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
+import {
+  CANONICAL_HOME4,
+  aoAt4,
+  canonicalTransform4,
+  evaluateAoAt4,
+  pieceKindOf4,
+} from '../src/cube4/aoField4.ts';
+import type { Vec3 } from '../src/cube/math.ts';
 import { CENTER_BASE_MACRO, solveCenters4 } from '../src/solver4/centerSolver.ts';
+import { solveWings4, wingMacroIsCenterSafe, wingPairingValid } from '../src/solver4/wingSolver.ts';
 import { cycleTripleOf } from '../src/solver4/tripleTable.ts';
-import { solveWings4, wingMacroIsCenterSafe, wingPairingSolved } from '../src/solver4/wingSolver.ts';
-import { solve4 } from '../src/solver4/solve4.ts';
-import { centerColorsAt, centerFaceOfSlot, pieceAtSlots } from '../src/solver4/slots4.ts';
+import { OLL_PARITY_MOVES, PLL_PARITY_MOVES } from '../src/solver4/parity.ts';
+import { simplifyMoves4 } from '../src/solver4/simplify4.ts';
+import { reducedFacelets, solve4 } from '../src/solver4/solve4.ts';
+import {
+  centerColorsAt,
+  centerFaceOfSlot,
+  centerColorsPreserved,
+  pieceAtSlots,
+} from '../src/solver4/slots4.ts';
+import { Solver4Client } from '../src/app/solver4Client.ts';
 
 let failures = 0;
 function check(name: string, condition: boolean, detail = ''): void {
@@ -49,7 +68,10 @@ console.log('\n[1] 4x4 solved state');
 {
   const state = new Cube4State();
   check('56 cubies', state.cubies.length === 56, String(state.cubies.length));
-  check('24 wings / 24 centres / 8 corners', [1, 2, 3].every((k) => pieceAtSlots(state, k as 1 | 2 | 3).length === (k === 3 ? 8 : 24)));
+  check(
+    '24 centres / 24 wings / 8 corners',
+    [1, 2, 3].every((k) => pieceAtSlots(state, k as 1 | 2 | 3).length === (k === 3 ? 8 : 24)),
+  );
   check('solved facelets', state.toFacelets() === SOLVED_FACELETS_4);
   check('isSolved', state.isSolved());
 }
@@ -66,6 +88,10 @@ console.log('\n[2] move notation round-trip');
       return true;
     }
   })());
+  check(
+    '2R and Rw parse to distinct slices',
+    parseMove4('2R').slice === 'inner' && parseMove4('Rw').slice === 'wide',
+  );
 }
 
 console.log('\n[3] each move has order dividing 4');
@@ -85,13 +111,235 @@ console.log('\n[3] each move has order dividing 4');
   check('every move returns to solved after its order', bad === 0, `${bad} bad`);
 }
 
-console.log('\n[4] base macros');
+console.log('\n[4] outer moves project onto the 3x3 move group');
+{
+  let mismatches = 0;
+  for (const face of FACES) {
+    for (const turns of [1, 2, 3] as const) {
+      const state4 = new Cube4State();
+      state4.applyMove({ face, slice: 'outer', turns });
+      const state3 = new CubeState();
+      state3.applyMove({ face, turns });
+      if (reducedFacelets(state4) !== state3.toFacelets()) mismatches++;
+    }
+  }
+  check('4x4 outer moves match the 3x3 reduced facelets', mismatches === 0, `${mismatches} bad`);
+}
+
+console.log('\n[5] base macros and parity algorithms');
 {
   check('centre macro is a single 3-cycle', cycleTripleOf(CENTER_BASE_MACRO, 1).length === 3);
   check('wing macro fixes centres pointwise and is a 3-cycle', wingMacroIsCenterSafe());
+
+  const ollState = new Cube4State();
+  ollState.applyMoves(OLL_PARITY_MOVES);
+  check('OLL parity keeps centre colours', centerColorsPreserved(OLL_PARITY_MOVES));
+  check('OLL parity keeps wing pairing valid', wingPairingValid(ollState));
+  let ollRejected = '';
+  try {
+    fromFacelets(reducedFacelets(ollState));
+  } catch (error) {
+    ollRejected = (error as Error).message;
+  }
+  check('OLL parity produces an odd edge flip', ollRejected.includes('棱块朝向'), ollRejected);
+
+  const pllState = new Cube4State();
+  pllState.applyMoves(PLL_PARITY_MOVES);
+  check('PLL parity keeps centre colours', centerColorsPreserved(PLL_PARITY_MOVES));
+  check('PLL parity keeps wing pairing valid', wingPairingValid(pllState));
+  let pllRejected = '';
+  try {
+    fromFacelets(reducedFacelets(pllState));
+  } catch (error) {
+    pllRejected = (error as Error).message;
+  }
+  check(
+    'PLL parity produces a permutation-parity error',
+    pllRejected.includes('奇偶性'),
+    pllRejected,
+  );
 }
 
-console.log('\n[5] stage solver sanity over 20 random states');
+console.log('\n[6] move simplification is equivalence-preserving');
+{
+  let bad = 0;
+  for (let t = 0; t < 30; t++) {
+    const original = randomScramble4(30);
+    const simplified = simplifyMoves4(original);
+    const a = new Cube4State();
+    a.applyMoves(original);
+    const b = new Cube4State();
+    b.applyMoves(simplified);
+    if (a.toFacelets() !== b.toFacelets()) bad++;
+    if (simplified.length > original.length) bad++;
+    for (let i = 1; i < simplified.length; i++) {
+      if (simplified[i].face === simplified[i - 1].face) bad++;
+    }
+  }
+  check('simplified sequences have the same effect and fewer moves', bad === 0, `${bad} bad`);
+}
+
+console.log('\n[7] drag geometry on the 4x4');
+{
+  const state = new Cube4State();
+  const pick = (
+    pos: [number, number, number],
+    normal: [number, number, number],
+    drag: [number, number, number],
+  ) => {
+    const index = state.indexOfHome(pos);
+    const hit: [number, number, number] = [
+      pos[0] + normal[0] * 0.3,
+      pos[1] + normal[1] * 0.3,
+      pos[2] + normal[2] * 0.3,
+    ];
+    return resolveSliceTurn4(state, index, normal, hit, drag);
+  };
+
+  const h = pick([3, 3, 3], [0, 0, 1], [1, 0, 0]);
+  check(
+    'F face top row drag right turns U outer',
+    h !== null && h.move.face === 'U' && h.move.slice === 'outer' && h.move.turns === 3,
+    JSON.stringify(h?.move),
+  );
+  const hr = pick([3, 3, 3], [0, 0, 1], [-1, 0, 0]);
+  check(
+    'opposite horizontal drag inverts the turn',
+    hr !== null && h !== null && (h.move.turns + hr.move.turns) % 4 === 0,
+  );
+  const v = pick([3, 3, 3], [0, 0, 1], [0, 1, 0]);
+  check(
+    'F face right column drag up turns R outer',
+    v !== null && v.move.face === 'R' && v.move.slice === 'outer' && v.move.turns === 1,
+    JSON.stringify(v?.move),
+  );
+  const innerH = pick([3, 1, 3], [0, 0, 1], [1, 0, 0]);
+  check(
+    'inner wing horizontal drag turns an inner U slice',
+    innerH !== null && innerH.move.face === 'U' && innerH.move.slice === 'inner' && innerH.move.turns === 3,
+    JSON.stringify(innerH?.move),
+  );
+  const innerV = pick([1, 3, 3], [0, 0, 1], [0, 1, 0]);
+  check(
+    'inner wing vertical drag turns an inner R slice',
+    innerV !== null && innerV.move.face === 'R' && innerV.move.slice === 'inner' && innerV.move.turns === 1,
+    JSON.stringify(innerV?.move),
+  );
+  const diag = pick([3, 3, 3], [0, 0, 1], [1, 0.15, 0]);
+  check('dominant axis decides a slightly diagonal drag', diag !== null && diag.move.face === 'U');
+  check(
+    'grabbed piece lies in the resolved layer',
+    h !== null && state.cubies[state.indexOfHome([3, 3, 3])].pos[h.axis] === h.layer,
+  );
+}
+
+console.log('\n[7b] seam hits resolve to the nearest visible face');
+{
+  const solved = new Cube4State();
+  const corner = solved.cubies[solved.indexOfHome([3, 3, 3])];
+  const half = 1;
+  const up = nearestSticker4(corner, [0.1, 0.98, 0.1], [0, -1, 0], half);
+  check('top-face seam picks the U sticker', up !== null && up[1] === 1 && up[0] === 0 && up[2] === 0);
+  const oblique = nearestSticker4(corner, [-0.2, 0.99, -0.2], [-0.7, -0.7, 0], half);
+  check('oblique seam hit still picks the surface it lies on', oblique !== null && oblique[1] === 1);
+  const hidden = nearestSticker4(corner, [0.99, 0.1, 0.1], [1, 0, 0], half);
+  check('a body hit never selects a sticker facing away', hidden === null || hidden[0] !== 1);
+}
+
+console.log('\n[7c] baked AO field for the 4x4');
+{
+  const homes = new Cube4State().cubies.map((c) => c.home);
+  const kinds = homes.map((h) => pieceKindOf4(h));
+  check(
+    '56 pieces split into 8 corners, 24 wings, 24 centres',
+    kinds.filter((k) => k === 'corner').length === 8 &&
+      kinds.filter((k) => k === 'wing').length === 24 &&
+      kinds.filter((k) => k === 'center').length === 24,
+  );
+
+  let landsOnCanonical = true;
+  let preservesLength = true;
+  const probe: Vec3 = [0.37, -0.21, 0.48];
+  const probeLength = Math.hypot(...probe);
+  for (const home of homes) {
+    const toCanonical = canonicalTransform4(home);
+    const canonical = CANONICAL_HOME4[pieceKindOf4(home)];
+    const mapped = toCanonical(home);
+    // Homes are logical (±3/±1); canonical homes are in pitch units, so the
+    // image of the logical home is twice the canonical slot.
+    const expected: Vec3 = [canonical[0] * 2, canonical[1] * 2, canonical[2] * 2];
+    if (Math.abs(mapped[0] - expected[0]) > 1e-12 ||
+        Math.abs(mapped[1] - expected[1]) > 1e-12 ||
+        Math.abs(mapped[2] - expected[2]) > 1e-12) {
+      landsOnCanonical = false;
+    }
+    if (Math.abs(Math.hypot(...toCanonical(probe)) - probeLength) > 1e-12) preservesLength = false;
+  }
+  check('canonical transform preserves length', preservesLength);
+  check('canonical transform maps every home onto its canonical slot', landsOnCanonical);
+
+  const cellSet = new Set(homes.map((h) => h.join(',')));
+  const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  let stickerMin = 1;
+  let exteriorMin = 1;
+  let seamMax = 0;
+  let seamSamples = 0;
+  for (const home of homes) {
+    for (let axis = 0; axis < 3; axis++) {
+      const outward = home[axis];
+      const isOuter = Math.abs(outward) === 3;
+      for (const dir of [1, -1]) {
+        const normal: Vec3 = [axes[axis][0] * dir, axes[axis][1] * dir, axes[axis][2] * dir];
+        const localPitch: Vec3 = [normal[0] * 0.48, normal[1] * 0.48, normal[2] * 0.48];
+        const localView: Vec3 = [
+          localPitch[0] * PITCH_4,
+          localPitch[1] * PITCH_4,
+          localPitch[2] * PITCH_4,
+        ];
+        const value = aoAt4(home, localView, normal);
+        const isExterior = isOuter && dir === Math.sign(outward);
+        if (isExterior) {
+          exteriorMin = Math.min(exteriorMin, value);
+        } else {
+          // Only directions with an adjacent piece are seams; the inward face
+          // of a centre piece looks into the hollow core.
+          const neighbor: Vec3 = [
+            home[0] + (axis === 0 ? dir * 2 : 0),
+            home[1] + (axis === 1 ? dir * 2 : 0),
+            home[2] + (axis === 2 ? dir * 2 : 0),
+          ];
+          if (cellSet.has(neighbor.join(','))) {
+            seamSamples++;
+            seamMax = Math.max(seamMax, value);
+          }
+        }
+      }
+      if (isOuter) {
+        const sign = Math.sign(outward);
+        const normal: Vec3 = [axes[axis][0] * sign, axes[axis][1] * sign, axes[axis][2] * sign];
+        const localView: Vec3 = [
+          normal[0] * 0.49 * PITCH_4,
+          normal[1] * 0.49 * PITCH_4,
+          normal[2] * 0.49 * PITCH_4,
+        ];
+        stickerMin = Math.min(stickerMin, aoAt4(home, localView, normal));
+      }
+    }
+  }
+  check('sticker surfaces are unoccluded (AO = 1)', stickerMin === 1, `min ${stickerMin}`);
+  check('exterior body face centres are unoccluded (AO = 1)', exteriorMin === 1, `min ${exteriorMin}`);
+  check('seam faces are occluded (AO < 0.2)', seamSamples > 0 && seamMax < 0.2, `max ${seamMax}`);
+
+  const bevelStart = evaluateAoAt4(CANONICAL_HOME4.corner, [0.48, -0.38, 0.2], [1, 0, 0]);
+  const bevelEnd = evaluateAoAt4(CANONICAL_HOME4.corner, [0.38, -0.48, 0.2], [0, -1, 0]);
+  check('AO falls off from the outer face into the seam', bevelStart === 1 && bevelEnd < 0.15, `${bevelStart} → ${bevelEnd}`);
+
+  const original = aoAt4([3, 3, 3], [0.1 * PITCH_4, 0.2 * PITCH_4, 0.3 * PITCH_4], [0, 1, 0]);
+  const mirrored = aoAt4([-3, 3, 3], [-0.1 * PITCH_4, 0.2 * PITCH_4, 0.3 * PITCH_4], [0, 1, 0]);
+  check('mirrored pieces bake identical AO', Math.abs(original - mirrored) < 1e-12, `${original} vs ${mirrored}`);
+}
+
+console.log('\n[8] stage solver sanity over 20 random states');
 {
   let centerOk = 0;
   let wingOk = 0;
@@ -106,15 +354,15 @@ console.log('\n[5] stage solver sanity over 20 random states');
     const w = solveWings4(afterCenters);
     const afterWings = afterCenters.clone();
     afterWings.applyMoves(w.moves);
-    if (wingPairingSolved(afterWings)) wingOk++;
+    if (wingPairingValid(afterWings)) wingOk++;
   }
   check('centres solved in 20/20', centerOk === 20, `${centerOk}/20`);
   check('wings paired in 20/20', wingOk === 20, `${wingOk}/20`);
 }
 
-console.log('\n[6] full solve over random states');
+console.log('\n[9] full solve over 20 random states + deep scramble');
 {
-  const samples = 8;
+  const samples = 20;
   let solved = 0;
   let totalMoves = 0;
   let maxMoves = 0;
@@ -122,7 +370,7 @@ console.log('\n[6] full solve over random states');
   let pllCount = 0;
   let maxMs = 0;
   for (let t = 0; t < samples; t++) {
-    const scramble = randomScramble4(40);
+    const scramble = randomScramble4(t === samples - 1 ? 200 : 40);
     const state = new Cube4State();
     state.applyMoves(scramble);
     try {
@@ -135,10 +383,6 @@ console.log('\n[6] full solve over random states');
       maxMs = Math.max(maxMs, result.elapsedMs);
       if (result.ollParity) ollCount++;
       if (result.pllParity) pllCount++;
-      console.log(
-        `  sample ${t}: ${result.moves.length} moves (${result.stages.map((s) => `${s.name}:${s.moves}`).join(', ')}) ` +
-          `oll=${result.ollParity} pll=${result.pllParity} ${result.elapsedMs.toFixed(0)}ms`,
-      );
     } catch (error) {
       console.log(`  sample ${t} FAILED: ${(error as Error).message}`);
     }
@@ -148,6 +392,103 @@ console.log('\n[6] full solve over random states');
     `  avg moves ${(totalMoves / samples).toFixed(0)}, max ${maxMoves}, oll ${ollCount}, pll ${pllCount}, max ${maxMs.toFixed(0)}ms`,
   );
 }
+
+class FakeWorker4 {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message?: string }) => void) | null = null;
+  readonly posted: unknown[] = [];
+  terminated = false;
+
+  postMessage(message: unknown): void {
+    this.posted.push(message);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+
+  reply(data: unknown): void {
+    this.onmessage?.({ data });
+  }
+}
+
+function fakeSolved4(worker: FakeWorker4): void {
+  const solve = worker.posted.find((m) => (m as { type?: string }).type === 'solve') as
+    | { id: number }
+    | undefined;
+  if (!solve) throw new Error('no solve message posted');
+  worker.reply({
+    type: 'solved',
+    id: solve.id,
+    moves: ['Rw', "2U'"],
+    stages: [{ name: '测试', moves: 2 }],
+    ollParity: false,
+    pllParity: false,
+    elapsedMs: 5,
+    tableMs: 0,
+  });
+}
+
+async function runClientChecks(): Promise<void> {
+  console.log('\n[10] Solver4Client worker lifecycle');
+  const workers: FakeWorker4[] = [];
+  const client = new Solver4Client({
+    createWorker: () => {
+      const worker = new FakeWorker4();
+      workers.push(worker);
+      return worker as unknown as Worker;
+    },
+  });
+  let readyBuildMs = -1;
+  client.onReady = (stats) => {
+    readyBuildMs = stats.buildMs;
+  };
+  const state = new Cube4State();
+
+  const pending = client.solve(state);
+  const first = workers[0];
+  check(
+    'solve creates a worker and sends prepare then solve',
+    workers.length === 1 &&
+      (first.posted[0] as { type?: string } | undefined)?.type === 'prepare' &&
+      (first.posted[1] as { type?: string } | undefined)?.type === 'solve',
+  );
+  first.reply({ type: 'ready', buildMs: 42 });
+  check('ready message reaches onReady', readyBuildMs === 42);
+  fakeSolved4(first);
+  const result = await pending;
+  check('a solved message resolves the promise', result.moves.join(' ') === "Rw 2U'");
+
+  const inFlight = client.solve(state);
+  let cancelledRejected = false;
+  inFlight.catch((error: Error) => {
+    cancelledRejected = String(error).includes('cancelled');
+  });
+  client.cancel();
+  await inFlight.catch(() => undefined);
+  check('cancel terminates the worker and rejects the in-flight solve', cancelledRejected && first.terminated);
+
+  const retry = client.solve(state);
+  check('a later solve creates a fresh worker after cancellation', workers.length === 2);
+  fakeSolved4(workers[1]);
+  const retried = await retry;
+  check('the rebuilt worker resolves normally', retried.moves.join(' ') === "Rw 2U'");
+
+  const stalled = client.solve(state, 20);
+  let timedOut = false;
+  stalled.catch((error: Error) => {
+    timedOut = String(error).includes('超时');
+  });
+  await stalled.catch(() => undefined);
+  check('a silent worker times out and is terminated', timedOut && workers[1].terminated);
+
+  const afterTimeout = client.solve(state);
+  check('a solve after a timeout starts another worker', workers.length === 3);
+  fakeSolved4(workers[2]);
+  await afterTimeout;
+}
+
+await runClientChecks();
 
 if (failures > 0) {
   console.log(`\n${failures} 4x4 CHECK(S) FAILED`);

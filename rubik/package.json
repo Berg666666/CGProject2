@@ -14,7 +14,9 @@
     "check": "tsc -p tsconfig.research.json && node --experimental-strip-types research/verify.ts && node --experimental-strip-types research/verify4.ts",
     "check4": "tsc -p tsconfig.research.json && node --experimental-strip-types research/verify4.ts",
     "stress": "node --experimental-strip-types research/stress.ts",
-    "evaluate": "node --experimental-strip-types research/evaluate.ts"
+    "stress4": "node --experimental-strip-types research/stress4.ts",
+    "evaluate": "node --experimental-strip-types research/evaluate.ts",
+    "evaluate4": "node --experimental-strip-types research/evaluate4.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -27,16 +27,19 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 npm run build      # 类型检查（src + research）+ 生产构建
 npm run typecheck  # 只跑类型检查
-npm run check      # 类型检查 + 逻辑自检（不依赖浏览器）
-npm run stress     # 200 步深打乱压测（默认 300 组，`-- 60 --length 500` 可调）
-npm run evaluate   # 求解器评测，结果写入 research/out/
+npm run check      # 类型检查 + 三阶与四阶逻辑自检（不依赖浏览器）
+npm run check4     # 只跑四阶逻辑自检
+npm run stress     # 三阶 200 步深打乱压测（默认 300 组，`-- 60 --length 500` 可调）
+npm run stress4    # 四阶 200 步深打乱压测（默认 30 组）
+npm run evaluate   # 三阶求解器评测，结果写入 research/out/
+npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluation4.json
 ```
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`），已写进 `package.json` 的 `engines`。
 
 评测是可复现的：打乱序列来自可注入的种子随机数，默认种子 `539365921`，`npm run evaluate -- 800 --seed 42` 换种子即可得到另一组同样可复现的样本。
 
-持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check → stress(40, 固定种子) → build`；`main` 上的构建产物以 `/<repo>/` 为 base 发布到 GitHub Pages（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置）。
+持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶） → stress(40, 固定种子) → stress4(10, 固定种子) → build`；`main` 上的构建产物以 `/<repo>/` 为 base 发布到 GitHub Pages（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置）。
 
 `tsconfig.json` 打开 `strict`，`tsconfig.research.json` 把 `research/` 也纳入类型检查——自检脚本以前只靠 Node 擦除类型运行，断掉的导入不会被发现。
 
@@ -47,12 +50,12 @@ npm run evaluate   # 求解器评测，结果写入 research/out/
 - **状态模型**：`src/cube4/Cube4State.ts` 沿用三阶的整数网格思路（坐标 `{-3,-1,1,3}³`，56 块 = 24 中心 + 24 棱 + 8 角），转动记法支持外层 `R`、内层 `2R`、双层 `Rw` 及逆/半转；96 位面片串 `toFacelets()`。
 - **降阶法求解器**（`src/solver4/`）：
   1. **中心块**：以交换子 `2U R 2U' R' 2U' B 2U B'` 的三循环为基础宏，用有序三元组 BFS 预计算任意三槽位的共轭 `S⁻¹·M·S`（24 选 3 的 12144 个状态），贪心循环归位 24 个中心。
-  2. **棱块配对**：使用逐点固定中心的三循环宏 `2U U R U' R' 2U R U R' U' 2U2`，同样经三元组 BFS 共轭，将 24 条棱配成 12 对（按奇偶选择目标排列）。
+  2. **棱块配对**：使用逐点固定中心的最短三循环宏 `2R U R U' 2R U R' U' 2R2`（9 步），同样经三元组 BFS 共轭；目标排列会在合法的奇偶翻转组合里选循环数最少的一个，将 24 条棱配成 12 对。
   3. **奇偶修正**：用降阶后 54 位面片串调用三阶合法性检验，自动识别并修正 OLL 奇偶（`2R2 B2 U2 ...`）与 PLL 奇偶（`2R2 U2 2R2 Uw2 2R2 Uw2`）。
   4. **三阶收尾**：把成对棱、角和中心采样为 3×3 面片串，复用现有 Kociemba 两阶段求解。
-  求解运行在独立 Worker（`solver4.worker.ts`），Esc 可取消，结果按阶段着色显示在时间轴上。
-- **交互**：左键在某张贴纸上拖动，拖动方向决定绕哪条面内轴转动，命中块在该轴上的坐标决定转外层还是内层（例如在前表面横拖，会转你抓到的那一行）；右键仍旋转视角；`R` 打乱（40 步外层/双层）、`F` 复位、`B` 爆炸、`V` 视角、`Enter` 求解，其余回放键与三阶一致。
-- **自检**：`npm run check` 现在同时跑三阶与四阶自检；`npm run check4` 可单独运行 `research/verify4.ts`（移动群阶、基础宏、阶段求解、完整求解回放校验）。
+  求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次（合并后回放校验通过才采用）。随机 40 步打乱平均约 360 步。
+- **交互与渲染**：左键在某张贴纸上拖动，拖动方向决定绕哪条面内轴转动，命中块在该轴上的坐标决定转外层还是内层（例如在前表面横拖，会转你抓到的那一行）；命中黑色缝隙时按「最近可见面」选面，不会穿透到背面。面键 `Q E W A S D` 默认转外层，按 `1 / 2 / 3` 或底部「层」下拉切换外层 / 内层 / 双层。右键仍旋转视角；`R` 打乱（40 步外层/双层）、`F` 复位、`B` 爆炸、`V` 视角、`Enter` 求解，其余回放键与三阶一致。四阶本体同样带按块烘焙的顶点 AO（参数化到 4×4 栅格），只在间接光项相乘。
+- **自检**：`npm run check` 同时跑三阶与四阶自检；`npm run check4` 单独运行 `research/verify4.ts`（移动群阶与三阶投影一致、记法、基础宏、OLL/PLL 奇偶、化简等价、拖拽几何、缝隙选面、AO 场、20+1 个随机/深打乱求解回放、Worker 客户端生命周期）。开发模式下打开 `?size=4&check` 会离屏渲染已还原态与随机打乱态的四阶六面并逐格比对颜色与 `toFacelets()`。
 
 ## 操作
 
