@@ -1,4 +1,3 @@
-import './style.css';
 import * as THREE from 'three';
 import { bindKeyboard } from './app/input.ts';
 import { bindDragTurn4 } from './app/dragTurn4.ts';
@@ -646,6 +645,8 @@ window.addEventListener('resize', () => {
 const timer = new THREE.Timer();
 timer.connect(document);
 
+let revealed = false;
+
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const rawDelta = timer.getDelta();
@@ -669,12 +670,16 @@ renderer.setAnimationLoop((timestamp) => {
   const { calls, triangles } = renderer.info.render;
   frameStats.sample(rawDelta, calls, triangles);
   renderer.info.reset();
+
+  if (!revealed) {
+    revealed = true;
+    document.documentElement.classList.add('is-ready');
+  }
 });
 
 panel.setStatus('已还原', 'solved');
 restoreFromHash();
 window.addEventListener('hashchange', onHashChange);
-document.body.classList.add('is-ready');
 
 stateForm.addEventListener('submit', (event) => {
   event.preventDefault();
