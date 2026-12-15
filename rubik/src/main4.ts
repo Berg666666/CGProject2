@@ -51,6 +51,34 @@ if (brandSubtitle) brandSubtitle.textContent = 'Three.js · PBR · 4×4 降阶�
 const helpNote = document.querySelector<HTMLElement>('#help4');
 if (helpNote) helpNote.hidden = false;
 
+const layerModeSelect = document.querySelector<HTMLSelectElement>('#layer-mode');
+type LayerMode = 'outer' | 'inner' | 'wide';
+let layerMode: LayerMode = 'outer';
+const layerModeLabel = document.querySelector<HTMLElement>('#layer-mode-label');
+if (layerModeLabel) layerModeLabel.style.display = '';
+layerModeSelect?.addEventListener('change', () => {
+  setLayerMode(layerModeSelect.value as LayerMode);
+  layerModeSelect.blur();
+});
+function setLayerMode(mode: LayerMode): void {
+  if (mode !== 'outer' && mode !== 'inner' && mode !== 'wide') return;
+  layerMode = mode;
+  if (layerModeSelect) layerModeSelect.value = mode;
+  const label = { outer: '外层', inner: '内层', wide: '双层' }[mode];
+  panel.setStatus(`面键作用层：${label}`, 'idle');
+}
+window.addEventListener('keydown', (event) => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  const target = event.target as HTMLElement | null;
+  const tag = target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const map: Record<string, LayerMode> = { '1': 'outer', '2': 'inner', '3': 'wide' };
+  const mode = map[event.key];
+  if (!mode) return;
+  event.preventDefault();
+  setLayerMode(mode);
+});
+
 const renderer = createRenderer(canvas);
 const scene = createScene();
 const camera = createCamera(window.innerWidth / window.innerHeight);
@@ -86,6 +114,11 @@ let solving = false;
 let cancelPendingSolve: (() => void) | null = null;
 
 const solver4 = new Solver4Client();
+solver4.onReady = (stats) => {
+  if (import.meta.env.DEV) {
+    console.info(`[solver4] tables built in ${stats.buildMs.toFixed(0)} ms`);
+  }
+};
 const cameraTween = new CameraTween();
 controls.addEventListener('start', () => cameraTween.cancel(camera, false));
 
@@ -256,7 +289,6 @@ function seek(index: number): void {
   state.copyFrom(plan.base);
   state.applyMoves(plan.moves.slice(0, clamped));
   view.sync();
-  view.clearHighlight();
 
   plan.cursor = clamped;
   publishPlan();
@@ -277,7 +309,6 @@ function scramble(): void {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
-  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -305,7 +336,6 @@ async function solve(): Promise<void> {
   if (!canTurn()) return;
   collapseExplode();
   animator.cancel();
-  view.clearHighlight();
   clearPlan();
   history.length = 0;
   panel.setMoves(history);
@@ -363,7 +393,6 @@ function reset(): void {
   clearPlan();
   state.reset();
   view.sync();
-  view.clearHighlight();
   history.length = 0;
   panel.setMoves(history);
   panel.setStatus('已还原', 'solved');
@@ -376,7 +405,6 @@ function canTurn(): boolean {
 function turn(move: Move4, merge = false): void {
   if (!canTurn()) return;
   collapseExplode();
-  view.clearHighlight();
 
   if (plan) {
     animator.cancel();
@@ -402,7 +430,7 @@ bindDragTurn4({
 });
 
 bindKeyboard({
-  onMove: (move, merge) => turn({ face: move.face, slice: 'outer', turns: move.turns }, merge),
+  onMove: (move, merge) => turn({ face: move.face, slice: layerMode, turns: move.turns }, merge),
   onPlayPause: () => togglePlay(),
   onScramble: () => scramble(),
   onReset: () => reset(),
@@ -455,6 +483,10 @@ renderer.setAnimationLoop((timestamp) => {
 panel.setStatus('已还原', 'solved');
 document.body.classList.add('is-ready');
 
+// Build the 4x4 setup tables and the 3x3 pruning tables off the main thread so
+// the first solve only waits for the search itself.
+window.setTimeout(() => solver4.warmUp(), 800);
+
 if (import.meta.env.DEV) {
   (window as unknown as Record<string, unknown>).__cube4 = {
     THREE,
@@ -478,5 +510,33 @@ if (import.meta.env.DEV) {
       panel.setStatus(solved ? '已还原' : '未还原', solved ? 'solved' : 'idle');
     },
     seek: (index: number) => seek(index),
+    checkRender: async () => {
+      const { checkRenderedFaces4 } = await import('../research/renderCheck4.ts');
+      return checkRenderedFaces4(renderer, scene, state);
+    },
   };
+
+  // `?size=4&check` verifies that every rendered sticker matches the logical
+  // facelets, over the solved cube and a batch of random scrambles.
+  const params = new URLSearchParams(location.search);
+  if (params.has('check')) {
+    void (async () => {
+      const { checkRenderedFaces4 } = await import('../research/renderCheck4.ts');
+      let total = 0;
+      for (let i = 0; i < 4; i++) {
+        const moves = i === 0 ? [] : randomScramble4();
+        const baseline = new Cube4State();
+        baseline.applyMoves(moves);
+        state.copyFrom(baseline);
+        view.sync();
+        const faces = checkRenderedFaces4(renderer, scene, state);
+        const bad = faces.reduce((sum, face) => sum + face.mismatches, 0);
+        total += bad;
+        console.log(`[4x4 check] #${i} → ${bad === 0 ? 'ok' : `${bad} mismatch`}`);
+      }
+      state.reset();
+      view.sync();
+      panel.setStatus(total === 0 ? '4×4 渲染自检通过' : `4×4 渲染自检 ${total} 处不一致`, total === 0 ? 'solved' : 'busy');
+    })();
+  }
 }

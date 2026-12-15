@@ -11,7 +11,7 @@
  * and dragging vertically turns a vertical slice (R, L or an inner slice).
  */
 import { FACES, FACE_NORMAL, type Face } from '../cube/CubeState.ts';
-import type { Cube4State, Move4, Slice4 } from './Cube4State.ts';
+import { homeNormals4, type CubieState4, type Cube4State, type Move4, type Slice4 } from './Cube4State.ts';
 import { matVec, type Vec3 } from '../cube/math.ts';
 
 function dot(a: Vec3, b: Vec3): number {
@@ -32,6 +32,42 @@ export function faceForAxisSide(axis: 0 | 1 | 2, side: 1 | -1): Face {
     if (n[axis] === side) return face;
   }
   throw new Error(`no face for axis ${axis} side ${side}`);
+}
+
+/**
+ * Sticker of `cubie` the pointer is on, for hits on the plastic body (seams
+ * and rounded bevels). Mirrors the 3x3 `nearestSticker`: the point is in the
+ * piece's own frame, so "nearest face" is the face the surface point lies on,
+ * not the face that happens to point at the camera. Visibility is still
+ * required, so a body hit never selects a sticker on the far side.
+ *
+ * @param localPoint hit point relative to the cubie centre, in piece-local units
+ * @param rayDir     pointer ray direction in world (view) space
+ * @param halfExtent half edge of the cubie body in the same local units
+ */
+export function nearestSticker4(
+  cubie: CubieState4,
+  localPoint: Vec3,
+  rayDir: Vec3,
+  halfExtent: number,
+): Vec3 | null {
+  let best: Vec3 | null = null;
+  let bestScore = Infinity;
+
+  for (const normal of homeNormals4(cubie.home)) {
+    const world = matVec(cubie.rot, normal);
+    const facing = -(world[0] * rayDir[0] + world[1] * rayDir[1] + world[2] * rayDir[2]);
+    if (facing <= 0.05) continue;
+
+    const offset = Math.abs(dot(localPoint, normal) - halfExtent);
+    const score = offset - facing * halfExtent * 0.04;
+    if (score < bestScore) {
+      bestScore = score;
+      best = normal;
+    }
+  }
+
+  return best;
 }
 
 export interface SliceTurn4 {

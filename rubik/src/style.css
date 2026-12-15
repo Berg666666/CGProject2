@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   color-scheme: dark;
 
   --text: #e9eef8;
@@ -888,3 +888,12 @@ body[data-size="4"] #btn-state,
 body[data-size="4"] #btn-share {
   display: none;
 }
+
+body[data-size="4"] .hud--help dl > div[data-size-only="3"] {
+  display: none;
+}
+
+body[data-size="3"] .layer-mode {
+  display: none;
+}
+

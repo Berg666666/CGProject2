@@ -46,11 +46,12 @@
         <div><dt>Enter</dt><dd>求解</dd></div>
         <div><dt>V</dt><dd>切换视角</dd></div>
         <div><dt>B</dt><dd>爆炸视图</dd></div>
-        <div><dt>X / Esc</dt><dd>对比 / 退出对比</dd></div>
+        <div data-size-only="3"><dt>X / Esc</dt><dd>对比 / 退出对比</dd></div>
         <div><dt>?</dt><dd>收起本卡片</dd></div>
       </dl>
       <p class="help-note" id="help4" hidden>
         四阶：左键拖动贴纸所在的某一行 / 列，转动对应的一层（拖动内层贴纸可转内层）；
+        面键 Q E W A S D 默认转外层，按 1 / 2 / 3 或「层」下拉切换外层 / 内层 / 双层；
         右键仍旋转视角。求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）。
       </p>
     </aside>
@@ -124,6 +125,14 @@
         <button id="btn-explode" type="button">
           爆炸 <kbd>B</kbd>
         </button>
+        <label class="solver layer-mode" id="layer-mode-label">
+          <span>层</span>
+          <select id="layer-mode" title="面键 Q E W A S D 作用的层，可按 1 / 2 / 3 切换">
+            <option value="outer">外层</option>
+            <option value="inner">内层</option>
+            <option value="wide">双层</option>
+          </select>
+        </label>
         <label class="solver">
           <span>视角</span>
           <select id="view">
