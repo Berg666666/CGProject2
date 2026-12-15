@@ -65,6 +65,8 @@ export interface DragTurnConfig {
 
 interface Grab {
   pointerId: number;
+  /** Touch pointers need a larger slop so a tap does not become a turn. */
+  thresholdPx: number;
   startX: number;
   startY: number;
   cubieIndex: number;
@@ -90,7 +92,9 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   let lastHoverY = Number.NaN;
 
   /** Grabbed sticker under the pointer, or null when the ray misses the cube. */
-  const pickAt = (clientX: number, clientY: number): Grab | null => {
+  type Picked = Omit<Grab, 'pointerId' | 'thresholdPx'>;
+
+  const pickAt = (clientX: number, clientY: number): Picked | null => {
     const rect = element.getBoundingClientRect();
     ndc.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -131,7 +135,6 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     ], [cameraUp.x, cameraUp.y, cameraUp.z]);
 
     return {
-      pointerId: -1,
       startX: clientX,
       startY: clientY,
       cubieIndex: index,
@@ -258,7 +261,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
     if (decisive) {
       const distance = Math.hypot(clientX - current.startX, clientY - current.startY);
-      if (Math.abs(resolved.alignment) < DECISIVE_ALIGNMENT && distance < THRESHOLD_PX * 2.5) {
+      if (Math.abs(resolved.alignment) < DECISIVE_ALIGNMENT && distance < current.thresholdPx * 2.5) {
         return null;
       }
     }
@@ -279,6 +282,14 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     // the HUD and other buttons are left alone.
     if (event.target !== element) return;
 
+    // A second finger means "pinch / orbit": drop the layer grab without
+    // turning so the pointerdown reaches OrbitControls and two-finger gestures
+    // are not blocked by a disabled control.
+    if (event.pointerType === 'touch' && grab && event.pointerId !== grab.pointerId) {
+      release();
+      return;
+    }
+
     // Touching the cube hands the keyboard back: a select or the speed slider
     // keeps focus after being used, and a focused control silently swallows
     // every shortcut (Space, arrows, letters).
@@ -293,7 +304,11 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     // Claim the gesture before OrbitControls sees it.
     event.stopPropagation();
 
-    grab = { ...picked, pointerId: event.pointerId };
+    grab = {
+      ...picked,
+      pointerId: event.pointerId,
+      thresholdPx: event.pointerType === 'touch' ? 18 : THRESHOLD_PX,
+    };
     controlsWereEnabled = config.controls.enabled;
     config.controls.enabled = false;
     element.setPointerCapture(event.pointerId);
@@ -324,7 +339,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     if (event.pointerId !== grab.pointerId) return;
 
     const distance = Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY);
-    if (distance < THRESHOLD_PX) return;
+    if (distance < grab.thresholdPx) return;
 
     const move = tryResolve(grab, event.clientX, event.clientY, true);
     if (!move) return;
@@ -340,7 +355,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     // mostly radial drag). Commit whatever the final position says instead of
     // dropping the gesture: that is what makes both directions reachable.
     const distance = Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY);
-    const move = distance >= THRESHOLD_PX ? tryResolve(grab, event.clientX, event.clientY, false) : null;
+    const move = distance >= grab.thresholdPx ? tryResolve(grab, event.clientX, event.clientY, false) : null;
 
     release();
     if (move) config.onMove(move);

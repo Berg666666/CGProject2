@@ -35,6 +35,8 @@ export interface DragTurn4Config {
 
 interface Grab {
   pointerId: number;
+  /** Touch pointers need a larger slop so a tap does not become a turn. */
+  thresholdPx: number;
   startX: number;
   startY: number;
   cubieIndex: number;
@@ -54,7 +56,9 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
   let lastHoverX = Number.NaN;
   let lastHoverY = Number.NaN;
 
-  const pickAt = (clientX: number, clientY: number): Grab | null => {
+  type Picked = Omit<Grab, 'pointerId' | 'thresholdPx'>;
+
+  const pickAt = (clientX: number, clientY: number): Picked | null => {
     const rect = element.getBoundingClientRect();
     ndc.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -96,7 +100,6 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
     const normal = matVec(cubie.rot, localNormal);
     const point = nearest.point.clone();
     return {
-      pointerId: -1,
       startX: clientX,
       startY: clientY,
       cubieIndex: index,
@@ -156,6 +159,10 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
 
   const onPointerDown = (event: PointerEvent) => {
     if (event.target !== element) return;
+    if (event.pointerType === 'touch' && grab && event.pointerId !== grab.pointerId) {
+      release();
+      return;
+    }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (event.button !== 0 || !event.isPrimary || config.blocked()) return;
     if (grab) return;
@@ -164,7 +171,11 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
     if (!picked) return;
 
     event.stopPropagation();
-    grab = { ...picked, pointerId: event.pointerId };
+    grab = {
+      ...picked,
+      pointerId: event.pointerId,
+      thresholdPx: event.pointerType === 'touch' ? 18 : THRESHOLD_PX,
+    };
     controlsWereEnabled = config.controls.enabled;
     config.controls.enabled = false;
     element.setPointerCapture(event.pointerId);
@@ -192,7 +203,7 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
     if (event.pointerId !== grab.pointerId) return;
 
     const distance = Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY);
-    if (distance < THRESHOLD_PX) return;
+    if (distance < grab.thresholdPx) return;
 
     const move = tryResolve(grab, event.clientX, event.clientY, true);
     if (!move) return;
@@ -205,7 +216,7 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
     if (!grab || event.pointerId !== grab.pointerId) return;
     const distance = Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY);
     const move =
-      distance >= THRESHOLD_PX
+      distance >= grab.thresholdPx
         ? tryResolve(grab, event.clientX, event.clientY, false)
         : null;
     release();

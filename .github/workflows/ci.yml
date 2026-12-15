@@ -70,6 +70,9 @@ jobs:
       - name: Headless render self-check
         run: npm run check:browser
 
+      - name: Headless interaction smoke test (3x3 / 4x4 / 5x5)
+        run: npm run check:interactions
+
   deploy:
     name: Deploy to GitHub Pages
     needs: [check, render-check]
