@@ -809,6 +809,13 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
     'patch keeps the original VSM branch',
     patched !== null && patched.includes('#elif defined( SHADOWMAP_TYPE_VSM )'),
   );
+  check(
+    'patch handles both standard and reversed depth conventions',
+    patched !== null &&
+      patched.includes('pcssDistance') &&
+      patched.includes('USE_REVERSED_DEPTH_BUFFER') &&
+      patched.split('USE_REVERSED_DEPTH_BUFFER').length >= 4,
+  );
 }
 
 class FakeWorker {
