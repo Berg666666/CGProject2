@@ -40,10 +40,10 @@ body {
   user-select: none;
   -webkit-user-select: none;
   opacity: 0;
-  transition: opacity 0.9s ease;
+  transition: opacity 0.45s ease;
 }
 
-body.is-ready #stage {
+html.is-ready #stage {
   opacity: 1;
 }
 
@@ -51,6 +51,24 @@ body.is-ready #stage {
   position: fixed;
   z-index: 2;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+html.is-ready .hud {
+  opacity: 1;
+}
+
+/* Mode switch: fade the old page out before navigating, so the reload does
+   not snap between two differently populated shells. */
+html.is-leaving body {
+  pointer-events: none;
+}
+
+html.is-leaving #stage,
+html.is-leaving .hud {
+  opacity: 0;
+  transition: opacity 0.17s ease;
 }
 
 /* ---------- top bar ---------- */
@@ -744,6 +762,7 @@ button kbd {
 
 @media (prefers-reduced-motion: reduce) {
   #stage,
+  .hud,
   .status,
   button,
   .plan span,
@@ -882,16 +901,17 @@ button kbd {
   line-height: 1.55;
 }
 
-body:not([data-size="3"]) #btn-compare,
-body:not([data-size="3"]) #btn-compare-finish {
+html:not([data-size="3"]) #btn-compare,
+html:not([data-size="3"]) #btn-compare-finish,
+html:not([data-size="3"]) #solver-label {
   display: none;
 }
 
-body:not([data-size="3"]) .hud--help dl > div[data-size-only="3"] {
+html:not([data-size="3"]) .hud--help dl > div[data-size-only="3"] {
   display: none;
 }
 
-body[data-size="3"] .layer-mode {
+html[data-size="3"] .layer-mode {
   display: none;
 }
 

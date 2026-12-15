@@ -6,6 +6,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#05070b" />
     <title>三阶魔方 · 自动还原</title>
+    <script>
+      // Resolve the mode before the body exists so mode-specific controls are
+      // hidden by CSS from the very first paint (no 3x3 controls flashing on a
+      // 4x4/5x5 load). The stylesheet and the app read html[data-size].
+      (function () {
+        var requested = new URLSearchParams(location.search).get('size');
+        var size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
+        document.documentElement.dataset.size = size;
+        // Safety net: never leave the page hidden if WebGL/JS fails to boot.
+        window.setTimeout(function () {
+          if (!document.documentElement.classList.contains('is-ready')) {
+            document.documentElement.classList.add('is-ready');
+          }
+        }, 6000);
+        window.addEventListener('error', function () {
+          document.documentElement.classList.add('is-ready');
+        });
+      })();
+    </script>
+    <style>
+      /* Critical paint guard, before the stylesheet arrives: keep the raw
+         document hidden until the app has rendered its first WebGL frame. */
+      html {
+        background: #05070b;
+      }
+      html:not(.is-ready) body {
+        visibility: hidden;
+      }
+    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="stage" aria-label="3D 三阶魔方：左键拖拽转动某一层，右键拖拽旋转视角"></canvas>
@@ -124,7 +154,7 @@
         <button id="btn-compare-finish" type="button" title="立即跳到两边的还原状态">
           跳到结束 <kbd>⏭</kbd>
         </button>
-        <label class="solver">
+        <label class="solver" id="solver-label">
           <span>解法</span>
           <select id="solver" title="选择三阶求解器：层先法（人类解法）或两阶段（近最优）">
             <option value="layer">层先法</option>

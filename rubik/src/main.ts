@@ -1,4 +1,3 @@
-import './style.css';
 import * as THREE from 'three';
 import { bindKeyboard } from './app/input.ts';
 import { bindDragTurn } from './app/dragTurn.ts';
@@ -927,6 +926,8 @@ window.addEventListener('resize', () => {
 const timer = new THREE.Timer();
 timer.connect(document);
 
+let revealed = false;
+
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   // The raw delta feeds the stats HUD; the simulation clamps it so a long tab
@@ -977,6 +978,13 @@ renderer.setAnimationLoop((timestamp) => {
   const { calls, triangles } = renderer.info.render;
   frameStats.sample(rawDelta, calls, triangles);
   renderer.info.reset();
+
+  // Reveal only after a frame has actually been rendered, so the fade-in never
+  // exposes an empty canvas or a half-populated HUD.
+  if (!revealed) {
+    revealed = true;
+    document.documentElement.classList.add('is-ready');
+  }
 });
 
 panel.setStatus('已还原', 'solved');
@@ -984,7 +992,6 @@ panel.setStatus('已还原', 'solved');
 // one; an invalid string reports why and leaves the cube alone.
 restoreFromHash();
 window.addEventListener('hashchange', onHashChange);
-document.body.classList.add('is-ready');
 
 // Build the pruning tables in the background so the first solve feels instant.
 window.setTimeout(() => twoPhase.warmUp(), 1200);
