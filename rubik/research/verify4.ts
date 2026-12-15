@@ -11,7 +11,7 @@ import {
   type Move4,
 } from '../src/cube4/Cube4State.ts';
 import { CubeState, FACES } from '../src/cube/CubeState.ts';
-import { fromFacelets } from '../src/cube/codec.ts';
+import { FaceletError, fromFacelets } from '../src/cube/codec.ts';
 import { nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
 import {
   CANONICAL_HOME4,
@@ -135,28 +135,28 @@ console.log('\n[5] base macros and parity algorithms');
   ollState.applyMoves(OLL_PARITY_MOVES);
   check('OLL parity keeps centre colours', centerColorsPreserved(OLL_PARITY_MOVES));
   check('OLL parity keeps wing pairing valid', wingPairingValid(ollState));
-  let ollRejected = '';
+  let ollCode: string | null = null;
   try {
     fromFacelets(reducedFacelets(ollState));
   } catch (error) {
-    ollRejected = (error as Error).message;
+    ollCode = error instanceof FaceletError ? error.code : null;
   }
-  check('OLL parity produces an odd edge flip', ollRejected.includes('棱块朝向'), ollRejected);
+  check('OLL parity produces an odd edge flip', ollCode === 'EDGE_FLIP', String(ollCode));
 
   const pllState = new Cube4State();
   pllState.applyMoves(PLL_PARITY_MOVES);
   check('PLL parity keeps centre colours', centerColorsPreserved(PLL_PARITY_MOVES));
   check('PLL parity keeps wing pairing valid', wingPairingValid(pllState));
-  let pllRejected = '';
+  let pllCode: string | null = null;
   try {
     fromFacelets(reducedFacelets(pllState));
   } catch (error) {
-    pllRejected = (error as Error).message;
+    pllCode = error instanceof FaceletError ? error.code : null;
   }
   check(
     'PLL parity produces a permutation-parity error',
-    pllRejected.includes('奇偶性'),
-    pllRejected,
+    pllCode === 'PARITY',
+    String(pllCode),
   );
 }
 

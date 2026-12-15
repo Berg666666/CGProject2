@@ -10,7 +10,7 @@
  */
 import { Cube4State, type Move4 } from '../cube4/Cube4State.ts';
 import { FACES } from '../cube/CubeState.ts';
-import { fromFacelets } from '../cube/codec.ts';
+import { FaceletError, fromFacelets } from '../cube/codec.ts';
 import { solveKociemba } from '../solver/kociemba/index.ts';
 import { solveCenters4 } from './centerSolver.ts';
 import { solveWings4, wingPairingValid } from './wingSolver.ts';
@@ -100,12 +100,12 @@ export function solve4(input: Cube4State): Solve4Result {
       fromFacelets(facelets);
       repaired = true;
     } catch (error) {
-      const message = (error as Error).message;
+      const code = error instanceof FaceletError ? error.code : null;
       let algorithm: readonly Move4[] | null = null;
-      if (message.includes('棱块朝向')) {
+      if (code === 'EDGE_FLIP') {
         algorithm = OLL_PARITY_MOVES;
         ollParity = true;
-      } else if (message.includes('奇偶性')) {
+      } else if (code === 'PARITY') {
         algorithm = PLL_PARITY_MOVES;
         pllParity = true;
       }
