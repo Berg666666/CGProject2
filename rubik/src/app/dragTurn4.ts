@@ -15,6 +15,7 @@ import { nearestSticker4, resolveSliceTurn4 } from '../cube4/turnPick4.ts';
 import { matVec, type Vec3 } from '../cube/math.ts';
 
 const THRESHOLD_PX = 12;
+const HOVER_RECHECK_PX = 6;
 const DECISIVE_AXIS_RATIO = 0.22;
 
 export interface DragTurn4Config {
@@ -25,6 +26,11 @@ export interface DragTurn4Config {
   view: Cube4View;
   onMove: (move: Move4) => void;
   blocked: () => boolean;
+  /**
+   * Sticker under the pointer (or null when the ray misses the cube), used for
+   * the hover cue. Only fires for mouse pointers and never while blocked.
+   */
+  onHover?: (pick: { cubieIndex: number; localNormal: Vec3 } | null) => void;
 }
 
 interface Grab {
@@ -168,13 +174,19 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
 
   const onPointerMove = (event: PointerEvent) => {
     if (!grab) {
-      if (event.pointerType !== 'mouse' || config.blocked()) return;
+      if (event.pointerType !== 'mouse' || config.blocked()) {
+        config.onHover?.(null);
+        return;
+      }
       const moved = Math.hypot(event.clientX - lastHoverX, event.clientY - lastHoverY);
-      if (moved < 6) return;
+      if (moved < HOVER_RECHECK_PX) return;
       lastHoverX = event.clientX;
       lastHoverY = event.clientY;
       const picked = pickAt(event.clientX, event.clientY);
       element.style.cursor = picked ? 'grab' : '';
+      config.onHover?.(
+        picked ? { cubieIndex: picked.cubieIndex, localNormal: picked.localNormal } : null,
+      );
       return;
     }
     if (event.pointerId !== grab.pointerId) return;
@@ -202,6 +214,7 @@ export function bindDragTurn4(config: DragTurn4Config): () => void {
 
   const onPointerLeave = () => {
     if (!grab) element.style.cursor = '';
+    config.onHover?.(null);
   };
 
   window.addEventListener('pointerdown', onPointerDown, true);

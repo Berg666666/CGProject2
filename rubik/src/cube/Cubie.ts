@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FACES, FACE_NORMAL, type CubieState, type Face } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
-import { withHighlight, type StickerHighlight } from '../scene/highlight.ts';
+import { HIGHLIGHT_COLOR, withHighlight, type StickerHighlight } from '../scene/highlight.ts';
 import { withBakedAo } from '../scene/bakeAo.ts';
 import {
   baseStickerMaterial,
@@ -20,9 +20,6 @@ const bodyGeometry = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 
 const stickerGeometry = new RoundedBoxGeometry(STICKER_SIZE, STICKER_SIZE, STICKER_DEPTH, 3, 0.02);
 
 const bodyMaterial = createBodyMaterial('cubie-body-ao');
-
-/** Colour of the hover rim; the HUD accent, so the cue matches the UI. */
-const HIGHLIGHT_COLOR = 0x6f9bff;
 
 /**
  * One material per sticker, so each can carry its own highlight amount.

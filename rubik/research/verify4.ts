@@ -6,13 +6,14 @@ import {
   PITCH_4,
   SOLVED_FACELETS_4,
   formatMoves4,
+  homeNormals4,
   parseMove4,
   parseMoves4,
   type Move4,
 } from '../src/cube4/Cube4State.ts';
 import { CubeState, FACES } from '../src/cube/CubeState.ts';
 import { FaceletError, fromFacelets } from '../src/cube/codec.ts';
-import { nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
+import { hoverSlices4, nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
 import {
   CANONICAL_HOME4,
   aoAt4,
@@ -20,7 +21,7 @@ import {
   evaluateAoAt4,
   pieceKindOf4,
 } from '../src/cube4/aoField4.ts';
-import type { Vec3 } from '../src/cube/math.ts';
+import { matVec, type Vec3 } from '../src/cube/math.ts';
 import { CENTER_BASE_MACRO, solveCenters4 } from '../src/solver4/centerSolver.ts';
 import { solveWings4, wingMacroIsCenterSafe, wingPairingValid } from '../src/solver4/wingSolver.ts';
 import { cycleTripleOf } from '../src/solver4/tripleTable.ts';
@@ -231,6 +232,65 @@ console.log('\n[7] drag geometry on the 4x4');
     'grabbed piece lies in the resolved layer',
     h !== null && state.cubies[state.indexOfHome([3, 3, 3])].pos[h.axis] === h.layer,
   );
+}
+
+console.log('\n[7a] hover slices cover both drag axes');
+{
+  const samples: Cube4State[] = [new Cube4State()];
+  for (let t = 0; t < 3; t++) {
+    const scrambled = new Cube4State();
+    scrambled.applyMoves(randomScramble4(30));
+    samples.push(scrambled);
+  }
+
+  let checked = 0;
+  let bad = 0;
+  let notPair = 0;
+  let notContaining = 0;
+  for (const state of samples) {
+    for (let index = 0; index < state.cubies.length; index++) {
+      const cubie = state.cubies[index];
+      for (const localNormal of homeNormals4(cubie.home)) {
+        const slices = hoverSlices4(cubie, localNormal);
+        if (slices.length !== 2 || slices[0].axis === slices[1].axis) notPair++;
+        if (!slices.every((slice) => cubie.pos[slice.axis] === slice.layer)) notContaining++;
+
+        const worldNormal = matVec(cubie.rot, localNormal);
+        let normalAxis: 0 | 1 | 2 = 0;
+        if (Math.abs(worldNormal[1]) > Math.abs(worldNormal[normalAxis])) normalAxis = 1;
+        if (Math.abs(worldNormal[2]) > Math.abs(worldNormal[normalAxis])) normalAxis = 2;
+        const hit: Vec3 = [
+          cubie.pos[0] + worldNormal[0] * 0.5,
+          cubie.pos[1] + worldNormal[1] * 0.5,
+          cubie.pos[2] + worldNormal[2] * 0.5,
+        ];
+
+        for (const dragAxis of [0, 1, 2] as const) {
+          if (dragAxis === normalAxis) continue;
+          const drag: Vec3 = [
+            dragAxis === 0 ? 1 : 0,
+            dragAxis === 1 ? 1 : 0,
+            dragAxis === 2 ? 1 : 0,
+          ];
+          const resolved = resolveSliceTurn4(state, index, localNormal, hit, drag);
+          checked++;
+          if (
+            !resolved ||
+            !slices.some((slice) => slice.axis === resolved.axis && slice.layer === resolved.layer)
+          ) {
+            bad++;
+          }
+        }
+      }
+    }
+  }
+
+  check(
+    'hover returns two perpendicular slices containing the piece',
+    notPair === 0 && notContaining === 0,
+    `pairs ${notPair}, containment ${notContaining}`,
+  );
+  check('hover slices cover every layer a drag can turn', bad === 0, `${bad}/${checked} bad`);
 }
 
 console.log('\n[7b] seam hits resolve to the nearest visible face');

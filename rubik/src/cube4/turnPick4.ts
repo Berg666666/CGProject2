@@ -78,6 +78,36 @@ export interface SliceTurn4 {
   alignment: number;
 }
 
+/** One 4x4 slice: an axis and the coordinate of the layer along it. */
+export interface SliceHighlight4 {
+  axis: 0 | 1 | 2;
+  layer: number;
+}
+
+/**
+ * The two slices a drag from this sticker can turn, derived from the sticker's
+ * world normal and its piece's position alone.
+ *
+ * Hovering happens before the user picks a drag direction, so neither of the
+ * two perpendicular slices can be ruled out yet. Both are returned: dragging
+ * along the first in-plane axis turns the second in-plane slice and vice
+ * versa, which is exactly the pair `resolveSliceTurn4` chooses between. The
+ * hover cue therefore lights only layers the next drag can actually turn.
+ */
+export function hoverSlices4(cubie: CubieState4, localNormal: Vec3): SliceHighlight4[] {
+  const normal = matVec(cubie.rot, localNormal);
+  let normalAxis: 0 | 1 | 2 = 0;
+  if (Math.abs(normal[1]) > Math.abs(normal[normalAxis])) normalAxis = 1;
+  if (Math.abs(normal[2]) > Math.abs(normal[normalAxis])) normalAxis = 2;
+
+  const inPlane: (0 | 1 | 2)[] = ([0, 1, 2] as (0 | 1 | 2)[]).filter((a) => a !== normalAxis);
+  const [e0, e1] = inPlane;
+  return [
+    { axis: e1, layer: cubie.pos[e1] },
+    { axis: e0, layer: cubie.pos[e0] },
+  ];
+}
+
 /**
  * @param hitPoint grabbed point in world space
  * @param dragDir  drag displacement in world space, in the stickered face plane
