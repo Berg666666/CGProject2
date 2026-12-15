@@ -28,9 +28,11 @@
  * the shadow mask, the "无阴影" debug mode and the desktop shadow check all
  * keep working unchanged.
  *
- * Depth recovery assumes the standard (non-reversed) depth convention this
- * renderer uses; `USE_REVERSED_DEPTH_BUFFER` would flip the binary-search
- * direction and is not supported by this patch.
+ * Both depth conventions are supported. Standard depth grows with distance
+ * from the light; reversed depth (`USE_REVERSED_DEPTH_BUFFER`, three.js with
+ * EXT_clip_control) stores near as 1 and far as 0. The patch switches the
+ * binary-search direction and the depth-to-distance conversion under that
+ * define, so the penumbra estimate is correct either way.
  */
 import * as THREE from 'three';
 
@@ -83,15 +85,38 @@ export function pcssShadowFunction(config: PcssConfig): string {
 
   const glsl = /* glsl */ `
 		float pcssDepthAt( sampler2DShadow shadowMap, vec2 uv, float receiver ) {
-			// The shadow sampler answers "is ref <= stored depth?"; a binary
-			// search over ref recovers the stored depth.
-			float lo = 0.0;
-			float hi = min( receiver, 1.0 );
-			for ( int i = 0; i < ${DEPTH_STEPS}; i ++ ) {
-				float mid = 0.5 * ( lo + hi );
-				if ( texture( shadowMap, vec3( uv, mid ) ) > 0.5 ) { lo = mid; } else { hi = mid; }
-			}
-			return 0.5 * ( lo + hi );
+			// The shadow sampler answers "is this point lit?"; a binary search
+			// over ref recovers the stored depth.
+			#ifdef USE_REVERSED_DEPTH_BUFFER
+				// Reversed: near = 1, far = 0 and compare is GreaterEqual, so a
+				// lit sample means stored <= mid; search for the stored depth
+				// above the receiver (we already know the texel occludes it).
+				float lo = clamp( receiver, 0.0, 1.0 );
+				float hi = 1.0;
+				for ( int i = 0; i < ${DEPTH_STEPS}; i ++ ) {
+					float mid = 0.5 * ( lo + hi );
+					if ( texture( shadowMap, vec3( uv, mid ) ) > 0.5 ) { hi = mid; } else { lo = mid; }
+				}
+				return 0.5 * ( lo + hi );
+			#else
+				// Standard: near = 0, far = 1 and compare is LessEqual, so a
+				// lit sample means stored >= mid; search upwards from 0.
+				float lo = 0.0;
+				float hi = min( receiver, 1.0 );
+				for ( int i = 0; i < ${DEPTH_STEPS}; i ++ ) {
+					float mid = 0.5 * ( lo + hi );
+					if ( texture( shadowMap, vec3( uv, mid ) ) > 0.5 ) { lo = mid; } else { hi = mid; }
+				}
+				return 0.5 * ( lo + hi );
+			#endif
+		}
+
+		float pcssDistance( float z ) {
+			#ifdef USE_REVERSED_DEPTH_BUFFER
+				return ${config.far.toFixed(3)} - z * ${depthRange.toFixed(3)};
+			#else
+				return ${config.near.toFixed(3)} + z * ${depthRange.toFixed(3)};
+			#endif
 		}
 
 		float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
@@ -144,9 +169,10 @@ export function pcssShadowFunction(config: PcssConfig): string {
 					float blocker = blockerSum / blockerCount;
 
 					// 2) penumbra radius from similar triangles. Depth is
-					//    linear for the orthographic shadow camera.
-					float dR = ${config.near.toFixed(3)} + receiver * ${depthRange.toFixed(3)};
-					float dB = ${config.near.toFixed(3)} + blocker * ${depthRange.toFixed(3)};
+					//    linear for the orthographic shadow camera, either
+					//    convention (see pcssDistance).
+					float dR = pcssDistance( receiver );
+					float dB = pcssDistance( blocker );
 					float radiusWorld = ${config.lightRadius.toFixed(3)} * ( dR - dB ) / max( dB, 0.001 );
 					float radiusTexels = clamp( radiusWorld / ${worldPerTexel.toFixed(6)}, 1.0, ${searchTexels.toFixed(3)} );
 
