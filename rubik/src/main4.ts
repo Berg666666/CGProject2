@@ -1,0 +1,482 @@
+import './style.css';
+import * as THREE from 'three';
+import { bindKeyboard } from './app/input.ts';
+import { bindDragTurn4 } from './app/dragTurn4.ts';
+import { randomScramble4 } from './app/scramble4.ts';
+import { Solver4Client } from './app/solver4Client.ts';
+import {
+  Cube4State,
+  formatMove4,
+  moveToTurn4,
+  parseMove4,
+  turnToMove4,
+  type Move4,
+  type Turn4,
+} from './cube4/Cube4State.ts';
+import { Cube4View } from './cube4/Cube4View.ts';
+import { TurnAnimator4 } from './cube4/TurnAnimator4.ts';
+import {
+  VIEW_PRESETS,
+  CameraTween,
+  ORBIT_TARGET,
+  createCamera,
+  createControls,
+  ensureCameraFits,
+  framingDistance,
+} from './scene/camera.ts';
+import { createDesktop } from './scene/desktop.ts';
+import { createInspector, type InspectMode } from './scene/inspect.ts';
+import { setupLighting } from './scene/lighting.ts';
+import { createRenderer, createScene } from './scene/renderer.ts';
+import { mountStats } from './scene/stats.ts';
+import { mountPanel, type PlanPhase } from './ui/panel.ts';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#stage');
+if (!canvas) throw new Error('canvas #stage not found');
+
+// The 4x4 mode shares the shell but not every control: comparison, solver
+// choice and state import/share belong to the 3x3 page for now.
+document.body.dataset.size = '4';
+const solverLabel = document.querySelector('#solver')?.closest('label');
+if (solverLabel instanceof HTMLElement) solverLabel.style.display = 'none';
+for (const selector of ['#btn-compare', '#btn-compare-finish', '#btn-state', '#btn-share']) {
+  const element = document.querySelector<HTMLElement>(selector);
+  if (element) element.style.display = 'none';
+}
+document.title = '四阶魔方 · 自动还原';
+const brandTitle = document.querySelector<HTMLElement>('.brand h1');
+if (brandTitle) brandTitle.textContent = '四阶魔方';
+const brandSubtitle = document.querySelector<HTMLElement>('.brand p');
+if (brandSubtitle) brandSubtitle.textContent = 'Three.js · PBR · 4×4 降阶法';
+const helpNote = document.querySelector<HTMLElement>('#help4');
+if (helpNote) helpNote.hidden = false;
+
+const renderer = createRenderer(canvas);
+const scene = createScene();
+const camera = createCamera(window.innerWidth / window.innerHeight);
+const controls = createControls(camera, canvas);
+
+const rig = setupLighting(scene, renderer);
+const desktop = createDesktop(scene);
+const inspector = createInspector(scene, rig, desktop.group);
+const frameStats = mountStats('#stats');
+renderer.info.autoReset = false;
+
+const state = new Cube4State();
+const view = new Cube4View(state);
+scene.add(view.group);
+
+const animator = new TurnAnimator4(state, view);
+const history: string[] = [];
+
+interface PlaybackPlan {
+  moves: Move4[];
+  labels: string[];
+  cursor: number;
+  base: Cube4State;
+  phases: PlanPhase[];
+}
+
+let plan: PlaybackPlan | null = null;
+let playing = false;
+let baseSpeed = 2;
+/** 4x4 solutions are hundreds of moves; play them faster than manual turns. */
+const SOLUTION_SPEED_BOOST = 5;
+let solving = false;
+let cancelPendingSolve: (() => void) | null = null;
+
+const solver4 = new Solver4Client();
+const cameraTween = new CameraTween();
+controls.addEventListener('start', () => cameraTween.cancel(camera, false));
+
+let explodeTarget = 0;
+
+function collapseExplode(): void {
+  if (view.explode === 0 && explodeTarget === 0) return;
+  view.explode = 0;
+  explodeTarget = 0;
+  view.sync();
+  panel.setExploded(false);
+}
+
+const panel = mountPanel({
+  scramble: () => scramble(),
+  solve: () => {
+    void solve();
+  },
+  compare: () => panel.setStatus('四阶模式采用降阶法，无对比模式', 'idle'),
+  finishCompare: () => {},
+  reset: () => reset(),
+  explode: () => toggleExplode(),
+  setView: (preset) => applyViewPreset(preset),
+  seek: (index) => seek(index),
+  playPause: () => togglePlay(),
+  step: (delta) => stepPlan(delta),
+  setInspect: (mode) => inspector.apply(mode as InspectMode),
+  importState: () => panel.setStatus('四阶模式暂不支持状态导入', 'idle'),
+  share: () => panel.setStatus('四阶模式暂不支持链接分享', 'idle'),
+  setSpeed: (speed) => {
+    baseSpeed = speed;
+    applySpeed();
+  },
+});
+
+function toggleExplode(): void {
+  if (solving || animator.isBusy) return;
+  explodeTarget = explodeTarget > 0.5 ? 0 : 1;
+  panel.setExploded(explodeTarget > 0.5);
+}
+
+function applyViewPreset(preset: string): void {
+  const entry = VIEW_PRESETS[preset];
+  if (!entry) return;
+  const offset = new THREE.Vector3(entry.offset[0], entry.offset[1], entry.offset[2]);
+  const minDistance = framingDistance(camera.aspect);
+  const distance = offset.length();
+  if (distance < minDistance) offset.multiplyScalar(minDistance / distance);
+  const target = ORBIT_TARGET.clone().add(offset);
+  cameraTween.start(camera, target);
+}
+
+function solutionSpeed(): number {
+  return baseSpeed * SOLUTION_SPEED_BOOST;
+}
+
+function applySpeed(): void {
+  animator.speed = playing ? solutionSpeed() : baseSpeed;
+}
+
+function clearPlan(): void {
+  plan = null;
+  playing = false;
+  panel.setPlan(null);
+  panel.setPlaying(false);
+  applySpeed();
+}
+
+function publishPlan(): void {
+  if (!plan) return;
+  panel.setPlan({ moves: plan.labels, cursor: plan.cursor, phases: plan.phases });
+}
+
+function resumePlan(): void {
+  if (!plan) return;
+  if (plan.cursor >= plan.moves.length) seek(0);
+  if (!plan) return;
+  const remaining = plan.moves.slice(plan.cursor);
+  if (remaining.length === 0) return;
+
+  collapseExplode();
+  animator.cancel();
+  playing = true;
+  applySpeed();
+  panel.setPlaying(true);
+  panel.setStatus(`回放 ${remaining.length} 步`, 'busy');
+  animator.enqueueMoves(remaining);
+}
+
+function pausePlan(): void {
+  if (!playing) return;
+  playing = false;
+  applySpeed();
+  panel.setPlaying(false);
+  animator.clearQueue();
+}
+
+function togglePlay(): void {
+  if (solving) return;
+  if (!plan) {
+    panel.setStatus('还没有可回放的解法：Enter 求解，R 打乱，F 复位', 'idle');
+    return;
+  }
+  if (playing) pausePlan();
+  else resumePlan();
+}
+
+function handleEscape(): void {
+  if (solving) {
+    cancelPendingSolve?.();
+    return;
+  }
+  if (playing) {
+    pausePlan();
+    panel.setStatus(plan ? `已暂停 · ${plan.cursor} / ${plan.moves.length}` : '已暂停', 'idle');
+  }
+}
+
+function seekEdge(edge: 'start' | 'end'): void {
+  if (!plan) {
+    panel.setStatus('还没有可回放的解法：Enter 求解，R 打乱', 'idle');
+    return;
+  }
+  seek(edge === 'start' ? 0 : plan.moves.length);
+}
+
+function cycleView(): void {
+  const order = Object.keys(VIEW_PRESETS);
+  const next = order[(order.indexOf(panel.getView()) + 1) % order.length];
+  panel.setView(next);
+}
+
+function toggleHelp(): void {
+  const visible = panel.toggleHelp();
+  panel.setStatus(visible ? '快捷键已展开' : '快捷键已收起（按 ? 恢复）', 'idle');
+}
+
+animator.onTurnApplied = (turn: Turn4) => {
+  if (plan) {
+    plan.cursor++;
+    publishPlan();
+    return;
+  }
+  history.push(formatMove4(turnToMove4(turn)));
+  panel.setMoves(history);
+};
+
+animator.onIdle = () => {
+  playing = false;
+  applySpeed();
+  panel.setPlaying(false);
+  const solved = state.isSolved();
+  if (solved) {
+    panel.setStatus(plan ? `已还原 · ${plan.moves.length} 步` : '已还原', 'solved');
+    return;
+  }
+  panel.setStatus(plan ? `第 ${plan.cursor} / ${plan.moves.length} 步` : '未还原', 'idle');
+};
+
+function seek(index: number): void {
+  if (!plan || solving) return;
+  const clamped = Math.max(0, Math.min(plan.moves.length, index));
+  collapseExplode();
+  animator.cancel();
+  playing = false;
+  applySpeed();
+
+  state.copyFrom(plan.base);
+  state.applyMoves(plan.moves.slice(0, clamped));
+  view.sync();
+  view.clearHighlight();
+
+  plan.cursor = clamped;
+  publishPlan();
+  panel.setPlaying(false);
+  const solved = state.isSolved();
+  panel.setStatus(
+    solved ? '已还原' : `第 ${clamped} / ${plan.moves.length} 步`,
+    solved ? 'solved' : 'idle',
+  );
+}
+
+function stepPlan(delta: number): void {
+  if (!plan) return;
+  seek(plan.cursor + delta);
+}
+
+function scramble(): void {
+  if (!canTurn()) return;
+  collapseExplode();
+  animator.cancel();
+  view.clearHighlight();
+  clearPlan();
+  history.length = 0;
+  panel.setMoves(history);
+  panel.setStatus('打乱中…', 'busy');
+  animator.enqueueMoves(randomScramble4());
+}
+
+function play(moves: Move4[], summary: string, phases: PlanPhase[] = []): void {
+  plan = {
+    moves,
+    labels: moves.map(formatMove4),
+    cursor: 0,
+    base: state.clone(),
+    phases,
+  };
+  playing = true;
+  applySpeed();
+  panel.setPlan({ moves: plan.labels, cursor: 0, phases });
+  panel.setPlaying(true);
+  panel.setStatus(summary, 'busy');
+  animator.enqueueMoves(moves);
+}
+
+async function solve(): Promise<void> {
+  if (!canTurn()) return;
+  collapseExplode();
+  animator.cancel();
+  view.clearHighlight();
+  clearPlan();
+  history.length = 0;
+  panel.setMoves(history);
+
+  if (state.isSolved()) {
+    panel.setStatus('已还原', 'solved');
+    return;
+  }
+
+  solving = true;
+  panel.setStatus('四阶求解中…（Esc 取消）', 'busy');
+
+  let cancelled = false;
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    solver4.cancel();
+  };
+  cancelPendingSolve = cancel;
+
+  try {
+    const result = await solver4.solve(state);
+    if (cancelled || state.isSolved()) return;
+
+    const moves = result.moves.map(parseMove4);
+    const phases: PlanPhase[] = result.stages.map((stage) => ({
+      label: stage.name,
+      length: stage.moves,
+    }));
+    const parity = [result.ollParity ? 'OLL' : '', result.pllParity ? 'PLL' : '']
+      .filter(Boolean)
+      .join('+');
+    const summary =
+      `${moves.length} 步（${result.stages.map((s) => `${s.name}${s.moves}`).join('+')}）` +
+      ` · ${result.elapsedMs.toFixed(0)}ms` +
+      (parity ? ` · 奇偶 ${parity}` : '');
+    play(moves, summary, phases);
+  } catch (error) {
+    if (cancelled) {
+      panel.setStatus(state.isSolved() ? '已还原' : '已取消求解', state.isSolved() ? 'solved' : 'idle');
+    } else {
+      console.error(error);
+      panel.setStatus('四阶求解失败', 'busy');
+    }
+  } finally {
+    if (cancelPendingSolve === cancel) cancelPendingSolve = null;
+    solving = false;
+  }
+}
+
+function reset(): void {
+  if (!canTurn()) return;
+  collapseExplode();
+  animator.cancel();
+  clearPlan();
+  state.reset();
+  view.sync();
+  view.clearHighlight();
+  history.length = 0;
+  panel.setMoves(history);
+  panel.setStatus('已还原', 'solved');
+}
+
+function canTurn(): boolean {
+  return !solving;
+}
+
+function turn(move: Move4, merge = false): void {
+  if (!canTurn()) return;
+  collapseExplode();
+  view.clearHighlight();
+
+  if (plan) {
+    animator.cancel();
+    clearPlan();
+  }
+
+  if (merge && animator.extendToHalfTurn(moveToTurn4(move))) {
+    panel.setStatus(`转 ${formatMove4({ ...move, turns: 2 })}`, 'busy');
+    return;
+  }
+  panel.setStatus('转动中…', 'busy');
+  animator.enqueueMove(move);
+}
+
+bindDragTurn4({
+  element: canvas,
+  camera,
+  controls,
+  state,
+  view,
+  onMove: (move) => turn(move),
+  blocked: () => !canTurn() || animator.isBusy,
+});
+
+bindKeyboard({
+  onMove: (move, merge) => turn({ face: move.face, slice: 'outer', turns: move.turns }, merge),
+  onPlayPause: () => togglePlay(),
+  onScramble: () => scramble(),
+  onReset: () => reset(),
+  onStep: (delta) => stepPlan(delta),
+  onSeekEdge: (edge) => seekEdge(edge),
+  onSpeed: (delta) => panel.nudgeSpeed(delta),
+  onCycleView: () => cycleView(),
+  onToggleHelp: () => toggleHelp(),
+  onEscape: () => handleEscape(),
+  onSolve: () => {
+    void solve();
+  },
+  onCompare: () => panel.setStatus('四阶模式采用降阶法，无对比模式', 'idle'),
+  onExplode: () => toggleExplode(),
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  ensureCameraFits(camera, camera.aspect);
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+});
+
+const timer = new THREE.Timer();
+timer.connect(document);
+
+renderer.setAnimationLoop((timestamp) => {
+  timer.update(timestamp);
+  const rawDelta = timer.getDelta();
+  const delta = Math.min(rawDelta, 0.05);
+
+  animator.update(delta);
+  cameraTween.update(camera, delta);
+
+  if (!animator.isBusy && view.explode !== explodeTarget) {
+    const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
+    view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
+    view.sync();
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+
+  const { calls, triangles } = renderer.info.render;
+  frameStats.sample(rawDelta, calls, triangles);
+  renderer.info.reset();
+});
+
+panel.setStatus('已还原', 'solved');
+document.body.classList.add('is-ready');
+
+if (import.meta.env.DEV) {
+  (window as unknown as Record<string, unknown>).__cube4 = {
+    THREE,
+    state,
+    view,
+    animator,
+    camera,
+    controls,
+    renderer,
+    scene,
+    inspector,
+    startSolve: () => solve(),
+    applyMovesNow: (text: string) => {
+      animator.cancel();
+      clearPlan();
+      state.applyMoves(text.trim().split(/\s+/).filter(Boolean).map(parseMove4));
+      view.sync();
+      history.length = 0;
+      panel.setMoves(history);
+      const solved = state.isSolved();
+      panel.setStatus(solved ? '已还原' : '未还原', solved ? 'solved' : 'idle');
+    },
+    seek: (index: number) => seek(index),
+  };
+}

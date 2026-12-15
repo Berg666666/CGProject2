@@ -838,3 +838,53 @@ button kbd {
     padding: 16px 16px 14px;
   }
 }
+
+/* ---------- 3x3 / 4x4 mode switch ---------- */
+
+.mode-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+}
+
+.mode-switch a {
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.mode-switch a:hover {
+  color: var(--text);
+}
+
+.mode-switch a.is-active {
+  color: #0a0e16;
+  background: var(--accent);
+}
+
+.help-note {
+  margin: 10px 0 0;
+  max-width: 248px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+body[data-size="4"] #btn-compare,
+body[data-size="4"] #btn-compare-finish,
+body[data-size="4"] #btn-state,
+body[data-size="4"] #btn-share {
+  display: none;
+}
