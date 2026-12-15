@@ -9,12 +9,7 @@
  * placed, without needing a case table.
  */
 import { Cube4State, parseMoves4, type Move4 } from '../cube4/Cube4State.ts';
-import {
-  CENTER_SLOTS,
-  centerColorsAt,
-  centerFaceOfSlot,
-  centerColorsPreserved,
-} from './slots4.ts';
+import { CENTER_SLOTS, centerColorsAt, centerFaceOfSlot } from './slots4.ts';
 import { buildTripleSetupTable, type TripleSetupTable } from './tripleTable.ts';
 
 /** 2U R 2U' R' 2U' B 2U B' cycles three centre positions (slot 14→23→21→14). */
@@ -126,9 +121,4 @@ export function solveCenters4(input: Cube4State): CenterSolution {
   }
 
   return { moves, cycles };
-}
-
-/** Exposed for self-checks. */
-export function centerMacroIsColorSafe(): boolean {
-  return centerColorsPreserved(CENTER_BASE_MACRO);
 }
