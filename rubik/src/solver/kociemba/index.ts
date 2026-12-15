@@ -34,10 +34,6 @@ export function prepareKociemba(onProgress?: (label: string, fraction: number) =
   return tables;
 }
 
-export function kociembaTables(): KociembaTables | null {
-  return tables;
-}
-
 export interface KociembaSolution {
   moves: Move[];
   /** How many of `moves` belong to phase 1, after merging redundant turns. */

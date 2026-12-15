@@ -133,29 +133,6 @@ export function faceOfNormal(normal: Vec3): Face {
   throw new Error(`no face for normal ${vecKey(normal)}`);
 }
 
-/**
- * Colour showing on `worldDir` of this piece, or undefined if it has no
- * sticker facing that way. This is the only orientation query the solvers
- * need, so orientation is never encoded separately.
- */
-export function stickerColor(cubie: CubieState, worldDir: Vec3): Face | undefined {
-  for (const normal of STICKER_NORMALS) {
-    if (vecEquals(matVec(cubie.rot, normal), worldDir)) return faceOfNormal(normal);
-  }
-  return undefined;
-}
-
-/** Colours this piece carries, in its solved position. */
-export function homeColors(cubie: CubieState): Face[] {
-  const colors: Face[] = [];
-  for (const normal of STICKER_NORMALS) {
-    if (normal[0] * cubie.home[0] + normal[1] * cubie.home[1] + normal[2] * cubie.home[2] !== 1) continue;
-    colors.push(faceOfNormal(normal));
-  }
-  return colors;
-}
-
-
 function homeFaceOf(normal: Vec3): Face {
   for (const face of FACES) {
     if (vecEquals(FACE_NORMAL[face], normal)) return face;

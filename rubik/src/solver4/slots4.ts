@@ -91,15 +91,6 @@ export const EDGE_GROUPS: readonly EdgeGroup[] = (() => {
   return groups;
 })();
 
-export const EDGE_GROUP_OF_SLOT: readonly number[] = (() => {
-  const map = new Array<number>(WING_SLOTS.length).fill(-1);
-  EDGE_GROUPS.forEach((group, index) => {
-    map[group.slots[0]] = index;
-    map[group.slots[1]] = index;
-  });
-  return map;
-})();
-
 /** All 54 moves: 6 faces × outer/inner/wide × 1/2/3 turns. */
 export const ALL_MOVES4: readonly Move4[] = (() => {
   const slices: Slice4[] = ['outer', 'inner', 'wide'];

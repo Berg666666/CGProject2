@@ -29,8 +29,6 @@ interface Tables {
   eoAdd: Uint8Array[];
 }
 
-export type MoveTables = Tables;
-
 let tables: Tables | null = null;
 
 const indexOfVec = (list: readonly Vec3[], v: Vec3): number => {
