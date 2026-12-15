@@ -11,8 +11,9 @@
  *
  *   1. Blocker search — sample a disc of the shadow map; where a sample is
  *      occluded at the receiver's depth, recover the stored depth with a
- *      binary search over the compare reference (6 steps over [0, receiver],
- *      which is ~0.06 world units of resolution for this scene).
+ *      binary search over the compare reference (6 steps over [0, receiver]:
+ *      for this scene's near/far range that is ~0.13–0.17 world units of
+ *      resolution at the cube and desk depths).
  *   2. Penumbra estimate — similar triangles between the modelled light disc
  *      (radius R), the blocker at distance d_b and the receiver at d_r:
  *      penumbra radius = R * (d_r - d_b) / d_b. For an orthographic shadow
@@ -26,6 +27,10 @@
  * It keeps three's `getShadow` signature, frustum test and bias handling, so
  * the shadow mask, the "无阴影" debug mode and the desktop shadow check all
  * keep working unchanged.
+ *
+ * Depth recovery assumes the standard (non-reversed) depth convention this
+ * renderer uses; `USE_REVERSED_DEPTH_BUFFER` would flip the binary-search
+ * direction and is not supported by this patch.
  */
 import * as THREE from 'three';
 
@@ -61,6 +66,8 @@ export const DEFAULT_PCSS: PcssConfig = {
 };
 
 const SEARCH_SAMPLES = 8;
+// 6 steps keep the tuned 60 fps budget; the comment above records the resulting
+// depth resolution (~0.13–0.17 world units in this scene).
 const DEPTH_STEPS = 6;
 const FILTER_SAMPLES = 12;
 
