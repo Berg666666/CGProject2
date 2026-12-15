@@ -11,6 +11,121 @@ export interface LightingRig {
   environment: THREE.Texture;
 }
 
+export type LightingPresetId = 'studio' | 'warm' | 'cool';
+
+interface LightingPreset {
+  environmentRotationY: number;
+  environmentIntensity: number;
+  keyColor: number;
+  keyIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  bounceColor: number;
+  bounceIntensity: number;
+  ambientSky: number;
+  ambientGround: number;
+  ambientIntensity: number;
+  exposure: number;
+}
+
+/**
+ * Three lighting moods. The studio entry is the tuned default; the other two
+ * rotate the PMREM environment and rebalance the directional lights, which is
+ * cheap because the environment is prefiltered once and only the rotation and
+ * light colours change.
+ */
+export const LIGHTING_PRESETS: Record<LightingPresetId, LightingPreset> = {
+  studio: {
+    environmentRotationY: 0,
+    environmentIntensity: 0.5,
+    keyColor: 0xfff3e0,
+    keyIntensity: 1.45,
+    rimColor: 0x9db8ff,
+    rimIntensity: 0.5,
+    bounceColor: 0xfff0dd,
+    bounceIntensity: 0.85,
+    ambientSky: 0xc6d4ff,
+    ambientGround: 0x2b2a28,
+    ambientIntensity: 0.5,
+    exposure: 1.0,
+  },
+  warm: {
+    environmentRotationY: 1.15,
+    environmentIntensity: 0.55,
+    keyColor: 0xffd9b0,
+    keyIntensity: 1.7,
+    rimColor: 0xffb680,
+    rimIntensity: 0.35,
+    bounceColor: 0xffd0a0,
+    bounceIntensity: 0.75,
+    ambientSky: 0xffe0c0,
+    ambientGround: 0x352a22,
+    ambientIntensity: 0.45,
+    exposure: 1.05,
+  },
+  cool: {
+    environmentRotationY: -1.2,
+    environmentIntensity: 0.45,
+    keyColor: 0xd8e6ff,
+    keyIntensity: 1.35,
+    rimColor: 0x7fa8ff,
+    rimIntensity: 0.8,
+    bounceColor: 0xbfd4ff,
+    bounceIntensity: 0.6,
+    ambientSky: 0xb8ccff,
+    ambientGround: 0x1f2430,
+    ambientIntensity: 0.55,
+    exposure: 0.98,
+  },
+};
+
+export function applyLightingPreset(
+  scene: THREE.Scene,
+  rig: LightingRig,
+  renderer: THREE.WebGLRenderer,
+  id: LightingPresetId,
+): void {
+  const preset = LIGHTING_PRESETS[id];
+  scene.environmentRotation.set(0, preset.environmentRotationY, 0);
+  scene.environmentIntensity = preset.environmentIntensity;
+  rig.keyLight.color.setHex(preset.keyColor);
+  rig.keyLight.intensity = preset.keyIntensity;
+  rig.rimLight.color.setHex(preset.rimColor);
+  rig.rimLight.intensity = preset.rimIntensity;
+  rig.bounce.color.setHex(preset.bounceColor);
+  rig.bounce.intensity = preset.bounceIntensity;
+  rig.ambient.color.setHex(preset.ambientSky);
+  rig.ambient.groundColor.setHex(preset.ambientGround);
+  rig.ambient.intensity = preset.ambientIntensity;
+  renderer.toneMappingExposure = preset.exposure;
+}
+
+/**
+ * Wires the tools-card select to the lighting presets. `?light=warm|cool`
+ * seeds the initial choice so a screenshot link can pin the mood.
+ */
+export function mountLightingPreset(
+  scene: THREE.Scene,
+  rig: LightingRig,
+  renderer: THREE.WebGLRenderer,
+  selector = '#light-preset',
+): void {
+  const requested = new URLSearchParams(location.search).get('light');
+  const initial: LightingPresetId = requested === 'warm' || requested === 'cool' ? requested : 'studio';
+  applyLightingPreset(scene, rig, renderer, initial);
+
+  const select = document.querySelector<HTMLSelectElement>(selector);
+  if (!select) return;
+  select.value = initial;
+  select.addEventListener('change', () => {
+    const value = select.value;
+    if (value === 'studio' || value === 'warm' || value === 'cool') {
+      applyLightingPreset(scene, rig, renderer, value);
+    }
+    select.blur();
+  });
+}
+
 /**
  * Image based lighting plus one shadow-casting key light.
  *
