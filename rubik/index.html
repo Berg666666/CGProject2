@@ -18,6 +18,10 @@
           <p>Three.js · PBR · 层先法 / 两阶段</p>
         </div>
       </div>
+      <nav class="mode-switch" aria-label="魔方阶数">
+        <a href="?size=3" data-mode="3">三阶 3×3</a>
+        <a href="?size=4" data-mode="4">四阶 4×4</a>
+      </nav>
       <div class="status" id="status" data-tone="solved" role="status" aria-live="polite">已还原</div>
     </header>
 
@@ -45,6 +49,10 @@
         <div><dt>X / Esc</dt><dd>对比 / 退出对比</dd></div>
         <div><dt>?</dt><dd>收起本卡片</dd></div>
       </dl>
+      <p class="help-note" id="help4" hidden>
+        四阶：左键拖动贴纸所在的某一行 / 列，转动对应的一层（拖动内层贴纸可转内层）；
+        右键仍旋转视角。求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）。
+      </p>
     </aside>
 
     <aside class="hud hud--tools">
@@ -154,6 +162,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>
