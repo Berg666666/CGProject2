@@ -19,9 +19,9 @@
         </div>
       </div>
       <nav class="mode-switch" aria-label="魔方阶数">
-        <a href="?size=3" data-mode="3">三阶 3×3</a>
-        <a href="?size=4" data-mode="4">四阶 4×4</a>
-        <a href="?size=5" data-mode="5">五阶 5×5</a>
+        <a href="?size=3" data-mode="3" title="三阶 3×3：层先法 / 两阶段双解法对比">三阶 3×3</a>
+        <a href="?size=4" data-mode="4" title="四阶 4×4：自研降阶法求解">四阶 4×4</a>
+        <a href="?size=5" data-mode="5" title="五阶 5×5：自研降阶法求解">五阶 5×5</a>
       </nav>
       <div class="status" id="status" data-tone="solved" role="status" aria-live="polite">已还原</div>
     </header>
@@ -47,21 +47,30 @@
         <div><dt>Enter</dt><dd>求解</dd></div>
         <div><dt>V</dt><dd>切换视角</dd></div>
         <div><dt>B</dt><dd>爆炸视图</dd></div>
-        <div data-size-only="3"><dt>X / Esc</dt><dd>对比 / 退出对比</dd></div>
+        <div data-size-only="3"><dt>X</dt><dd>双解法同屏对比</dd></div>
+        <div><dt>Esc</dt><dd>取消求解 / 暂停回放 / 关闭弹窗</dd></div>
         <div><dt>?</dt><dd>收起本卡片</dd></div>
       </dl>
       <p class="help-note" id="help4" hidden>
         四阶：左键拖动贴纸所在的某一行 / 列，转动对应的一层（拖动内层贴纸可转内层）；
         鼠标悬停在贴纸上会高亮横、纵两个候选切片；面键 Q E W A S D 默认转外层，
         按 1 / 2 / 3 或「层」下拉切换外层 / 内层 / 双层；右键仍旋转视角。
-        求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）。
+        求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）。工具卡可粘贴 96 位面片串导入状态，或复制带局面的链接。
       </p>
     </aside>
 
     <aside class="hud hud--tools">
       <label class="tool">
+        <span>光照</span>
+        <select id="light-preset" title="切换灯光氛围：影棚 / 暖阳 / 冷夜（也可用地址栏 ?light=warm|cool）">
+          <option value="studio">影棚</option>
+          <option value="warm">暖阳</option>
+          <option value="cool">冷夜</option>
+        </select>
+      </label>
+      <label class="tool">
         <span>渲染</span>
-        <select id="inspect" title="逐项拆开渲染方程">
+        <select id="inspect" title="按渲染方程逐项拆分画面：直接光 / IBL / 阴影 / 法线">
           <option value="normal">完整</option>
           <option value="direct">仅直接光</option>
           <option value="ibl">仅 IBL</option>
@@ -69,8 +78,8 @@
           <option value="normals">法线</option>
         </select>
       </label>
-      <button id="btn-state" type="button" title="粘贴 54 位 URFDLB 面片串导入状态">导入状态</button>
-      <button id="btn-share" type="button" title="复制带当前状态的链接（#state=…），打开即恢复">复制链接</button>
+      <button id="btn-state" type="button" title="粘贴 URFDLB 面片串导入状态（三阶 54 位，四阶 96 位，五阶 150 位）">导入状态</button>
+      <button id="btn-share" type="button" title="复制带当前局面的链接（#state=…），打开即恢复">复制链接</button>
     </aside>
 
     <div class="compare" id="compare" hidden aria-live="polite">
@@ -106,10 +115,10 @@
       </div>
       <div class="moves" id="moves"></div>
       <div class="dock">
-        <button id="btn-solve" type="button" class="primary">
+        <button id="btn-solve" type="button" class="primary" title="求解当前局面并自动回放（Enter）">
           求解 <kbd>Enter</kbd>
         </button>
-        <button id="btn-compare" type="button">
+        <button id="btn-compare" type="button" title="同一打乱下并排对比层先法与两阶段（X）">
           对比 <kbd>X</kbd>
         </button>
         <button id="btn-compare-finish" type="button" title="立即跳到两边的还原状态">
@@ -117,14 +126,14 @@
         </button>
         <label class="solver">
           <span>解法</span>
-          <select id="solver">
+          <select id="solver" title="选择三阶求解器：层先法（人类解法）或两阶段（近最优）">
             <option value="layer">层先法</option>
             <option value="kociemba">两阶段</option>
           </select>
         </label>
-        <button id="btn-scramble" type="button">打乱</button>
-        <button id="btn-reset" type="button">复位</button>
-        <button id="btn-explode" type="button">
+        <button id="btn-scramble" type="button" title="随机打乱魔方（R）">打乱</button>
+        <button id="btn-reset" type="button" title="复位到已还原状态（F）">复位</button>
+        <button id="btn-explode" type="button" title="沿径向分离所有方块，观察内部结构（B）">
           爆炸 <kbd>B</kbd>
         </button>
         <label class="solver layer-mode" id="layer-mode-label">
@@ -137,7 +146,7 @@
         </label>
         <label class="solver">
           <span>视角</span>
-          <select id="view">
+          <select id="view" title="视角预设：等轴 / 正面 / 俯视（V 可循环切换）">
             <option value="iso">等轴</option>
             <option value="front">正面</option>
             <option value="top">俯视</option>
@@ -145,7 +154,7 @@
         </label>
         <label class="speed">
           <span>速度</span>
-          <input id="speed" type="range" min="0.25" max="4" step="0.25" value="2" />
+          <input id="speed" type="range" min="0.25" max="4" step="0.25" value="2" title="转动与回放速度（↑ ↓ 可微调）" />
           <output id="speed-value">2.0×</output>
         </label>
       </div>
@@ -154,8 +163,8 @@
     <dialog class="state-dialog" id="state-dialog" aria-labelledby="state-dialog-title">
       <form id="state-form" method="dialog">
         <h2 id="state-dialog-title">导入状态</h2>
-        <p class="state-dialog__hint">
-          粘贴 54 位 URFDLB 面片串（可含空格，大小写不敏感）。当前状态已填入，可直接修改或覆盖粘贴。
+        <p class="state-dialog__hint" id="state-hint">
+          粘贴 54 位 URFDLB 面片串（可含空格，大小写不敏感）。当前状态已填入，可直接修改或覆盖粘贴；非法串会指出原因且不会改动当前魔方。
         </p>
         <textarea
           id="state-input"
