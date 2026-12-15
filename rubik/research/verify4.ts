@@ -13,6 +13,7 @@ import {
 } from '../src/cube4/Cube4State.ts';
 import { CubeState, FACES } from '../src/cube/CubeState.ts';
 import { FaceletError, fromFacelets } from '../src/cube/codec.ts';
+import { FaceletErrorN, applyFaceletsN, decodeFaceletsN } from '../src/cubeN/codecN.ts';
 import { hoverSlices4, nearestSticker4, resolveSliceTurn4 } from '../src/cube4/turnPick4.ts';
 import {
   CANONICAL_HOME4,
@@ -451,6 +452,54 @@ console.log('\n[9] full solve over 20 random states + deep scramble');
   console.log(
     `  avg moves ${(totalMoves / samples).toFixed(0)}, max ${maxMoves}, oll ${ollCount}, pll ${pllCount}, max ${maxMs.toFixed(0)}ms`,
   );
+}
+
+console.log('\n[10] 4x4 facelet decode');
+{
+  let identical = 0;
+  let consistentMoves = 0;
+  for (let t = 0; t < 20; t++) {
+    const state = new Cube4State();
+    state.applyMoves(randomScramble4(40));
+    const text = state.toFacelets();
+    const back = new Cube4State();
+    applyFaceletsN(back, 4, text);
+    if (back.toFacelets() === text) identical++;
+    if (decodeFaceletsN(4, text).length === 56) consistentMoves++;
+
+    const move = parseMove4('2R');
+    state.applyMove(move);
+    back.applyMove(move);
+    if (back.toFacelets() === state.toFacelets()) consistentMoves++;
+  }
+  check('20 random states decode back identically', identical === 20, `${identical}/20`);
+  check('decoded states keep tracking later moves', consistentMoves === 40, `${consistentMoves}/40`);
+
+  const solved = new Cube4State();
+  applyFaceletsN(solved, 4, SOLVED_FACELETS_4);
+  check('solved string decodes to a solved 4x4', solved.isSolved());
+
+  const rejected = (label: string, text: string, expected: string) => {
+    let code: string | null = null;
+    try {
+      applyFaceletsN(new Cube4State(), 4, text);
+    } catch (error) {
+      code = error instanceof FaceletErrorN ? error.code : null;
+    }
+    check(label, code === expected, `got ${String(code)}, expected ${expected}`);
+  };
+  rejected('wrong length is rejected', SOLVED_FACELETS_4.slice(0, 95), 'LENGTH');
+  rejected('unknown colour is rejected', `X${SOLVED_FACELETS_4.slice(1)}`, 'UNKNOWN_COLOR');
+  rejected('wrong colour count is rejected', `R${SOLVED_FACELETS_4.slice(1)}`, 'COLOR_COUNT');
+  const twisted = (() => {
+    const letters = SOLVED_FACELETS_4.split('');
+    const held = letters[15];
+    letters[15] = letters[16];
+    letters[16] = letters[35];
+    letters[35] = held;
+    return letters.join('');
+  })();
+  rejected('a single twisted corner is rejected', twisted, 'CORNER_TWIST');
 }
 
 class FakeWorker4 {

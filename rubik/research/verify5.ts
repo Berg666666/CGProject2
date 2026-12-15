@@ -8,7 +8,8 @@ import {
   parseMoves5,
   type Move5,
 } from '../src/cubeN/Cube5State.ts';
-import { CubeNState } from '../src/cubeN/CubeNState.ts';
+import { CubeNState, solvedFaceletsN } from '../src/cubeN/CubeNState.ts';
+import { FaceletErrorN, applyFaceletsN } from '../src/cubeN/codecN.ts';
 import { FACES } from '../src/cube/CubeState.ts';
 import { createAoFieldN } from '../src/cubeN/aoFieldN.ts';
 import { hoverSlicesN, nearestStickerN, resolveSliceTurnN } from '../src/cubeN/turnPickN.ts';
@@ -303,6 +304,62 @@ console.log('\n[8] baked AO field for the 5x5');
   const mirrored = field.aoAt([-4, 4, 4], [-0.1 * pitchForN(5), 0.2 * pitchForN(5), 0.3 * pitchForN(5)], [0, 1, 0], pitchForN(5));
   const original = field.aoAt([4, 4, 4], [0.1 * pitchForN(5), 0.2 * pitchForN(5), 0.3 * pitchForN(5)], [0, 1, 0], pitchForN(5));
   check('mirrored pieces bake identical AO', Math.abs(original - mirrored) < 1e-12);
+}
+
+console.log('\n[8b] 5x5 facelet decode');
+{
+  const solved5 = solvedFaceletsN(5);
+  let identical = 0;
+  for (let t = 0; t < 10; t++) {
+    const state = new Cube5State();
+    state.applyMoves(randomScramble5(60));
+    const text = state.toFacelets();
+    const back = new Cube5State();
+    applyFaceletsN(back, 5, text);
+    if (back.toFacelets() === text) identical++;
+
+    const move = parseMove5('2R');
+    state.applyMove(move);
+    back.applyMove(move);
+    if (back.toFacelets() === state.toFacelets()) identical++;
+  }
+  check('10 random states decode and keep tracking moves', identical === 20, `${identical}/20`);
+
+  const solved = new Cube5State();
+  applyFaceletsN(solved, 5, solved5);
+  check('solved string decodes to a solved 5x5', solved.isSolved());
+
+  const rejected = (label: string, text: string, expected: string) => {
+    let code: string | null = null;
+    try {
+      applyFaceletsN(new Cube5State(), 5, text);
+    } catch (error) {
+      code = error instanceof FaceletErrorN ? error.code : null;
+    }
+    check(label, code === expected, `got ${String(code)}, expected ${expected}`);
+  };
+  rejected('wrong length is rejected', solved5.slice(0, 149), 'LENGTH');
+  rejected('unknown colour is rejected', `X${solved5.slice(1)}`, 'UNKNOWN_COLOR');
+  rejected('wrong colour count is rejected', `R${solved5.slice(1)}`, 'COLOR_COUNT');
+
+  const swappedCentres = (() => {
+    const letters = solved5.split('');
+    const held = letters[12];
+    letters[12] = letters[37];
+    letters[37] = held;
+    return letters.join('');
+  })();
+  rejected('swapped fixed centres are rejected', swappedCentres, 'CENTER');
+
+  const twisted = (() => {
+    const letters = solved5.split('');
+    const held = letters[24];
+    letters[24] = letters[25];
+    letters[25] = letters[54];
+    letters[54] = held;
+    return letters.join('');
+  })();
+  rejected('a single twisted corner is rejected', twisted, 'CORNER_TWIST');
 }
 
 class FakeWorker5 {
