@@ -1,25 +1,31 @@
 /**
  * Visual pieces of the 4x4 cube: rounded plastic body plus one rounded sticker
- * per exposed face. Sticker materials use the same PBR parameters, clearcoat,
- * anisotropy and hover highlight injection as the 3x3 cube so both modes look
- * like one product.
+ * per exposed face. Sticker materials use the same PBR parameters, clearcoat
+ * and anisotropy as the 3x3 cube so both modes look like one product.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
 import { STICKER_COLORS } from '../cube/Cubie.ts';
-import { withHighlight, type StickerHighlight } from '../scene/highlight.ts';
-import { homeNormals4, type CubieState4 } from './Cube4State.ts';
+import { injectBakedAo, withBakedAo } from '../scene/bakeAo.ts';
+import { homeNormals4, PITCH_4, type CubieState4 } from './Cube4State.ts';
+import { aoAt4 } from './aoField4.ts';
 
-/** Scales the 4x4 into the same bounding box the 3x3 cube occupies. */
-export const PITCH_4 = 1.48 / 1.98;
-const SCALE_TO_VIEW = PITCH_4 / 2;
+export { PITCH_4 };
+
+/** World units per logical grid step. */
+export const SCALE_TO_VIEW_4 = PITCH_4 / 2;
+
 const CUBIE_SIZE = 0.96 * PITCH_4;
+/** Half extent of the plastic body in view units. */
+export const CUBIE_HALF_4 = CUBIE_SIZE / 2;
 const STICKER_SIZE = 0.8 * PITCH_4;
 const STICKER_DEPTH = 0.06 * PITCH_4;
 const STICKER_OFFSET = 0.49 * PITCH_4;
-const HIGHLIGHT_COLOR = 0x6f9bff;
+
+/** Distance from a cubie centre to the outer face of its sticker. */
+export const STICKER_SURFACE_4 = STICKER_OFFSET + STICKER_DEPTH / 2;
 
 const bodyGeometry = new RoundedBoxGeometry(
   CUBIE_SIZE,
@@ -44,10 +50,15 @@ const bodyMaterial = new THREE.MeshPhysicalMaterial({
   clearcoatRoughness: 0.35,
 });
 
-const baseStickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
+// Per-vertex baked AO, same shader hook as the 3x3 body: only indirect light
+// is scaled, so direct light and shadows stay untouched.
+bodyMaterial.onBeforeCompile = (shader) => injectBakedAo(shader);
+bodyMaterial.customProgramCacheKey = () => 'cubie4-body-ao';
 
-function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
-  let material = baseStickerMaterials.get(face);
+const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
+
+function stickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
+  let material = stickerMaterials.get(face);
   if (!material) {
     material = new THREE.MeshPhysicalMaterial({
       color: STICKER_COLORS[face],
@@ -59,18 +70,9 @@ function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
       anisotropy: 0.6,
       anisotropyRotation: Math.PI / 4,
     });
-    baseStickerMaterials.set(face, material);
+    stickerMaterials.set(face, material);
   }
   return material;
-}
-
-function createStickerMaterial(face: Face): {
-  material: THREE.MeshPhysicalMaterial;
-  highlight: StickerHighlight;
-} {
-  const material = baseStickerMaterial(face).clone();
-  const highlight = withHighlight(material, STICKER_SIZE / 2, HIGHLIGHT_COLOR);
-  return { material, highlight };
 }
 
 const FACE_QUATERNION = new Map<Face, THREE.Quaternion>();
@@ -93,7 +95,7 @@ function faceQuaternion(face: Face): THREE.Quaternion {
 
 /** Converts a logical cubie coordinate (odd integer) to view space. */
 export function viewPosition4(pos: readonly [number, number, number], explode = 0): THREE.Vector3 {
-  const scale = SCALE_TO_VIEW * (1 + explode * 0.55);
+  const scale = SCALE_TO_VIEW_4 * (1 + explode * 0.55);
   return new THREE.Vector3(pos[0] * scale, pos[1] * scale, pos[2] * scale);
 }
 
@@ -101,7 +103,8 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
   const group = new THREE.Group();
   group.name = `cubie4:${cubie.home.join(',')}`;
 
-  const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  // The body geometry is cloned per cubie to carry that piece's baked AO.
+  const body = new THREE.Mesh(withBakedAo(bodyGeometry, cubie.home, aoAt4), bodyMaterial);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
@@ -114,8 +117,7 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
     }
     if (!face) continue;
 
-    const { material, highlight } = createStickerMaterial(face);
-    const sticker = new THREE.Mesh(stickerGeometry, material);
+    const sticker = new THREE.Mesh(stickerGeometry, stickerMaterial(face));
     sticker.position.set(
       normal[0] * STICKER_OFFSET,
       normal[1] * STICKER_OFFSET,
@@ -124,7 +126,6 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
     sticker.quaternion.copy(faceQuaternion(face));
     sticker.receiveShadow = true;
     sticker.userData.localNormal = normal;
-    sticker.userData.highlight = highlight;
     group.add(sticker);
   }
 

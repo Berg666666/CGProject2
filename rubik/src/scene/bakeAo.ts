@@ -24,7 +24,11 @@ const AO_ATTRIBUTE = 'aBakeAo';
  * per-vertex attribute. The geometry positions are in the piece's own frame,
  * which is exactly what `aoAt` expects.
  */
-export function withBakedAo(base: THREE.BufferGeometry, home: Vec3): THREE.BufferGeometry {
+export function withBakedAo(
+  base: THREE.BufferGeometry,
+  home: Vec3,
+  sample: (home: Vec3, local: Vec3, normal: Vec3) => number = aoAt,
+): THREE.BufferGeometry {
   const geometry = base.clone();
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
@@ -34,7 +38,7 @@ export function withBakedAo(base: THREE.BufferGeometry, home: Vec3): THREE.Buffe
   for (let i = 0; i < count; i++) {
     const local: Vec3 = [position.getX(i), position.getY(i), position.getZ(i)];
     const n: Vec3 = [normal.getX(i), normal.getY(i), normal.getZ(i)];
-    ao[i] = aoAt(home, local, n);
+    ao[i] = sample(home, local, n);
   }
 
   geometry.setAttribute(AO_ATTRIBUTE, new THREE.BufferAttribute(ao, 1));
