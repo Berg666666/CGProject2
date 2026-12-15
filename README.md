@@ -4,6 +4,8 @@
 
 > 计算机图形学期末大作业（2026 秋）
 
+**在线体验**：<https://berg666666.github.io/CGProject2/> · 四阶直达：<https://berg666666.github.io/CGProject2/?size=4>
+
 ![主界面](docs/screenshot-main.png)
 
 ## 特点
@@ -30,10 +32,13 @@
 
 ## 快速开始
 
+Windows 下可直接双击仓库根目录的 `start.cmd`：缺少依赖时会自动 `npm ci`，随后启动开发服务器并打开浏览器。
+
 ```bash
 cd rubik
 npm install
-npm run dev        # http://127.0.0.1:5173
+npm start          # 启动并自动打开 http://127.0.0.1:5173
+npm run dev        # 只启动，不自动开浏览器
 npm run build      # 类型检查 + 生产构建
 npm run typecheck  # 只跑类型检查（含 research/ 脚本）
 npm run check      # 逻辑自检（三阶 + 四阶，不依赖浏览器）
@@ -46,7 +51,7 @@ npm run evaluate4  # 四阶求解器批量评测，输出 markdown 表 + JSON
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → build`，并把构建产物发布到 GitHub Pages（仓库 Settings → Pages 选择 "GitHub Actions" 即生效）。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → build`，并把构建产物发布到 GitHub Pages。首次部署前需要在仓库 Settings → Pages 将 Source 选择为 "GitHub Actions"；之后每次推送会自动更新在线版本。
 
 ## 操作
 

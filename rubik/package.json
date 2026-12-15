@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "start": "vite --open",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.research.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.research.json",
