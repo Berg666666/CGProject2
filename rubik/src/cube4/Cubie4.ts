@@ -7,8 +7,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
-import { STICKER_COLORS } from '../cube/Cubie.ts';
-import { injectBakedAo, withBakedAo } from '../scene/bakeAo.ts';
+import { withBakedAo } from '../scene/bakeAo.ts';
+import {
+  baseStickerMaterial,
+  createBodyMaterial,
+  stickerFaceQuaternion,
+} from '../scene/materials.ts';
 import { homeNormals4, PITCH_4, type CubieState4 } from './Cube4State.ts';
 import { aoAt4 } from './aoField4.ts';
 
@@ -42,56 +46,7 @@ const stickerGeometry = new RoundedBoxGeometry(
   0.02 * PITCH_4,
 );
 
-const bodyMaterial = new THREE.MeshPhysicalMaterial({
-  color: 0x0d0f14,
-  roughness: 0.42,
-  metalness: 0.0,
-  clearcoat: 0.6,
-  clearcoatRoughness: 0.35,
-});
-
-// Per-vertex baked AO, same shader hook as the 3x3 body: only indirect light
-// is scaled, so direct light and shadows stay untouched.
-bodyMaterial.onBeforeCompile = (shader) => injectBakedAo(shader);
-bodyMaterial.customProgramCacheKey = () => 'cubie4-body-ao';
-
-const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
-
-function stickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
-  let material = stickerMaterials.get(face);
-  if (!material) {
-    material = new THREE.MeshPhysicalMaterial({
-      color: STICKER_COLORS[face],
-      roughness: 0.26,
-      metalness: 0.0,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.2,
-      envMapIntensity: 0.5,
-      anisotropy: 0.6,
-      anisotropyRotation: Math.PI / 4,
-    });
-    stickerMaterials.set(face, material);
-  }
-  return material;
-}
-
-const FACE_QUATERNION = new Map<Face, THREE.Quaternion>();
-
-function faceQuaternion(face: Face): THREE.Quaternion {
-  let quaternion = FACE_QUATERNION.get(face);
-  if (!quaternion) {
-    const n = FACE_NORMAL[face];
-    quaternion = new THREE.Quaternion();
-    if (n[2] !== 0) quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), n[2] > 0 ? 0 : Math.PI);
-    else if (n[0] !== 0) {
-      quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (n[0] > 0 ? 1 : -1) * (Math.PI / 2));
-    } else {
-      quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (n[1] > 0 ? -1 : 1) * (Math.PI / 2));
-    }
-    FACE_QUATERNION.set(face, quaternion);
-  }
-  return quaternion;
-}
+const bodyMaterial = createBodyMaterial('cubie4-body-ao');
 
 /** Converts a logical cubie coordinate (odd integer) to view space. */
 export function viewPosition4(pos: readonly [number, number, number], explode = 0): THREE.Vector3 {
@@ -117,13 +72,13 @@ export function createCubie4(cubie: CubieState4): THREE.Group {
     }
     if (!face) continue;
 
-    const sticker = new THREE.Mesh(stickerGeometry, stickerMaterial(face));
+    const sticker = new THREE.Mesh(stickerGeometry, baseStickerMaterial(face));
     sticker.position.set(
       normal[0] * STICKER_OFFSET,
       normal[1] * STICKER_OFFSET,
       normal[2] * STICKER_OFFSET,
     );
-    sticker.quaternion.copy(faceQuaternion(face));
+    sticker.quaternion.copy(stickerFaceQuaternion(face));
     sticker.receiveShadow = true;
     sticker.userData.localNormal = normal;
     group.add(sticker);
