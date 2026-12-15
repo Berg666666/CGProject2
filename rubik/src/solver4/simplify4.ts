@@ -29,28 +29,49 @@ function fromComponents(face: Move4['face'], outer: number, inner: number): Move
 }
 
 export function simplifyMoves4(moves: readonly Move4[]): Move4[] {
-  const stack: Move4[] = [];
+  return simplifyCore(moves.map((move) => ({ move, stage: 0 }))).map((entry) => entry.move);
+}
 
-  for (const move of moves) {
+export interface TaggedMove4 {
+  move: Move4;
+  /** Index of the stage the move is attributed to. */
+  stage: number;
+}
+
+/**
+ * Same simplification as `simplifyMoves4`, but keeps a stage tag on each move
+ * so a merged move across a stage boundary can still be attributed to one
+ * stage in the timeline summary.
+ */
+export function simplifyTaggedMoves4(moves: readonly TaggedMove4[]): TaggedMove4[] {
+  return simplifyCore(moves);
+}
+
+function simplifyCore(input: readonly TaggedMove4[]): TaggedMove4[] {
+  const stack: TaggedMove4[] = [];
+
+  for (const entry of input) {
+    const move = entry.move;
     const last = stack[stack.length - 1];
-    if (!last || last.face !== move.face) {
-      stack.push(move);
+    if (!last || last.move.face !== move.face) {
+      stack.push(entry);
       continue;
     }
 
-    const a = components(last);
+    const a = components(last.move);
     const b = components(move);
     const outer = (a.outer + b.outer) % 4;
     const inner = (a.inner + b.inner) % 4;
+    const stage = last.stage;
 
     stack.pop();
     if (outer !== 0 && inner !== 0 && outer !== inner) {
       // Rare: turn layers separately (still equivalent, just not one move).
-      stack.push({ face: move.face, slice: 'outer', turns: outer as 1 | 2 | 3 });
-      stack.push({ face: move.face, slice: 'inner', turns: inner as 1 | 2 | 3 });
+      stack.push({ move: { face: move.face, slice: 'outer', turns: outer as 1 | 2 | 3 }, stage });
+      stack.push({ move: { face: move.face, slice: 'inner', turns: inner as 1 | 2 | 3 }, stage });
     } else {
       const combined = fromComponents(move.face, outer, inner);
-      if (combined) stack.push(combined);
+      if (combined) stack.push({ move: combined, stage });
     }
   }
 

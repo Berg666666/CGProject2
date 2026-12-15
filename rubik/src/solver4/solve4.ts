@@ -15,7 +15,7 @@ import { solveKociemba } from '../solver/kociemba/index.ts';
 import { solveCenters4 } from './centerSolver.ts';
 import { solveWings4, wingPairingValid } from './wingSolver.ts';
 import { OLL_PARITY_MOVES, PLL_PARITY_MOVES } from './parity.ts';
-import { simplifyMoves4 } from './simplify4.ts';
+import { simplifyMoves4, simplifyTaggedMoves4, type TaggedMove4 } from './simplify4.ts';
 
 export interface Stage4Record {
   name: string;
@@ -65,15 +65,19 @@ export function solve4(input: Cube4State): Solve4Result {
   const started = performance.now();
   const state = input.clone();
   const moves: Move4[] = [];
-  const stages: Stage4Record[] = [];
+  const stageNames: string[] = [];
+  const tagged: TaggedMove4[] = [];
 
   const pushStage = (name: string, stageMoves: readonly Move4[]) => {
     const simplified = simplifyMoves4(stageMoves);
+    if (simplified.length === 0) return;
+    const stageIndex = stageNames.length;
+    stageNames.push(name);
     for (const move of simplified) {
       state.applyMove(move);
       moves.push(move);
+      tagged.push({ move, stage: stageIndex });
     }
-    if (simplified.length > 0) stages.push({ name, moves: simplified.length });
   };
 
   // 1. centres
@@ -109,7 +113,6 @@ export function solve4(input: Cube4State): Solve4Result {
       const simplifiedParity = simplifyMoves4(algorithm);
       for (const move of simplifiedParity) {
         state.applyMove(move);
-        moves.push(move);
         parityMoves.push(move);
       }
       if (!wingPairingValid(state)) {
@@ -119,7 +122,14 @@ export function solve4(input: Cube4State): Solve4Result {
   }
 
   if (!repaired) throw new Error('4x4 parity repair did not converge');
-  if (parityMoves.length > 0) stages.push({ name: '奇偶修正', moves: parityMoves.length });
+  if (parityMoves.length > 0) {
+    const stageIndex = stageNames.length;
+    stageNames.push('奇偶修正');
+    for (const move of parityMoves) {
+      moves.push(move);
+      tagged.push({ move, stage: stageIndex });
+    }
+  }
 
   // 4. 3x3 finish
   const legal3 = fromFacelets(reducedFacelets(state));
@@ -133,9 +143,25 @@ export function solve4(input: Cube4State): Solve4Result {
 
   if (!state.isSolved()) throw new Error('4x4 solver finished but the cube is not solved');
 
+  const summarize = (entries: readonly TaggedMove4[]): Stage4Record[] => {
+    const counts = new Array<number>(stageNames.length).fill(0);
+    for (const entry of entries) counts[entry.stage]++;
+    return stageNames
+      .map((name, index) => ({ name, moves: counts[index] }))
+      .filter((stage) => stage.moves > 0);
+  };
+
+  // Simplify across stage boundaries too (`R R'` at a junction cancels). The
+  // merged sequence is only used if a replay from the original state solves it.
+  const merged = simplifyTaggedMoves4(tagged);
+  const candidate = merged.map((entry) => entry.move);
+  const replay = input.clone();
+  replay.applyMoves(candidate);
+  const useMerged = replay.isSolved();
+
   return {
-    moves,
-    stages,
+    moves: useMerged ? candidate : moves,
+    stages: summarize(useMerged ? merged : tagged),
     ollParity,
     pllParity,
     elapsedMs: performance.now() - started,

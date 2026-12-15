@@ -112,12 +112,20 @@ export function buildTripleSetupTable(
   };
 
   const cache = new Map<number, Move4[]>();
+  const buildMacro = (a: number, b: number, c: number): Move4[] => {
+    const setup = setupTo(a, b, c);
+    return [...inverseMoves4(setup), ...baseMacro, ...setup];
+  };
   const cycleMacro = (a: number, b: number, c: number): Move4[] => {
     const key = encode(a, b, c);
     const cached = cache.get(key);
     if (cached) return cached;
-    const setup = setupTo(a, b, c);
-    const macro = [...inverseMoves4(setup), ...baseMacro, ...setup];
+
+    // Conjugating to the reversed triple and inverting the result produces the
+    // same cycle; the two setup paths can differ in length, so take the shorter.
+    const direct = buildMacro(a, b, c);
+    const reversed = inverseMoves4(buildMacro(a, c, b));
+    const macro = reversed.length < direct.length ? reversed : direct;
     cache.set(key, macro);
     return macro;
   };

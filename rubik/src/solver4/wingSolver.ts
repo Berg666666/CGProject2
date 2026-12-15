@@ -23,11 +23,12 @@ import {
 import { buildTripleSetupTable, cycleTripleOf, type TripleSetupTable } from './tripleTable.ts';
 
 /**
- * Single 3-cycle on wings, pointwise identity on centres:
- * 2U U R U' R' 2U' 2U2 R U R' U' 2U2, with 2U' 2U2 merged into 2U.
+ * Shortest single 3-cycle on wings that is pointwise identity on centres
+ * (9 moves), found by searching centre-safe 6-support macros for pairs whose
+ * product is a 3-cycle.
  */
 export const WING_BASE_MACRO: readonly Move4[] = parseMoves4(
-  "2U U R U' R' 2U R U R' U' 2U2",
+  "2R U R U' 2R U R' U' 2R2",
 );
 
 let table: TripleSetupTable | null = null;
@@ -98,25 +99,73 @@ export function solveWings4(input: Cube4State): WingSolution {
   const moves: Move4[] = [];
   let cycles = 0;
 
-  // Target arrangement: each slot gets its own home piece, except that one
-  // edge's two slots may be swapped to choose the parity that 3-cycles reach.
-  const targetPiece = WING_SLOTS.map((_, i) => i);
-
+  // Target arrangement: each slot gets its own home piece, or both wings of
+  // some edges are swapped. Flipping one edge changes the target parity, so an
+  // odd cue takes one flip and an even cue takes none or two. Among the valid
+  // choices, pick the one whose relative permutation has the most cycles: that
+  // is the fewest 3-cycles needed to finish the pairing.
+  const identityTarget = WING_SLOTS.map((_, i) => i);
   const pieceAt = pieceAtSlots(work, 2);
-  // Q[slot] = target slot of the piece currently in `slot`.
+  const arrangementParity = permutationParity(pieceAt);
+
+  const relativeTo = (targetPiece: number[]): Int32Array => {
+    const targetSlotOf = new Array<number>(WING_SLOTS.length);
+    for (let slot = 0; slot < targetPiece.length; slot++) targetSlotOf[targetPiece[slot]] = slot;
+    const relative = new Int32Array(WING_SLOTS.length);
+    for (let slot = 0; slot < WING_SLOTS.length; slot++) relative[slot] = targetSlotOf[pieceAt[slot]];
+    return relative;
+  };
+  const countCycles = (perm: Int32Array): number => {
+    const visited = new Uint8Array(perm.length);
+    let cyclesCount = 0;
+    for (let i = 0; i < perm.length; i++) {
+      if (visited[i]) continue;
+      cyclesCount++;
+      let cur = i;
+      while (!visited[cur]) {
+        visited[cur] = 1;
+        cur = perm[cur];
+      }
+    }
+    return cyclesCount;
+  };
+  const withFlips = (groups: readonly number[]): number[] => {
+    const target = identityTarget.slice();
+    for (const group of groups) {
+      const [a, b] = EDGE_GROUPS[group].slots;
+      const tmp = target[a];
+      target[a] = target[b];
+      target[b] = tmp;
+    }
+    return target;
+  };
+
+  let targetPiece = identityTarget.slice();
+  let bestCycles = arrangementParity === 0 ? countCycles(relativeTo(targetPiece)) : -1;
+  if (arrangementParity === 0) {
+    for (let g = 0; g < EDGE_GROUPS.length; g++) {
+      for (let h = g + 1; h < EDGE_GROUPS.length; h++) {
+        const candidate = withFlips([g, h]);
+        const cyclesCount = countCycles(relativeTo(candidate));
+        if (cyclesCount > bestCycles) {
+          bestCycles = cyclesCount;
+          targetPiece = candidate;
+        }
+      }
+    }
+  } else {
+    for (let g = 0; g < EDGE_GROUPS.length; g++) {
+      const candidate = withFlips([g]);
+      const cyclesCount = countCycles(relativeTo(candidate));
+      if (cyclesCount > bestCycles) {
+        bestCycles = cyclesCount;
+        targetPiece = candidate;
+      }
+    }
+  }
+
   const targetSlotOf = new Array<number>(WING_SLOTS.length);
   for (let slot = 0; slot < targetPiece.length; slot++) targetSlotOf[targetPiece[slot]] = slot;
-
-  const relative = new Int32Array(WING_SLOTS.length);
-  for (let slot = 0; slot < WING_SLOTS.length; slot++) relative[slot] = targetSlotOf[pieceAt[slot]];
-
-  if (permutationParity(relative) !== 0) {
-    const [a, b] = EDGE_GROUPS[0].slots;
-    const tmp = targetPiece[a];
-    targetPiece[a] = targetPiece[b];
-    targetPiece[b] = tmp;
-    for (let slot = 0; slot < targetPiece.length; slot++) targetSlotOf[targetPiece[slot]] = slot;
-  }
 
   const apply = (macro: readonly Move4[]) => {
     for (const move of macro) {
