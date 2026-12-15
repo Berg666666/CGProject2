@@ -283,5 +283,20 @@ console.log(`\n原始数据已写入 research/out/evaluation.json（复现：npm
 
 // A solved cube must not produce moves; a tiny sanity check against regressions.
 const identity = new CubeState();
-if (solveLayerByLayer(identity).moves.length !== 0) console.log('警告：已还原态仍给出了步数');
-if (solveKociemba(identity).length !== 0) console.log('警告：两阶段对已还原态仍给出了步数');
+let identityFailures = 0;
+if (solveLayerByLayer(identity).moves.length !== 0) {
+  identityFailures++;
+  console.error('已还原态仍给出了层先法步数');
+}
+if (solveKociemba(identity).length !== 0) {
+  identityFailures++;
+  console.error('已还原态仍给出了两阶段步数');
+}
+
+if (failures + replayFailures + ladderViolations + identityFailures > 0) {
+  console.error(
+    `评测未通过：失败 ${failures}，回放校验失败 ${replayFailures}，阶梯不变量违反 ${ladderViolations}，已还原态异常 ${identityFailures}`,
+  );
+  process.exit(1);
+}
+console.log('\n评测断言通过');

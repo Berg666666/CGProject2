@@ -144,5 +144,20 @@ writeFileSync(
 );
 console.log('\n已写入 research/out/evaluation4.json');
 
-const failed = failures + replayFailures;
+// Regression ceilings, not exact targets: deterministic move counts stay well
+// below them for the default seed, while a broken stage would blow past them.
+const MAX_MEAN_MOVES = 450;
+const MAX_WORST_MOVES = 650;
+const boundViolations: string[] = [];
+if (samples.length === 0) boundViolations.push('没有成功样本');
+if (summary.moves.mean > MAX_MEAN_MOVES) {
+  boundViolations.push(`平均步数 ${summary.moves.mean} > ${MAX_MEAN_MOVES}`);
+}
+if (summary.moves.max > MAX_WORST_MOVES) {
+  boundViolations.push(`最长步数 ${summary.moves.max} > ${MAX_WORST_MOVES}`);
+}
+if (boundViolations.length > 0) console.error(`评测断言失败：${boundViolations.join('；')}`);
+
+const failed = failures + replayFailures + boundViolations.length;
 if (failed > 0) process.exit(1);
+console.log('评测断言通过');
