@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCubieN, viewPositionN } from './CubieN.ts';
+import { createCubieN, setBodyAoAmountN, viewPositionN } from './CubieN.ts';
 import type { CubieStateN, CubeNState } from './CubeNState.ts';
 import type { SliceHighlightN } from './turnPickN.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
@@ -62,6 +62,7 @@ export class CubeNView {
 
   sync(): void {
     const { cubies } = this.state;
+    setBodyAoAmountN(this.n, 1 - this.explode);
     for (let i = 0; i < cubies.length; i++) {
       const cubie = cubies[i];
       const object = this.objects[i];

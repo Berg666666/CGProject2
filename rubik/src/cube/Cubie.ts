@@ -7,6 +7,7 @@ import { withBakedAo } from '../scene/bakeAo.ts';
 import {
   baseStickerMaterial,
   createBodyMaterial,
+  setBakedAoAmount,
   stickerFaceQuaternion,
 } from '../scene/materials.ts';
 
@@ -20,6 +21,11 @@ const bodyGeometry = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 
 const stickerGeometry = new RoundedBoxGeometry(STICKER_SIZE, STICKER_SIZE, STICKER_DEPTH, 3, 0.02);
 
 const bodyMaterial = createBodyMaterial('cubie-body-ao');
+
+/** Scales the baked seam occlusion as the cube explodes (1 = assembled). */
+export function setBodyAoAmount(amount: number): void {
+  setBakedAoAmount(bodyMaterial, amount);
+}
 
 /**
  * One material per sticker, so each can carry its own highlight amount.

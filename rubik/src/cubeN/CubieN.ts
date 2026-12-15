@@ -11,6 +11,7 @@ import { HIGHLIGHT_COLOR, withHighlight, type StickerHighlight } from '../scene/
 import {
   baseStickerMaterial,
   createBodyMaterial,
+  setBakedAoAmount,
   stickerFaceQuaternion,
 } from '../scene/materials.ts';
 import { homeNormalsN, type CubieStateN } from './CubeNState.ts';
@@ -54,6 +55,11 @@ function cacheFor(n: number): GeometryCache {
     caches.set(n, cache);
   }
   return cache;
+}
+
+/** Scales the baked seam occlusion as the cube explodes (1 = assembled). */
+export function setBodyAoAmountN(n: number, amount: number): void {
+  setBakedAoAmount(cacheFor(n).bodyMaterial, amount);
 }
 
 /** Converts a logical cubie coordinate to view space. */
