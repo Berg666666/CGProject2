@@ -230,6 +230,7 @@ export interface ShadowCheck {
 export function checkDesktopShadow(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
+  cubeName = 'cube',
 ): ShadowCheck {
   const width = 320;
   const height = 200;
@@ -241,7 +242,7 @@ export function checkDesktopShadow(
   camera.lookAt(0, -0.42, 0);
   camera.updateMatrixWorld();
 
-  const cube = scene.getObjectByName('cube');
+  const cube = scene.getObjectByName(cubeName);
   const desk = scene.getObjectByName('desktop:surface');
   const previousBackground = scene.background;
   const previousFog = scene.fog;
@@ -419,7 +420,11 @@ export interface BakedAoCheck {
  * occlusion) and diffing catches both, and the sign of the difference catches
  * an attribute that was written into the wrong channel of the lighting model.
  */
-export function checkBakedAo(renderer: THREE.WebGLRenderer, scene: THREE.Scene): BakedAoCheck {
+export function checkBakedAo(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  minBodies = 26,
+): BakedAoCheck {
   const width = 320;
   const height = 200;
   const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true });
@@ -466,8 +471,8 @@ export function checkBakedAo(renderer: THREE.WebGLRenderer, scene: THREE.Scene):
     }
 
     return {
-      // One CubeView (26 cubie bodies) at least; comparison mode adds more.
-      ok: baked.length >= 26 && darkenedPixels > 500 && brightenedPixels === 0,
+      // One 3x3 CubeView has 26 cubie bodies; a 4x4 has 56.
+      ok: baked.length >= minBodies && darkenedPixels > 500 && brightenedPixels === 0,
       darkenedPixels,
       brightenedPixels,
       maxDarkening,
