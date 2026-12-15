@@ -630,6 +630,18 @@ console.log('\n[11] keyboard mapping');
     'Escape still works while a control has focus',
     key('Escape', { target: { tagName: 'SELECT' } }).type === 'escape',
   );
+  check(
+    'a focused button owns Enter (Tab + Enter activates it)',
+    key('Enter', { target: { tagName: 'BUTTON' } }).type === 'none',
+  );
+  check(
+    'a focused button owns Space',
+    key(' ', { target: { tagName: 'BUTTON' } }).type === 'none',
+  );
+  check(
+    '? still works while a button has focus',
+    key('?', { shiftKey: true, target: { tagName: 'BUTTON' } }).type === 'toggleHelp',
+  );
 
   check('Space is play/pause', key(' ').type === 'playPause');
   check('Escape is the single way out', key('Escape').type === 'escape');

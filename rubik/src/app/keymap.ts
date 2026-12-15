@@ -104,7 +104,10 @@ const REPEATABLE = new Set([
 
 function isFormControl(target: unknown): boolean {
   const tag = (target as { tagName?: unknown } | null | undefined)?.tagName;
-  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  // A focused <button> owns Enter and Space so Tab + Enter activates the
+  // button instead of running the global "solve" / "play" shortcut. Pointer
+  // clicks blur the button (see `panel.ts`), so mouse users keep shortcuts.
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON';
 }
 
 /**

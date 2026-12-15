@@ -104,6 +104,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   const speedOutput = require<HTMLOutputElement>('#speed-value');
   const solverSelect = require<HTMLSelectElement>('#solver');
   const viewSelect = require<HTMLSelectElement>('#view');
+  const helpCard = require<HTMLElement>('.hud--help');
 
   const comparePanel = require<HTMLElement>('#compare');
   const compareRows = {
@@ -159,6 +160,16 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   // swallow Space and the arrow keys for the rest of the session.
   speedInput.addEventListener('pointerup', () => speedInput.blur());
   applySpeed();
+
+  // Pointer clicks must not leave focus on a button: a focused button owns
+  // Enter / Space (so Tab + Enter can activate it), and a mouse click on
+  // "打乱" would otherwise make the next Enter re-click it instead of solving.
+  // Keyboard activation reports detail === 0 and keeps its focus.
+  document.addEventListener('click', (event) => {
+    if (event.detail === 0) return;
+    const button = (event.target as Element | null)?.closest?.('button');
+    if (button) button.blur();
+  });
 
   /** Slider bounds, read from the markup so they can only be defined once. */
   const speedMin = Number(speedInput.min) || 0.25;
@@ -327,7 +338,6 @@ export function mountPanel(handlers: PanelHandlers): Panel {
 
     setExploded(on) {
       explodeButton.setAttribute('aria-pressed', String(on));
-      explodeButton.classList.toggle('is-on', on);
     },
 
     nudgeSpeed(direction) {
@@ -347,8 +357,12 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     },
 
     toggleHelp() {
-      const hidden = document.body.classList.toggle('is-help-hidden');
-      return !hidden;
+      // Read the effective visibility instead of toggling a class blindly: on
+      // narrow viewports the card is hidden by CSS until explicitly opened.
+      const visible = getComputedStyle(helpCard).display !== 'none';
+      document.body.classList.toggle('is-help-hidden', visible);
+      document.body.classList.toggle('is-help-shown', !visible);
+      return !visible;
     },
   };
 }

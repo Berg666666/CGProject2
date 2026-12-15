@@ -121,6 +121,12 @@ export function mountLightingPreset(
     const value = select.value;
     if (value === 'studio' || value === 'warm' || value === 'cool') {
       applyLightingPreset(scene, rig, renderer, value);
+      // Keep the address in sync so switching cube size (which carries
+      // `?light=` across the reload) keeps the chosen mood.
+      const url = new URL(location.href);
+      if (value === 'studio') url.searchParams.delete('light');
+      else url.searchParams.set('light', value);
+      window.history.replaceState(null, '', url);
     }
     select.blur();
   });

@@ -213,7 +213,9 @@ body.is-help-hidden .hud--help {
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-}.hud--help dt {
+}
+
+.hud--help dt {
   color: var(--text);
 }
 
@@ -780,8 +782,20 @@ button kbd {
 }
 
 @media (max-width: 900px) {
+  /* The shortcut card has no room beside the cube on small screens, so it is
+     collapsed by default but can still be opened with `?`. */
   .hud--help {
     display: none;
+  }
+
+  body.is-help-shown .hud--help {
+    display: block;
+    top: 96px;
+    left: 18px;
+    right: 18px;
+    width: auto;
+    max-height: 55vh;
+    z-index: 4;
   }
 
   /* The dock and the move strip stack up from the bottom edge, so the tools
@@ -792,6 +806,13 @@ button kbd {
     top: 104px;
     right: 18px;
     bottom: auto;
+  }
+
+  /* With the tools card moved under the header it would sit on top of the
+     right comparison header; hide it while comparing (its controls are
+     disabled then anyway). */
+  body.is-comparing .hud--tools {
+    display: none;
   }
 
   .hud--top {
@@ -815,8 +836,76 @@ button kbd {
 }
 
 @media (max-width: 600px) {
+  /* The brand, mode switch and status no longer fit on one row: brand and
+     status share the first row, the mode switch takes the full second row.
+     Without this the status pill was pushed off-screen and the brand's
+     subtitle overlapped the stats pill. */
+  .hud--top {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 9px;
+  }
+
+  .brand__mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+
+  .brand h1 {
+    font-size: 15px;
+  }
+
+  .brand p {
+    display: none;
+  }
+
+  .status {
+    order: 2;
+    margin-left: auto;
+    max-width: 60vw;
+    padding: 6px 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .mode-switch {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .mode-switch a {
+    flex: 1 1 0;
+    padding: 6px 6px;
+    text-align: center;
+  }
+
+  .hud--stats {
+    top: 94px;
+    left: 12px;
+  }
+
+  .hud--tools {
+    top: 122px;
+    right: 12px;
+    left: 12px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 7px;
+  }
+
   .compare__side {
-    top: 158px;
+    top: 128px;
   }
 
   .compare__head {
@@ -902,6 +991,12 @@ button kbd {
 }
 
 html[data-size="3"] .layer-mode {
+  display: none;
+}
+
+/* Declared after the responsive rules so an opened shortcut card never stays
+   on top of the comparison overlay on a small screen. */
+body.is-comparing .hud--help {
   display: none;
 }
 
