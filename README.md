@@ -40,7 +40,7 @@
 
 ![渲染分解](docs/screenshot-decompose.png)
 
-> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800` 完整输出）。
+> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 20`）完整输出。
 
 ## 快速开始
 
@@ -59,14 +59,15 @@ npm run check5     # 只跑五阶逻辑自检
 npm run stress     # 三阶深打乱压测：200 步打乱同时跑两套求解器并回放校验
 npm run stress4    # 四阶深打乱压测
 npm run stress5    # 五阶深打乱压测
-npm run evaluate   # 三阶求解器批量评测，输出 markdown 表 + JSON
+npm run evaluate   # 三阶求解器批量评测，输出 markdown 表 + JSON（失败/越界断言退出码非零）
 npm run evaluate4  # 四阶求解器批量评测，输出 markdown 表 + JSON
 npm run evaluate5  # 五阶求解器批量评测，输出 markdown 表 + JSON
+npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Playwright Chromium 或本机 Edge/Chrome）
 ```
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(10) → stress5(5) → build`，并把构建产物发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 的 `GITHUB_PAGES` 切换 `/<repo>/` base；私有仓库自动跳过部署）。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(20) → stress5(10) → build`，并行跑一个无头 Chromium 的 `check:browser` job（`?check` / `?size=4&check` / `?size=5&check`，断言状态栏通过且无 console error），两者都通过后把构建产物发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 的 `GITHUB_PAGES` 切换 `/<repo>/` base；私有仓库自动跳过部署）。
 
 ## 操作
 
@@ -109,12 +110,19 @@ npm run evaluate5  # 五阶求解器批量评测，输出 markdown 表 + JSON
 |---|---|---|
 | 平均步数 | 122.3 | **20.06** |
 | 最短 / 中位 / 最长 | 69 / 123 / 167 | 18 / 20 / 22 |
-| 平均耗时 | 2.3 ms | 102 ms |
-| p50 / p95 / p99 | 1.2 / 8.5 / 12.4 ms | 21 / 416 / 545 ms |
+| 平均耗时 | 3.06 ms | 150 ms |
+| p50 / p95 / p99 | 1.58 / 11.10 / 15.94 ms | 29.2 / 604.9 / 831.0 ms |
 | ≤20 步占比 | — | **85.0%**（≤21 步 99.5%） |
 | 平均搜索节点 | — | 125k |
 
-> 步数、占比与节点数由种子完全决定；耗时随机器和后台负载略有波动。
+> 步数、占比与节点数由种子完全决定；耗时取自归档文件 [docs/evaluation-3x3.txt](docs/evaluation-3x3.txt) 的那次运行（Node 22.14 / i7-14650HX），随机器和后台负载波动（两阶段平均耗时可落在 100–170 ms 区间）。
+
+四阶 / 五阶降阶法评测（同为固定种子 `539365921`，完整输出见归档文件）：
+
+| 阶数 | 命令 | 样本 | 平均 / 最长步数 | 失败 |
+|---|---|---|---|---|
+| 四阶 | `npm run evaluate4 -- 100` | 100 个 40 步打乱 | 349.9 / 395 | 0 |
+| 五阶 | `npm run evaluate5 -- 20` | 20 个 60 步打乱 | 518.85 / 641 | 0 |
 
 剪枝表合计 8.5 MB，构建约 0.65 s，跑在 Web Worker 里，主线程不掉帧。
 
