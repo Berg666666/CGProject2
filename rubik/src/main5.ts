@@ -1,5 +1,5 @@
 import { bindDragTurnN } from './app/dragTurnN.ts';
-import { ComparisonN } from './app/compareN.ts';
+import { Comparison } from './app/compare.ts';
 import { createNativeCubeApp } from './app/nativeMode.ts';
 import { Solver5Client } from './app/solver5Client.ts';
 import { randomScrambleN } from './cubeN/scrambleN.ts';
@@ -35,7 +35,7 @@ createNativeCubeApp<Cube5State, MoveN, TurnN, CubeNView, TurnAnimatorN, Awaited<
   createView: (state) => new CubeNView(state),
   createAnimator: (state, view) => new TurnAnimatorN(state, view),
   createComparison: (scene, primary) =>
-    new ComparisonN<Cube5State, MoveN>(scene, primary, (sideScene, onTurnApplied) => {
+    new Comparison<Cube5State, MoveN>(scene, primary, (sideScene, onTurnApplied) => {
       const sideState = new Cube5State();
       const sideView = new CubeNView(sideState);
       const sideAnimator = new TurnAnimatorN(sideState, sideView);

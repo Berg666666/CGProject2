@@ -178,16 +178,6 @@ export function solvedFaceletsN(n: number): string {
   return FACES.map((face) => face.repeat(n * n)).join('');
 }
 
-/** Number of faces the piece touches: 1 centre, 2 edge, 3 corner. */
-export function pieceKindN(cubie: CubieStateN, n: number): 0 | 1 | 2 | 3 {
-  const max = n - 1;
-  const count =
-    (Math.abs(cubie.home[0]) === max ? 1 : 0) +
-    (Math.abs(cubie.home[1]) === max ? 1 : 0) +
-    (Math.abs(cubie.home[2]) === max ? 1 : 0);
-  return count as 0 | 1 | 2 | 3;
-}
-
 export function shellPositions(n: number): Vec3[] {
   const max = n - 1;
   const out: Vec3[] = [];

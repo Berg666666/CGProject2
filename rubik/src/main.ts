@@ -62,7 +62,15 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
   createState: () => new CubeState(),
   createView: (state) => new CubeView(state),
   createAnimator: (state, view) => new TurnAnimator(state, view),
-  createComparison: (scene, primary) => new Comparison(scene, primary),
+  createComparison: (scene, primary) =>
+    new Comparison<CubeState, Move>(scene, primary, (sideScene, onTurnApplied) => {
+      const sideState = new CubeState();
+      const sideView = new CubeView(sideState);
+      const sideAnimator = new TurnAnimator(sideState, sideView);
+      sideAnimator.onTurnApplied = onTurnApplied;
+      sideScene.add(sideView.group);
+      return { state: sideState, view: sideView, animator: sideAnimator };
+    }),
   decodeFacelets: (text) => fromFacelets(text),
   scrambleMoves: () => randomScramble(),
   formatMove,

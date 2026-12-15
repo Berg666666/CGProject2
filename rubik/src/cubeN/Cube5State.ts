@@ -5,13 +5,9 @@ import {
   parseMoveN,
   parseMovesN,
   type MoveN,
-  type SliceN,
-  type TurnN,
 } from './CubeNState.ts';
 
 export type Move5 = MoveN;
-export type Turn5 = TurnN;
-export type Slice5 = SliceN;
 export const formatMove5 = formatMoveN;
 export const formatMoves5 = formatMovesN;
 export const parseMove5 = parseMoveN;

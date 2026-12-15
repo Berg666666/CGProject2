@@ -24,8 +24,6 @@ export function pitchForN(n: number): number {
   return (2 * VIEW_HALF) / (n - 1 + 0.96);
 }
 
-export const PITCH_4_ALIAS = pitchForN(4);
-
 interface GeometryCache {
   pitch: number;
   body: RoundedBoxGeometry;

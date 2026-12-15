@@ -4,25 +4,55 @@
  * Two cubes live in the same scene with their own state and animator. They are
  * rendered into the left and right halves with a scissor rectangle, one visible
  * at a time, so each is seen head-on instead of at a perspective slant.
+ *
+ * Parameterised over the cube implementation (state / view / animator), so
+ * 3x3, 4x4 and 5x5 share the same playback, progress and rendering logic.
  */
 import * as THREE from 'three';
-import { CubeState, type Move } from '../cube/CubeState.ts';
-import { CubeView } from '../cube/CubeView.ts';
-import { TurnAnimator } from '../cube/TurnAnimator.ts';
 import { ORBIT_TARGET } from '../scene/camera.ts';
 
 /** World half-width each comparison half has to show around its cube. */
 const COMPARE_HALF_WIDTH = 2.35;
 
-export interface SidePlan {
+export interface CompareStateLike<StateT, MoveT> {
+  copyFrom(other: StateT): void;
+  applyMoves(moves: readonly MoveT[]): void;
+  toFacelets(): string;
+}
+
+export interface CompareViewLike {
+  group: THREE.Object3D;
+  sync(): void;
+}
+
+export interface CompareAnimatorLike<MoveT> {
+  speed: number;
+  readonly isBusy: boolean;
+  cancel(): void;
+  update(deltaSeconds: number): void;
+  enqueueMoves(moves: readonly MoveT[]): void;
+}
+
+export interface CompareCubeLike<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
+  state: StateT;
+  view: CompareViewLike;
+  animator: CompareAnimatorLike<MoveT>;
+}
+
+export type CompareCubeFactory<StateT extends CompareStateLike<StateT, MoveT>, MoveT> = (
+  scene: THREE.Scene,
+  onTurnApplied: () => void,
+) => CompareCubeLike<StateT, MoveT>;
+
+export interface ComparePlan<StateT, MoveT> {
   name: string;
   detail: string;
   /** State the solution starts from. */
-  from: CubeState;
-  moves: Move[];
+  from: StateT;
+  moves: MoveT[];
 }
 
-export interface SideProgress {
+export interface CompareSideProgress {
   name: string;
   detail: string;
   cursor: number;
@@ -31,85 +61,83 @@ export interface SideProgress {
   facelets: string;
 }
 
-class Side {
-  readonly state = new CubeState();
-  readonly view: CubeView;
-  readonly animator: TurnAnimator;
+class Side<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
+  readonly cube: CompareCubeLike<StateT, MoveT>;
 
   name = '';
   detail = '';
-  moves: Move[] = [];
+  moves: MoveT[] = [];
   cursor = 0;
 
-  constructor(scene: THREE.Scene) {
-    this.view = new CubeView(this.state);
-    this.animator = new TurnAnimator(this.state, this.view);
-    this.view.group.visible = false;
-    scene.add(this.view.group);
-
-    this.animator.onTurnApplied = () => {
+  constructor(scene: THREE.Scene, factory: CompareCubeFactory<StateT, MoveT>) {
+    this.cube = factory(scene, () => {
       this.cursor++;
-    };
+    });
+    this.cube.view.group.visible = false;
   }
 
-  prepare(plan: SidePlan, speed: number): void {
-    this.animator.cancel();
-    this.state.copyFrom(plan.from);
-    this.view.sync();
+  prepare(plan: ComparePlan<StateT, MoveT>, speed: number): void {
+    this.cube.animator.cancel();
+    this.cube.state.copyFrom(plan.from);
+    this.cube.view.sync();
 
     this.name = plan.name;
     this.detail = plan.detail;
     this.moves = plan.moves;
     this.cursor = 0;
 
-    this.animator.speed = speed;
-    this.view.group.visible = true;
-    this.animator.enqueueMoves(plan.moves);
+    this.cube.animator.speed = speed;
+    this.cube.view.group.visible = true;
+    this.cube.animator.enqueueMoves(plan.moves);
   }
 
-  get progress(): SideProgress {
+  get progress(): CompareSideProgress {
     return {
       name: this.name,
       detail: this.detail,
       cursor: this.cursor,
       total: this.moves.length,
-      facelets: this.state.toFacelets(),
+      facelets: this.cube.state.toFacelets(),
     };
   }
 
   get done(): boolean {
-    return this.cursor >= this.moves.length && !this.animator.isBusy;
+    return this.cursor >= this.moves.length && !this.cube.animator.isBusy;
   }
 
   /** Applies every remaining move immediately, for the "jump to end" control. */
   skipToEnd(): void {
-    if (this.cursor >= this.moves.length && !this.animator.isBusy) return;
-    this.animator.cancel();
-    this.state.applyMoves(this.moves.slice(this.cursor));
+    if (this.cursor >= this.moves.length && !this.cube.animator.isBusy) return;
+    this.cube.animator.cancel();
+    this.cube.state.applyMoves(this.moves.slice(this.cursor));
     this.cursor = this.moves.length;
-    this.view.sync();
+    this.cube.view.sync();
   }
 }
 
-export class Comparison {
+export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
   private readonly scene: THREE.Scene;
   private readonly primary: THREE.Object3D;
-  private readonly left: Side;
-  private readonly right: Side;
+  private readonly left: Side<StateT, MoveT>;
+  private readonly right: Side<StateT, MoveT>;
   private running = false;
 
-  constructor(scene: THREE.Scene, primary: THREE.Object3D) {
+  constructor(
+    scene: THREE.Scene,
+    primary: THREE.Object3D,
+    factory: CompareCubeFactory<StateT, MoveT>,
+  ) {
     this.scene = scene;
     this.primary = primary;
-    this.left = new Side(scene);
-    this.right = new Side(scene);
+    this.left = new Side(scene, factory);
+    this.right = new Side(scene, factory);
   }
 
   get active(): boolean {
     return this.running;
   }
 
-  start(leftPlan: SidePlan, rightPlan: SidePlan, speed: number): void {
+  start(leftPlan: ComparePlan<StateT, MoveT>, rightPlan: ComparePlan<StateT, MoveT>, speed: number): void {
     this.primary.visible = false;
     this.left.prepare(leftPlan, speed);
     this.right.prepare(rightPlan, speed);
@@ -118,33 +146,27 @@ export class Comparison {
 
   stop(): void {
     this.running = false;
-    this.left.animator.cancel();
-    this.right.animator.cancel();
-    this.left.view.group.visible = false;
-    this.right.view.group.visible = false;
+    this.left.cube.animator.cancel();
+    this.right.cube.animator.cancel();
+    this.left.cube.view.group.visible = false;
+    this.right.cube.view.group.visible = false;
     this.primary.visible = true;
   }
 
-  get progress(): { left: SideProgress; right: SideProgress } {
+  get progress(): { left: CompareSideProgress; right: CompareSideProgress } {
     return { left: this.left.progress, right: this.right.progress };
   }
 
-  /**
-   * Applies a new speed to both sides without restarting them.
-   *
-   * Each side already scales its own animator by the multiplier, so this only
-   * writes the value; the turn in flight picks it up on its next frame.
-   */
+  /** Writes a new speed to both sides; the turn in flight picks it up next frame. */
   setSpeed(speed: number): void {
-    this.left.animator.speed = speed;
-    this.right.animator.speed = speed;
+    this.left.cube.animator.speed = speed;
+    this.right.cube.animator.speed = speed;
   }
 
   get finished(): boolean {
     return this.left.done && this.right.done;
   }
 
-  /** Skips both sides to the solved state without waiting for the remaining replay. */
   skipToEnd(): void {
     if (!this.running) return;
     this.left.skipToEnd();
@@ -153,8 +175,8 @@ export class Comparison {
 
   update(delta: number): void {
     if (!this.running) return;
-    this.left.animator.update(delta);
-    this.right.animator.update(delta);
+    this.left.cube.animator.update(delta);
+    this.right.cube.animator.update(delta);
   }
 
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
@@ -182,14 +204,14 @@ export class Comparison {
 
     renderer.setViewport(0, 0, half, height);
     renderer.setScissor(0, 0, half, height);
-    this.left.view.group.visible = true;
-    this.right.view.group.visible = false;
+    this.left.cube.view.group.visible = true;
+    this.right.cube.view.group.visible = false;
     renderer.render(this.scene, camera);
 
     renderer.setViewport(half, 0, width - half, height);
     renderer.setScissor(half, 0, width - half, height);
-    this.left.view.group.visible = false;
-    this.right.view.group.visible = true;
+    this.left.cube.view.group.visible = false;
+    this.right.cube.view.group.visible = true;
     renderer.render(this.scene, camera);
 
     renderer.setScissorTest(false);
