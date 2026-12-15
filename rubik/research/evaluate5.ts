@@ -3,6 +3,7 @@
  * Reproducible from a fixed seed.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { arch, cpus, platform, totalmem } from 'node:os';
 import { Cube5State } from '../src/cubeN/Cube5State.ts';
 import { randomScrambleN } from '../src/cubeN/scrambleN.ts';
 import { solve5 } from '../src/solverN/solve5.ts';
@@ -36,6 +37,15 @@ const mean = (values: number[]) =>
   values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
 
 console.log(`\n五阶求解器评测 · ${TRIALS} 个随机 ${SCRAMBLE_LENGTH} 步打乱 · 种子 ${SEED}\n`);
+
+const environment = {
+  node: process.version,
+  platform: `${platform()} ${arch()}`,
+  cpu: cpus()[0]?.model.trim() ?? 'unknown',
+  cores: cpus().length,
+  memoryGb: Math.round(totalmem() / 1e9),
+};
+console.log(`运行环境 ${environment.node} · ${environment.platform} · ${environment.cpu} · ${environment.cores} 线程\n`);
 
 const samples: Sample5[] = [];
 let failures = 0;
@@ -95,5 +105,25 @@ const summary = {
 };
 
 mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(new URL('./evaluation5.json', OUT_DIR), JSON.stringify(summary, null, 2));
+writeFileSync(
+  new URL('./evaluation5.json', OUT_DIR),
+  JSON.stringify({ seed: SEED, environment, summary }, null, 2),
+);
 console.log(JSON.stringify(summary, null, 2));
+
+// Regression ceilings for the reduction solver; deterministic move counts for
+// the default seed sit comfortably below them.
+const MAX_MEAN_MOVES = 650;
+const MAX_WORST_MOVES = 850;
+const boundViolations: string[] = [];
+if (samples.length === 0) boundViolations.push('没有成功样本');
+if (summary.moves.mean > MAX_MEAN_MOVES) {
+  boundViolations.push(`平均步数 ${summary.moves.mean} > ${MAX_MEAN_MOVES}`);
+}
+if (summary.moves.max > MAX_WORST_MOVES) {
+  boundViolations.push(`最长步数 ${summary.moves.max} > ${MAX_WORST_MOVES}`);
+}
+if (boundViolations.length > 0) console.error(`评测断言失败：${boundViolations.join('；')}`);
+
+if (failures + replayFailures + boundViolations.length > 0) process.exit(1);
+console.log('评测断言通过');
