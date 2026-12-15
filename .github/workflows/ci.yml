@@ -36,18 +36,43 @@ jobs:
       - name: Deep scramble stress (40 samples, fixed seed)
         run: npm run stress -- 40 --length 200
 
-      - name: 4x4 deep scramble stress (10 samples, fixed seed)
-        run: npm run stress4 -- 10 --length 200
+      - name: 4x4 deep scramble stress (20 samples, fixed seed)
+        run: npm run stress4 -- 20 --length 200
 
-      - name: 5x5 deep scramble stress (5 samples, fixed seed)
-        run: npm run stress5 -- 5 --length 200
+      - name: 5x5 deep scramble stress (10 samples, fixed seed)
+        run: npm run stress5 -- 10 --length 200
 
       - name: Production build
         run: npm run build
 
+  render-check:
+    name: Browser render self-check (3x3 / 4x4 / 5x5)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rubik
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rubik/package-lock.json
+
+      - run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      # Runs ?check, ?size=4&check and ?size=5&check in headless Chromium so
+      # the pixel-level assertions on the injected GLSL actually gate CI.
+      - name: Headless render self-check
+        run: npm run check:browser
+
   deploy:
     name: Deploy to GitHub Pages
-    needs: check
+    needs: [check, render-check]
     # Pages is unavailable for private repositories on the free plan, so only
     # deploy from public repositories (or switch the repo to public first).
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
