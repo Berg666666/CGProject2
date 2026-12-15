@@ -67,7 +67,7 @@ function rgbToHsv(r: number, g: number, b: number): Hsv {
 }
 
 /** Face letters ordered by hue, used to read a lit sticker back as a colour. */
-function classify(r: number, g: number, b: number): Face | '.' {
+export function classify(r: number, g: number, b: number): Face | '.' {
   const { h, s, v } = rgbToHsv(r / 255, g / 255, b / 255);
   if (v < 0.22) return '.';
   // White stickers pick up a tint from the cool ambient; 20% saturation at a

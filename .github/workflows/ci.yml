@@ -36,6 +36,9 @@ jobs:
       - name: Deep scramble stress (40 samples, fixed seed)
         run: npm run stress -- 40 --length 200
 
+      - name: 4x4 deep scramble stress (10 samples, fixed seed)
+        run: npm run stress4 -- 10 --length 200
+
       - name: Production build
         run: npm run build
 
