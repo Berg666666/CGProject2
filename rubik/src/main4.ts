@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bindKeyboard } from './app/input.ts';
 import { bindDragTurn4 } from './app/dragTurn4.ts';
 import { randomScramble4 } from './app/scramble4.ts';
+import { ComparisonN } from './app/compareN.ts';
 import { Solver4Client } from './app/solver4Client.ts';
 import {
   Cube4State,
@@ -59,13 +60,19 @@ const stateButton = document.querySelector<HTMLElement>('#btn-state');
 stateButton?.setAttribute('title', '粘贴 96 位 URFDLB 面片串导入四阶状态');
 stateInput.placeholder = SOLVED_FACELETS_4;
 
-// The 4x4 mode shares the shell but not every control: comparison and solver
-// choice remain 3x3-only; state import/share are supported since codecN.
-const solverLabel = document.querySelector('#solver')?.closest('label');
-if (solverLabel instanceof HTMLElement) solverLabel.style.display = 'none';
-for (const selector of ['#btn-compare', '#btn-compare-finish']) {
-  const element = document.querySelector<HTMLElement>(selector);
-  if (element) element.style.display = 'none';
+// Both finishes share the same reduction; the selector picks how the reduced
+// 3x3 state is finished (layer method vs Kociemba). Default to Kociemba, which
+// is the shortest finish and what plain "求解" used before.
+const solverSelect = document.querySelector<HTMLSelectElement>('#solver');
+const solverLabelText = solverSelect?.closest('label')?.querySelector('span');
+if (solverLabelText) solverLabelText.textContent = '收尾';
+if (solverSelect) {
+  for (const option of Array.from(solverSelect.options)) {
+    if (option.value === 'layer') option.textContent = '层先收尾';
+    else if (option.value === 'kociemba') option.textContent = '两阶段收尾';
+  }
+  solverSelect.title = '降阶后三阶收尾的求解方法：层先法或两阶段';
+  solverSelect.value = 'kociemba';
 }
 document.title = '四阶魔方 · 自动还原';
 const brandTitle = document.querySelector<HTMLElement>('.brand h1');
@@ -73,7 +80,15 @@ if (brandTitle) brandTitle.textContent = '四阶魔方';
 const brandSubtitle = document.querySelector<HTMLElement>('.brand p');
 if (brandSubtitle) brandSubtitle.textContent = 'Three.js · PBR · 4×4 降阶法';
 const helpNote = document.querySelector<HTMLElement>('#help4');
-if (helpNote) helpNote.hidden = false;
+if (helpNote) {
+  helpNote.hidden = false;
+  helpNote.textContent =
+    '四阶：左键拖动贴纸所在的某一行 / 列，转动对应的一层（拖动内层贴纸可转内层）；' +
+    '鼠标悬停在贴纸上会高亮横、纵两个候选切片；面键 Q E W A S D 默认转外层，' +
+    '按 1 / 2 / 3 或「层」下拉切换外层 / 内层 / 双层；右键仍旋转视角。' +
+    '求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）；底部「收尾」可选层先收尾 / 两阶段收尾，按 X 可并排对比两种收尾方法。' +
+    '工具卡可粘贴 96 位面片串导入状态，或复制带局面的链接。';
+}
 
 const layerModeSelect = document.querySelector<HTMLSelectElement>('#layer-mode');
 type LayerMode = 'outer' | 'inner' | 'wide';
@@ -122,6 +137,15 @@ scene.add(view.group);
 const animator = new TurnAnimator4(state, view);
 const history: string[] = [];
 
+const comparison = new ComparisonN<Cube4State, Move4>(scene, view.group, (sideScene, onTurnApplied) => {
+  const sideState = new Cube4State();
+  const sideView = new Cube4View(sideState);
+  const sideAnimator = new TurnAnimator4(sideState, sideView);
+  sideAnimator.onTurnApplied = onTurnApplied;
+  sideScene.add(sideView.group);
+  return { state: sideState, view: sideView, animator: sideAnimator };
+});
+
 interface PlaybackPlan {
   moves: Move4[];
   labels: string[];
@@ -162,8 +186,10 @@ const panel = mountPanel({
   solve: () => {
     void solve();
   },
-  compare: () => panel.setStatus('对比模式仅支持三阶；四阶使用降阶法求解', 'idle'),
-  finishCompare: () => {},
+  compare: () => {
+    void startCompare();
+  },
+  finishCompare: () => finishCompare(),
   reset: () => reset(),
   explode: () => toggleExplode(),
   setView: (preset) => applyViewPreset(preset),
@@ -182,12 +208,13 @@ const panel = mountPanel({
 });
 
 function toggleExplode(): void {
-  if (solving || animator.isBusy) return;
+  if (solving || comparison.active || animator.isBusy) return;
   explodeTarget = explodeTarget > 0.5 ? 0 : 1;
   panel.setExploded(explodeTarget > 0.5);
 }
 
 function applyViewPreset(preset: string): void {
+  if (comparison.active) return;
   const entry = VIEW_PRESETS[preset];
   if (!entry) return;
   const offset = new THREE.Vector3(entry.offset[0], entry.offset[1], entry.offset[2]);
@@ -204,6 +231,8 @@ function solutionSpeed(): number {
 
 function applySpeed(): void {
   animator.speed = playing ? solutionSpeed() : baseSpeed;
+  // Comparison mode owns its own animators, so the slider has to reach them.
+  comparison.setSpeed(solutionSpeed());
 }
 
 function clearPlan(): void {
@@ -244,7 +273,7 @@ function pausePlan(): void {
 }
 
 function togglePlay(): void {
-  if (solving) return;
+  if (solving || comparison.active) return;
   if (!plan) {
     panel.setStatus('还没有可回放的解法：Enter 求解，R 打乱，F 复位', 'idle');
     return;
@@ -262,6 +291,11 @@ function handleEscape(): void {
     cancelPendingSolve?.();
     return;
   }
+  if (comparison.active) {
+    exitCompare();
+    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
+    return;
+  }
   if (playing) {
     pausePlan();
     panel.setStatus(plan ? `已暂停 · ${plan.cursor} / ${plan.moves.length}` : '已暂停', 'idle');
@@ -277,12 +311,14 @@ function seekEdge(edge: 'start' | 'end'): void {
 }
 
 function cycleView(): void {
+  if (comparison.active) return;
   const order = Object.keys(VIEW_PRESETS);
   const next = order[(order.indexOf(panel.getView()) + 1) % order.length];
   panel.setView(next);
 }
 
 function toggleHelp(): void {
+  if (comparison.active) return;
   const visible = panel.toggleHelp();
   panel.setStatus(visible ? '快捷键已展开' : '快捷键已收起（按 ? 恢复）', 'idle');
 }
@@ -322,7 +358,7 @@ animator.onIdle = () => {
 };
 
 function seek(index: number): void {
-  if (!plan || solving) return;
+  if (!plan || solving || comparison.active) return;
   const clamped = Math.max(0, Math.min(plan.moves.length, index));
   collapseExplode();
   animator.cancel();
@@ -393,7 +429,9 @@ async function solve(): Promise<void> {
   }
 
   solving = true;
-  panel.setStatus('四阶求解中…（Esc 取消）', 'busy');
+  const finish = panel.getSolver() === 'layer' ? 'layer' : 'kociemba';
+  const finishLabel = finish === 'layer' ? '层先收尾' : '两阶段收尾';
+  panel.setStatus(`四阶求解中（${finishLabel}）…（Esc 取消）`, 'busy');
 
   let cancelled = false;
   const cancel = () => {
@@ -404,7 +442,7 @@ async function solve(): Promise<void> {
   cancelPendingSolve = cancel;
 
   try {
-    const result = await solver4.solve(state);
+    const result = await solver4.solve(state, { finish });
     if (cancelled || state.isSolved()) return;
 
     const moves = result.moves.map(parseMove4);
@@ -570,8 +608,142 @@ async function shareState(): Promise<void> {
   );
 }
 
+/** Last cursor pair pushed to the overlay, so the DOM is only touched on change. */
+let compareKey = '';
+/** Set once the comparison has been reported, so the status is not rewritten every frame. */
+let compareReported = false;
+
+/**
+ * How far comparison pulls the camera back. Splitting the screen halves the
+ * horizontal field of view, so the same camera distance makes each cube look
+ * twice as large.
+ */
+const COMPARE_ZOOM_OUT = 1.5;
+
+/** Ratio actually applied by `widenForCompare`, so exit can undo that ratio. */
+let compareZoom = 1;
+
+function widenForCompare(): void {
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = offset.length();
+  const target = Math.min(distance * COMPARE_ZOOM_OUT, controls.maxDistance);
+  compareZoom = distance > 0 ? target / distance : 1;
+  camera.position.copy(controls.target).addScaledVector(offset, compareZoom);
+  controls.update();
+}
+
+/**
+ * Undoes the widen on the *current* view instead of snapping back to the saved
+ * position, so orbiting or zooming during the comparison survives the exit.
+ */
+function restoreAfterCompare(): void {
+  const offset = camera.position.clone().sub(controls.target);
+  camera.position.copy(controls.target).addScaledVector(offset, 1 / compareZoom);
+  controls.update();
+  compareZoom = 1;
+}
+
+async function startCompare(): Promise<void> {
+  if (solving) return;
+
+  if (comparison.active) {
+    exitCompare();
+    panel.setStatus(state.isSolved() ? '已还原' : '未还原', state.isSolved() ? 'solved' : 'idle');
+    return;
+  }
+
+  if (state.isSolved()) {
+    panel.setStatus('已还原', 'solved');
+    return;
+  }
+
+  solving = true;
+  collapseExplode();
+  animator.cancel();
+  view.clearHighlight();
+  clearPlan();
+  history.length = 0;
+  panel.setMoves(history);
+
+  const snapshot = state.clone();
+
+  let cancelled = false;
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    solver4.cancel();
+  };
+  cancelPendingSolve = cancel;
+
+  try {
+    panel.setStatus('四阶对比求解中…（Esc 取消）', 'busy');
+    // Same reduction (centres → wings → parity); only the 3x3 finish differs.
+    const twoPhase = await solver4.solve(snapshot, { finish: 'kociemba' });
+    if (cancelled) return;
+    const layer = await solver4.solve(snapshot, { finish: 'layer' });
+    if (cancelled) return;
+
+    comparison.start(
+      {
+        name: '降阶 + 层先收尾',
+        detail: `${layer.moves.length} 步 · ${layer.elapsedMs.toFixed(0)}ms`,
+        from: snapshot,
+        moves: layer.moves.map(parseMove4),
+      },
+      {
+        name: '降阶 + 两阶段收尾',
+        detail: `${twoPhase.moves.length} 步 · ${twoPhase.elapsedMs.toFixed(0)}ms`,
+        from: snapshot,
+        moves: twoPhase.moves.map(parseMove4),
+      },
+      solutionSpeed(),
+    );
+
+    compareKey = '';
+    compareReported = false;
+    cameraTween.cancel(camera);
+    widenForCompare();
+    panel.setCompare(comparison.progress);
+    panel.setStatus(`对比：${layer.moves.length} 步 vs ${twoPhase.moves.length} 步`, 'busy');
+  } catch (error) {
+    if (cancelled) {
+      const solved = state.isSolved();
+      panel.setStatus(solved ? '已还原' : '已取消求解', solved ? 'solved' : 'idle');
+    } else {
+      console.error(error);
+      panel.setStatus('对比失败', 'busy');
+    }
+  } finally {
+    if (cancelPendingSolve === cancel) cancelPendingSolve = null;
+    solving = false;
+  }
+}
+
+function exitCompare(): void {
+  if (!comparison.active) return;
+  comparison.stop();
+  view.clearHighlight();
+  panel.setCompare(null);
+  compareKey = '';
+  compareReported = false;
+  restoreAfterCompare();
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+
+/** Jumps both comparison cubes to their solved state without waiting out the replay. */
+function finishCompare(): void {
+  if (!comparison.active) return;
+  comparison.skipToEnd();
+  const progress = comparison.progress;
+  compareKey = `${progress.left.cursor}/${progress.right.cursor}`;
+  compareReported = true;
+  panel.setCompare(progress);
+  panel.setStatus(`对比完成：${progress.left.total} 步 vs ${progress.right.total} 步`, 'solved');
+}
+
 function canTurn(): boolean {
-  return !solving;
+  return !solving && !comparison.active;
 }
 
 /** Set while a double press is being completed by its second quarter turn. */
@@ -628,9 +800,12 @@ bindKeyboard({
   onToggleHelp: () => toggleHelp(),
   onEscape: () => handleEscape(),
   onSolve: () => {
+    if (comparison.active) return;
     void solve();
   },
-  onCompare: () => panel.setStatus('对比模式仅支持三阶；四阶使用降阶法求解', 'idle'),
+  onCompare: () => {
+    void startCompare();
+  },
   onExplode: () => toggleExplode(),
 });
 
@@ -652,20 +827,40 @@ renderer.setAnimationLoop((timestamp) => {
   const rawDelta = timer.getDelta();
   const delta = Math.min(rawDelta, 0.05);
 
-  animator.update(delta);
-  cameraTween.update(camera, delta);
+  if (comparison.active) {
+    comparison.update(delta);
+    controls.update();
+    comparison.render(renderer, camera);
+    const progress = comparison.progress;
+    const key = `${progress.left.cursor}/${progress.right.cursor}`;
+    if (key !== compareKey) {
+      compareKey = key;
+      panel.setCompare(progress);
+    }
 
-  if (solving || animator.isBusy) view.clearHighlight();
-  view.update(delta);
+    if (comparison.finished && !compareReported) {
+      compareReported = true;
+      panel.setStatus(
+        `对比完成：${progress.left.total} 步 vs ${progress.right.total} 步`,
+        'solved',
+      );
+    }
+  } else {
+    animator.update(delta);
+    cameraTween.update(camera, delta);
 
-  if (!animator.isBusy && view.explode !== explodeTarget) {
-    const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
-    view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
-    view.sync();
+    if (solving || animator.isBusy) view.clearHighlight();
+    view.update(delta);
+
+    if (!animator.isBusy && view.explode !== explodeTarget) {
+      const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
+      view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
+      view.sync();
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
   }
-
-  controls.update();
-  renderer.render(scene, camera);
 
   const { calls, triangles } = renderer.info.render;
   frameStats.sample(rawDelta, calls, triangles);
@@ -705,6 +900,10 @@ if (import.meta.env.DEV) {
     renderer,
     scene,
     inspector,
+    comparison,
+    startCompare: () => startCompare(),
+    exitCompare: () => exitCompare(),
+    finishCompare: () => finishCompare(),
     startSolve: () => solve(),
     applyMovesNow: (text: string) => {
       animator.cancel();

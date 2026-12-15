@@ -77,7 +77,7 @@
         <div><dt>Enter</dt><dd>求解</dd></div>
         <div><dt>V</dt><dd>切换视角</dd></div>
         <div><dt>B</dt><dd>爆炸视图</dd></div>
-        <div data-size-only="3"><dt>X</dt><dd>双解法同屏对比</dd></div>
+        <div><dt>X</dt><dd>双解法同屏对比</dd></div>
         <div><dt>Esc</dt><dd>取消求解 / 暂停回放 / 关闭弹窗</dd></div>
         <div><dt>?</dt><dd>收起本卡片</dd></div>
       </dl>
@@ -85,7 +85,8 @@
         四阶：左键拖动贴纸所在的某一行 / 列，转动对应的一层（拖动内层贴纸可转内层）；
         鼠标悬停在贴纸上会高亮横、纵两个候选切片；面键 Q E W A S D 默认转外层，
         按 1 / 2 / 3 或「层」下拉切换外层 / 内层 / 双层；右键仍旋转视角。
-        求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）。工具卡可粘贴 96 位面片串导入状态，或复制带局面的链接。
+        求解为自研降阶法（中心块 → 棱块配对 → 三阶收尾）；底部「收尾」可选层先收尾 / 两阶段收尾，按 X 可并排对比两种收尾方法。
+        工具卡可粘贴 96 位面片串导入状态，或复制带局面的链接。
       </p>
     </aside>
 
@@ -148,7 +149,7 @@
         <button id="btn-solve" type="button" class="primary" title="求解当前局面并自动回放（Enter）">
           求解 <kbd>Enter</kbd>
         </button>
-        <button id="btn-compare" type="button" title="同一打乱下并排对比层先法与两阶段（X）">
+        <button id="btn-compare" type="button" title="同一打乱下并排对比两种还原方法（X）">
           对比 <kbd>X</kbd>
         </button>
         <button id="btn-compare-finish" type="button" title="立即跳到两边的还原状态">
