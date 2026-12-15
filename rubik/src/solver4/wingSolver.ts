@@ -202,26 +202,26 @@ export function solveWings4(input: Cube4State): WingSolution {
     if (j < 0) throw new Error('wing solver: piece for slot missing');
 
     // If k holds the piece that belongs in j, cycling j→i→k→j fixes both.
-    let k = -1;
+    // Gather every equally valid k and take the shortest conjugated macro.
+    const candidates: number[] = [];
     for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] === j && slot !== i && slot !== j) {
-        k = slot;
-        break;
-      }
+      if (q[slot] === j && slot !== i && slot !== j) candidates.push(slot);
     }
-    if (k < 0) {
+    if (candidates.length === 0) {
       // 2-cycle i<->j: bring in any other misplaced slot to keep the operation
       // even. Overall parity is even, so another misplaced slot must exist.
       for (let slot = 0; slot < q.length; slot++) {
-        if (slot !== i && slot !== j && q[slot] !== slot) {
-          k = slot;
-          break;
-        }
+        if (slot !== i && slot !== j && q[slot] !== slot) candidates.push(slot);
       }
     }
-    if (k < 0) throw new Error('wing solver: parity invariant broken');
+    if (candidates.length === 0) throw new Error('wing solver: parity invariant broken');
 
-    apply(setup.cycleMacro(j, i, k));
+    let bestMacro = setup.cycleMacro(j, i, candidates[0]);
+    for (let c = 1; c < candidates.length; c++) {
+      const macro = setup.cycleMacro(j, i, candidates[c]);
+      if (macro.length < bestMacro.length) bestMacro = macro;
+    }
+    apply(bestMacro);
   }
 
   if (!wingPairingSolved(work)) throw new Error('wing solver: pairing check failed');
