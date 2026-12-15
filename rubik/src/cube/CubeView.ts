@@ -3,6 +3,7 @@ import { createCubie, setBodyAoAmount } from './Cubie.ts';
 import type { CubieState, CubeState } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
 import type { StickerHighlight } from '../scene/highlight.ts';
+import { prefersReducedMotion } from '../scene/motion.ts';
 import type { StickerLayer } from './turnPick.ts';
 
 /** One sticker's highlight uniform, tagged with the piece it belongs to. */
@@ -144,7 +145,7 @@ export class CubeView {
       amount.value = settled ? want : next;
       if (!settled) moving = true;
 
-      if (amount.value > 0 || moving) time.value += deltaSeconds;
+      if ((amount.value > 0 || moving) && !prefersReducedMotion()) time.value += deltaSeconds;
     }
 
     this.highlightIdle = !moving && this.highlighted === null;

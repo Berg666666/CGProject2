@@ -4,6 +4,7 @@ import type { CubieStateN, CubeNState } from './CubeNState.ts';
 import type { SliceHighlightN } from './turnPickN.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
 import type { StickerHighlight } from '../scene/highlight.ts';
+import { prefersReducedMotion } from '../scene/motion.ts';
 
 interface StickerSlot {
   cubieIndex: number;
@@ -113,7 +114,7 @@ export class CubeNView {
       amount.value = settled ? want : next;
       if (!settled) moving = true;
 
-      if (amount.value > 0 || moving) time.value += deltaSeconds;
+      if ((amount.value > 0 || moving) && !prefersReducedMotion()) time.value += deltaSeconds;
     }
 
     this.highlightIdle = !moving && this.highlighted.length === 0;

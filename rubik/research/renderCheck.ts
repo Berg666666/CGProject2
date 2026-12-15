@@ -252,6 +252,10 @@ export function checkDesktopShadow(
 
   const pixels = new Uint8Array(width * height * 4);
   const grab = (): Uint8Array => {
+    // The app now refreshes the shadow map only when geometry changes; this
+    // check toggles cube visibility between grabs, so force a refresh each
+    // time (the desk-only pass must not reuse the cube's shadow).
+    renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);

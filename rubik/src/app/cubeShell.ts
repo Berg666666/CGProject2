@@ -25,6 +25,8 @@ import { createInspector, type InspectMode } from '../scene/inspect.ts';
 import { mountLightingPreset, setupLighting } from '../scene/lighting.ts';
 import { createRenderer, createScene } from '../scene/renderer.ts';
 import { mountStats } from '../scene/stats.ts';
+import { prefersReducedMotion } from '../scene/motion.ts';
+import { AdaptivePixelRatio } from '../scene/quality.ts';
 import {
   mountPanel,
   type Panel,
@@ -242,10 +244,25 @@ export function createCubeApp<
   // renders it again; with the default auto-reset `info.render.calls` would
   // only describe the last of those passes. Reset by hand once per frame.
   renderer.info.autoReset = false;
+  // The shadow map only depends on geometry and the light, not on the camera,
+  // so re-rendering it every idle frame wastes a full pass over every caster.
+  // It is refreshed whenever the cube syncs, during animations and while the
+  // comparison is running instead.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  const params = new URLSearchParams(location.search);
+  const quality = new AdaptivePixelRatio(renderer, !params.has('check') && params.get('quality') !== 'off');
 
   const state = config.createState();
   const view = config.createView(state);
   scene.add(view.group);
+  // Every view mutation goes through `sync`; marking the shadow map dirty here
+  // covers turns, seeks, imports, resets and the dev render checks alike.
+  const syncView = view.sync.bind(view);
+  view.sync = () => {
+    syncView();
+    renderer.shadowMap.needsUpdate = true;
+  };
 
   const animator = config.createAnimator(state, view);
   const history: string[] = [];
@@ -905,7 +922,7 @@ export function createCubeApp<
     const distance = offset.length();
     if (distance < minDistance) offset.multiplyScalar(minDistance / distance);
     const target = ORBIT_TARGET.clone().add(offset);
-    cameraTween.start(camera, target);
+    cameraTween.start(camera, target, prefersReducedMotion() ? 0 : 700);
   }
 
   /**
@@ -1032,11 +1049,10 @@ export function createCubeApp<
     camera.aspect = window.innerWidth / window.innerHeight;
     ensureCameraFits(camera, camera.aspect);
     camera.updateProjectionMatrix();
-    // Re-read the pixel ratio too: moving the window to another monitor or
-    // zooming the page changes it, and a stale value renders either blurry or
-    // needlessly expensive.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    // Re-read the device pixel ratio too: moving the window to another monitor
+    // or zooming the page changes it, and a stale value renders either blurry
+    // or needlessly expensive. `apply` keeps the adaptive cap intact.
+    quality.apply();
   });
 
   const timer = new THREE.Timer();
@@ -1044,7 +1060,7 @@ export function createCubeApp<
 
   let revealed = false;
 
-  renderer.setAnimationLoop((timestamp) => {
+  const renderFrame = (timestamp: number) => {
     timer.update(timestamp);
     // The raw delta feeds the stats HUD; the simulation clamps it so a long tab
     // switch cannot teleport an animation.
@@ -1054,6 +1070,9 @@ export function createCubeApp<
     if (comparison.active) {
       comparison.update(delta);
       controls.update();
+      // The comparison cubes are separate views; refresh the shadow map while
+      // they are moving so their shadows track the turns.
+      renderer.shadowMap.needsUpdate = true;
       comparison.render(renderer, camera);
       const progress = comparison.progress;
       const key = `${progress.left.cursor}/${progress.right.cursor}`;
@@ -1082,10 +1101,18 @@ export function createCubeApp<
       // Explode is eased in the render loop rather than inside the view, so the
       // view stays a pure mirror of the logical state.
       if (!animator.isBusy && view.explode !== explodeTarget) {
-        const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
-        view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
+        if (prefersReducedMotion()) {
+          view.explode = explodeTarget;
+        } else {
+          const next = view.explode + (explodeTarget - view.explode) * Math.min(1, delta * 5.5);
+          view.explode = Math.abs(next - explodeTarget) < 0.003 ? explodeTarget : next;
+        }
         view.sync();
       }
+
+      // TurnAnimator moves the meshes directly between sync points, so the
+      // shadow map has to refresh every frame while a turn is in flight.
+      if (animator.isBusy) renderer.shadowMap.needsUpdate = true;
 
       controls.update();
       renderer.render(scene, camera);
@@ -1094,6 +1121,7 @@ export function createCubeApp<
     const { calls, triangles } = renderer.info.render;
     frameStats.sample(rawDelta, calls, triangles);
     renderer.info.reset();
+    quality.sample(rawDelta);
 
     // Reveal only after a frame has actually been rendered, so the fade-in never
     // exposes an empty canvas or a half-populated HUD.
@@ -1101,6 +1129,24 @@ export function createCubeApp<
       revealed = true;
       document.documentElement.classList.add('is-ready');
     }
+  };
+
+  renderer.setAnimationLoop(renderFrame);
+
+  // Losing the GPU context (driver reset, tab eviction) stops the animation
+  // loop; without these handlers the page would stay frozen on a black canvas.
+  // Three.js re-initialises its GL state on restore, and the next frame's
+  // shadow refresh brings the scene back.
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    renderer.setAnimationLoop(null);
+    panel.setStatus('WebGL 上下文丢失，正在尝试恢复…', 'busy');
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setAnimationLoop(renderFrame);
+    const solved = state.isSolved();
+    panel.setStatus(solved ? '渲染已恢复 · 已还原' : '渲染已恢复', solved ? 'solved' : 'idle');
   });
 
   panel.setStatus('已还原', 'solved');

@@ -66,6 +66,10 @@ export class CameraTween {
     this.to.copy(target);
     this.elapsed = 0;
     this.duration = ms;
+    if (ms <= 0) {
+      camera.position.copy(target);
+      this.duration = 0;
+    }
   }
 
   update(camera: THREE.PerspectiveCamera, deltaSeconds: number): void {
