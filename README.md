@@ -17,7 +17,8 @@
 - **拖拽转层**：左键拖拽贴纸转动该层，右键拖拽旋转视角，完全基于射线拾取与几何推导。就近优先选面：拖在贴纸缝隙（黑色本体）上也照样转对应那一面，而不是穿到背面去。
 - **悬停高亮**：指针停在贴纸上，这一拖会转的**整层**亮起蓝色描边并轻微呼吸（三阶为对应面层；四/五阶为横 / 纵两个候选切片；五阶固定中心则点亮外层）。`onBeforeCompile` 注入描边、正面掩码与呼吸，贴纸材质共用一份 program。
 - **阴影与自遮挡**：PCSS 接触硬化阴影（遮挡体搜索 + 半影随遮挡距离变宽 + Vogel 圆盘滤波，注入在 `shadowmap_pars_fragment`）；26 块之间的缝隙用按块烘焙的顶点 AO 压暗（半球射线积分 + 圆角盒 SDF，只在间接光项相乘）；贴纸各向异性高光。三处都是自写 GLSL，且都有像素级自检。
-- **帧率 HUD**：左上角常驻 `60 fps · 16.7 ms · 108 draws`，包含每帧绘制调用数与窗口内最慢一帧，性能不再是口头承诺。
+- **帧率 HUD 与自适应画质**：左上角常驻 `60 fps · 16.7 ms · 82 draws`（三阶静止；四阶 154 / 五阶 250，转动时因刷新阴影贴图略增），包含每帧绘制调用数与窗口内最慢一帧。阴影贴图只在几何变化时重绘；持续低于 40 fps 时自动把像素比逐级降到 1（`?quality=off` 可关闭）。
+- **健壮性**：WebGL2 初始化失败时给出可读提示；运行中丢失/恢复 WebGL 上下文会暂停并恢复渲染循环；Worker 协议类型由客户端与 Worker 共用一份定义（`src/worker/protocol.ts`）。
 - **回放控制**：`⏮ ‹ ▶/⏸ › ⏭` 加键盘单步；解完之后时间轴不消失，步骤条按算法阶段着色（层先法 7 段、两阶段「进入 G1 / G1 内收尾」）；回放中手动转层即接管，剩余步骤立刻丢弃。
 - **渲染分解**：一键切换「仅直接光 / 仅 IBL / 无阴影 / 法线」，把最终画面拆成渲染方程的每一项。
 - **状态可导入、可分享**：粘贴 54/96/150 位面片串即可载入状态（三阶含角块朝向、棱块朝向、置换奇偶性三重校验；四/五阶校验长度、颜色计数、固定中心与角块朝向），状态同步到 `#state=…`，一键复制链接即可把当前局面分享给别人。
@@ -63,11 +64,12 @@ npm run evaluate   # 三阶求解器批量评测，输出 markdown 表 + JSON（
 npm run evaluate4  # 四阶求解器批量评测，输出 markdown 表 + JSON
 npm run evaluate5  # 五阶求解器批量评测，输出 markdown 表 + JSON
 npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Playwright Chromium 或本机 Edge/Chrome）
+npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶的打乱→求解→对比→导入→窄屏→上下文丢失恢复
 ```
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
-推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(20) → stress5(10) → build`，并行跑一个无头 Chromium 的 `check:browser` job（`?check` / `?size=4&check` / `?size=5&check`，断言状态栏通过且无 console error），两者都通过后把构建产物发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 的 `GITHUB_PAGES` 切换 `/<repo>/` base；私有仓库自动跳过部署）。
+推送到 `main` 由 GitHub Actions 跑 `typecheck → check → stress(40) → stress4(20) → stress5(10) → build`，并行跑一个无头 Chromium 的 `render-check` job（先跑 `check:browser`：`?check` / `?size=4&check` / `?size=5&check` 渲染自检；再跑 `check:interactions`：真实 UI 交互冒烟与 WebGL 上下文丢失/恢复），两者都通过后把构建产物发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 的 `GITHUB_PAGES` 切换 `/<repo>/` base；私有仓库自动跳过部署）。
 
 ## 操作
 
@@ -100,6 +102,7 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
 | `?light=studio` / `?light=warm` / `?light=cool` | 首次加载时选中影棚 / 暖阳 / 冷夜光照预设 |
 | `#state=<面片串>` | 直接恢复局面：三阶 54 位、四阶 96 位、五阶 150 位 `URFDLB` 面片串；`复制链接` 会生成此格式 |
 | `?nopcss` | 关闭 PCSS 补丁做 A/B 对比（仅开发调试） |
+| `?quality=off` | 关闭低帧率时的自适应像素比降级 |
 | `?check` | 开发模式下运行渲染自检：三阶 `?check`、四阶 `?size=4&check`、五阶 `?size=5&check` |
 
 ## 实测数据
@@ -121,8 +124,8 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
 
 | 阶数 | 命令 | 样本 | 平均 / 最长步数 | 失败 |
 |---|---|---|---|---|
-| 四阶 | `npm run evaluate4 -- 100` | 100 个 40 步打乱 | 349.9 / 395 | 0 |
-| 五阶 | `npm run evaluate5 -- 20` | 20 个 60 步打乱 | 518.85 / 641 | 0 |
+| 四阶 | `npm run evaluate4 -- 100` | 100 个 40 步打乱 | 349.5 / 395 | 0 |
+| 五阶 | `npm run evaluate5 -- 20` | 20 个 60 步打乱 | 517.05 / 640 | 0 |
 
 剪枝表合计 8.5 MB，构建约 0.65 s，跑在 Web Worker 里，主线程不掉帧。
 
@@ -158,6 +161,7 @@ npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Play
 - **渲染可验证**：离屏渲染六个面、回读像素、按色相分类，与 `toFacelets()` 逐格比对，保证"看到的颜色"与"求解器读到的状态"一致；另有检查把四帧像素做差，断言魔方的影子真的落在虚拟桌面上且带可测的半影，两项差分分别断言悬停描边真的画出来了（且只覆盖 9 块）、烘焙 AO 真的压暗了缝隙。
 - **面片串双向且受检**：三阶 `fromFacelets` 反解状态并校验角块朝向和、棱块朝向和、置换奇偶性；四/五阶 `cubeN/codecN.ts` 用 24 个正旋转逐块匹配并校验长度、颜色计数、固定中心与角块朝向和；非法输入被拒绝并给出原因，而不是让求解器在深搜里崩掉。
 - **渲染参数可切换且可验证**：光照预设只改 PMREM 环境贴图旋转与灯组配色；渲染分解逐项关闭直接光 / IBL / 阴影 / 材质；爆炸时烘焙 AO 随分离淡出、合拢恢复。`?check` 的像素级自检覆盖六面颜色、桌面 PCSS 投影与半影、悬停高亮与烘焙 AO。
+- **性能与降级**：阴影贴图按需刷新（仅在 `view.sync` 与转动动画期间重绘），静止帧绘制调用 3×3 82 / 4×4 154 / 5×5 250；帧时间窗持续低于 40 fps 时自动降低像素比；JS 侧尊重 `prefers-reduced-motion`（视角切换与爆炸不再缓动、悬停描边不呼吸）。
 
 更多实现细节、踩坑记录与答辩要点见 [项目方案.md](项目方案.md) 和 [rubik/README.md](rubik/README.md)。
 
