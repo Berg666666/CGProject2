@@ -26,6 +26,9 @@ import {
 
 export const MAX_COORD = 3;
 
+/** Rendered spacing of one cubie in view units (matches the 3x3 bounding box). */
+export const PITCH_4 = 1.48 / 1.98;
+
 /** Slice selector for a 4x4 move: outer layer, adjacent inner slice, or both. */
 export type Slice4 = 'outer' | 'inner' | 'wide';
 
