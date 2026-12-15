@@ -47,7 +47,7 @@ npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluatio
 
 评测是可复现的：打乱序列来自可注入的种子随机数，默认种子 `539365921`，`npm run evaluate -- 800 --seed 42` 换种子即可得到另一组同样可复现的样本。
 
-持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(10, 固定种子) → stress5(5, 固定种子) → build`；仓库公开并在 Settings → Pages 将 Source 设为 **GitHub Actions** 后，`main` 上的构建产物会以 `/<repo>/` 为 base 发布到 GitHub Pages（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
+持续集成：推送到 `main` 或开 PR 时，GitHub Actions 依次跑 `typecheck → check（三阶+四阶+五阶） → stress(40, 固定种子) → stress4(10, 固定种子) → stress5(5, 固定种子) → build`；`main` 上的构建产物会以 `/<repo>/` 为 base 发布到 GitHub Pages：<https://berg666666.github.io/CGProject2/>（`vite.config.ts` 用 `GITHUB_PAGES` 切换 base，本地与 CI 共用一份配置；私有仓库自动跳过部署）。
 
 `tsconfig.json` 打开 `strict`，`tsconfig.research.json` 把 `research/` 也纳入类型检查——自检脚本以前只靠 Node 擦除类型运行，断掉的导入不会被发现。
 
