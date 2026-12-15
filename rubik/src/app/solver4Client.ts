@@ -7,14 +7,22 @@
  */
 import type { Cube4State } from '../cube4/Cube4State.ts';
 
+export type Solver4Finish = 'kociemba' | 'layer';
+
 export interface Solve4ClientResult {
   moves: string[];
   stages: { name: string; moves: number }[];
   ollParity: boolean;
   pllParity: boolean;
+  finish: Solver4Finish;
   elapsedMs: number;
   /** Time spent building tables during this request; 0 when pre-warmed. */
   tableMs: number;
+}
+
+export interface Solve4Options {
+  finish?: Solver4Finish;
+  timeoutMs?: number;
 }
 
 export interface Solver4ReadyStats {
@@ -30,6 +38,7 @@ type WorkerMessage =
       stages: { name: string; moves: number }[];
       ollParity: boolean;
       pllParity: boolean;
+      finish?: Solver4Finish;
       elapsedMs: number;
       tableMs: number;
     }
@@ -66,9 +75,10 @@ export class Solver4Client {
     this.ensureWorker();
   }
 
-  solve(state: Cube4State, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Solve4ClientResult> {
+  solve(state: Cube4State, options: Solve4Options = {}): Promise<Solve4ClientResult> {
     const worker = this.ensureWorker();
     const id = this.nextId++;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
     return new Promise<Solve4ClientResult>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -78,7 +88,7 @@ export class Solver4Client {
       }, timeoutMs);
 
       this.pending.set(id, { resolve, reject, timer });
-      worker.postMessage({ type: 'solve', id, snapshot: state.toSnapshot() });
+      worker.postMessage({ type: 'solve', id, snapshot: state.toSnapshot(), finish: options.finish });
     });
   }
 
@@ -141,6 +151,7 @@ export class Solver4Client {
       stages: message.stages,
       ollParity: message.ollParity,
       pllParity: message.pllParity,
+      finish: message.finish ?? 'kociemba',
       elapsedMs: message.elapsedMs,
       tableMs: message.tableMs,
     });

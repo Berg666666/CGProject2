@@ -7,7 +7,7 @@
 import { Cube5State, formatMoves5 } from '../cubeN/Cube5State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
 import { centerTTable, centerXTable } from '../solverN/center5.ts';
-import { solve5 } from '../solverN/solve5.ts';
+import { solve5, type Finish5 } from '../solverN/solve5.ts';
 import { wingTable5 } from '../solverN/wing5.ts';
 
 interface PrepareMessage {
@@ -18,6 +18,7 @@ interface Solve5Message {
   type: 'solve';
   id: number;
   snapshot: { pos: number[]; rot: number[] };
+  finish?: Finish5;
 }
 
 type Incoming = PrepareMessage | Solve5Message;
@@ -60,12 +61,13 @@ ctx.onmessage = (event) => {
     ensureTables();
     const tableMs = wasReady ? 0 : performance.now() - tableStart;
     const state = Cube5State.fromSnapshot5(data.snapshot);
-    const result = solve5(state);
+    const result = solve5(state, { finish: data.finish });
     ctx.postMessage({
       type: 'solved',
       id: data.id,
       moves: formatMoves5(result.moves).split(' ').filter(Boolean),
       stages: result.stages,
+      finish: result.finish,
       elapsedMs: result.elapsedMs,
       tableMs,
     });
