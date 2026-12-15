@@ -22,7 +22,7 @@
 | M12 | 四阶 4×4 模式：整数状态模型、降阶法求解器、Worker 预热、AO 与渲染自检 | 完成 |
 | M13 | 五阶 5×5 模式：通用 N×N 状态/视图/渲染、降阶法（T/X 中心 + 棱配对 + 奇偶修正）、Worker 与自检 | 完成 |
 | M14 | 四/五阶状态导入与分享链接（`codecN`）、光照预设（影棚 / 暖阳 / 冷夜）、爆炸视图 AO 淡出、界面提示与文档同步 | 完成 |
-| M15 | 四/五阶多还原方法：降阶后可选层先收尾 / 两阶段收尾（`finish` 选项）、`ComparisonN` 分屏对比与「收尾」下拉选择 | 完成 |
+| M15 | 四/五阶多还原方法：降阶后可选层先收尾 / 两阶段收尾（`finish` 选项）、`Comparison` 分屏对比与「收尾」下拉选择 | 完成 |
 
 ## 快速开始
 
@@ -64,7 +64,7 @@ npm run check:interactions  # 无头浏览器交互冒烟测试（求解/对比/
   3. **奇偶修正**：用降阶后 54 位面片串调用三阶合法性检验，自动识别并修正 OLL 奇偶（`2R2 B2 U2 ...`）与 PLL 奇偶（`2R2 U2 2R2 Uw2 2R2 Uw2`）。
   4. **三阶收尾**：把成对棱、角和中心采样为 3×3 面片串，复用现有 `solveLayerByLayer`（层先法收尾）或 `solveKociemba`（两阶段收尾），由底部「收尾」下拉选择，默认两阶段。
   求解运行在独立 Worker（`solver4.worker.ts`，页面加载后会预热建表），Esc 可取消，结果按阶段着色显示在时间轴上；跨阶段相邻同面转动会再合并一次，并利用对面通勤（R/L、U/D、F/B 作用于不相交的层）消去 `R L R' → L` 一类跨步冗余（合并后回放校验通过才采用）。随机 40 步打乱平均约 350 步（`npm run evaluate4 -- 100`：362.9 → 349.9 → 349.5 步，中心块/棱块阶段优先选择最短共轭宏，最新一次为同面/对面通勤化简）。
-- **多方法选择与对比**：底部「收尾」下拉在层先收尾 / 两阶段收尾之间切换（默认两阶段收尾）；按 `X` 或点「对比」用同一打乱并排回放两种收尾方法（左「降阶 + 层先收尾」，右「降阶 + 两阶段收尾」），支持 `跳到结束` 与 `Esc` 退出，逻辑由通用 `app/compareN.ts` 的 `ComparisonN` 承载。
+- **多方法选择与对比**：底部「收尾」下拉在层先收尾 / 两阶段收尾之间切换（默认两阶段收尾）；按 `X` 或点「对比」用同一打乱并排回放两种收尾方法（左「降阶 + 层先收尾」，右「降阶 + 两阶段收尾」），支持 `跳到结束` 与 `Esc` 退出，逻辑由通用 `app/compare.ts` 的 `Comparison` 承载。
 - **交互与渲染**：左键在某张贴纸上拖动，拖动方向决定绕哪条面内轴转动，命中块在该轴上的坐标决定转外层还是内层（例如在前表面横拖，会转你抓到的那一行）；命中黑色缝隙时按「最近可见面」选面，不会穿透到背面。面键 `Q E W A S D` 默认转外层，按 `1 / 2 / 3` 或底部「层」下拉切换外层 / 内层 / 双层。右键仍旋转视角；`R` 打乱（40 步外层/双层）、`F` 复位、`B` 爆炸、`V` 视角、`Enter` 求解，其余回放键与三阶一致。四阶本体同样带按块烘焙的顶点 AO（参数化到 4×4 栅格），只在间接光项相乘。
 - **状态导入 / 分享**：工具卡的「导入状态」与「复制链接」在四阶同样可用；粘贴 96 位 URFDLB 面片串（每面 16 格）经 `cubeN/codecN.ts` 校验长度、颜色计数、块可放置性与角块朝向和后载入；状态同步到 `#state=<96 位>`，刷新或分享链接即恢复。
 - **自检**：`npm run check` 同时跑三阶与四阶自检；`npm run check4` 单独运行 `research/verify4.ts`（移动群阶与三阶投影一致、记法、基础宏、OLL/PLL 奇偶、化简等价、拖拽几何、悬停候选切片、缝隙选面、AO 场、20+1 个随机/深打乱求解回放、面片串双向解码与错误码、Worker 客户端生命周期）。开发模式下打开 `?size=4&check` 会离屏渲染已还原态与随机打乱态的四阶六面并逐格比对颜色与 `toFacelets()`，并复用三阶的渲染检查验证四阶的烘焙 AO、桌面 PCSS 投影与悬停高亮（两个切片共 28 块）。
@@ -74,13 +74,13 @@ npm run check:interactions  # 无头浏览器交互冒烟测试（求解/对比/
 页面顶部增加 `五阶 5×5`，或直接访问 `?size=5`；与四阶共用同一套渲染、光照、HUD、时间轴与键盘交互。
 
 - **通用 N×N 基础设施**（`src/cubeN/`）：`CubeNState` 以整数网格描述任意 N≥4 的魔方，支持外层 `R`、内层 `2R`、双层 `Rw`；`CubieN` / `CubeNView` / `TurnAnimatorN` 负责几何、共享 PBR 材质、按块烘焙 AO 与悬停高亮；`turnPickN` / `dragTurnN` 负责拖拽切片与固定中心的外层转动。
-- **与 `cube4/` / `solver4/` 并存说明**：四阶仍保留早期专用的 `cube4/` 与 `solver4/`（奇偶修正、翼配对与视图逻辑已经过 100 样本评测与压测验证，迁移风险大于收益），五阶使用通用的 `cubeN/` 与 `solverN/`。为防止两条路径分叉，`verify4.ts` 第 [11] 组用固定种子的 50 条随机 4×4 序列逐项比对 `Cube4State` 与 `CubeNState(4)` 的面片串、逐块位置/朝向、记法往返与 `codecN` 解码结果，任何一侧改动导致行为不一致都会让 `npm run check` 失败。
+- **与 `cube4/` / `solver4/` 说明**：四阶的模型、视图、动画器、拖拽切片与烘焙 AO 已全部并入通用的 `cubeN/`，`cube4/` 只剩 `Cube4State`（`CubeNState(4)` 子类）与 4×4 命名/常量别名；`solver4/` 仍是四阶专用降阶求解器（奇偶修正与翼配对宏针对 4×4 语义）。为防止两条路径分叉，`verify4.ts` 第 [11] 组用固定种子的 50 条随机 4×4 序列逐项比对 `Cube4State` 与 `CubeNState(4)` 的面片串、逐块位置/朝向、记法往返与 `codecN` 解码结果。
 - **降阶法求解器**（`src/solverN/`）：
   1. **中心块**：T 中心（`4,2,0` 轨道）与 X 中心（`4,2,2` 轨道）分别用 24 槽位三元组 BFS 共轭三循环宏归位；X 中心使用 10 步纯三循环 `2U 2R 2U' 2R' D' 2R 2U 2R' 2U' D`，不破坏 T 中心、棱、中棱与角块。
   2. **棱块配对**：24 个棱块（`4,4,2`）使用与四阶相同的中心安全三循环宏；按每个位置中棱（`4,4,0`）的实际朝向锁定唯一颜色匹配目标，若相对置换为奇偶则先做一次 `2R` 并重解中心块翻转奇偶，再贪心三循环排序。
   3. **三阶收尾**：采样角块、中棱与固定中心为 3×3 面片串，复用 `solveLayerByLayer`（层先法收尾）或 `solveKociemba`（两阶段收尾），由底部「收尾」下拉选择，默认两阶段。
   求解在 `solver5.worker.ts` 中运行，支持 Esc 取消与预热；结果按「中心块 / 棱块配对 / 层先法收尾 | 两阶段收尾」阶段着色回放。
-- **多方法选择与对比**：与四阶共用 `ComparisonN` 与「收尾」下拉；按 `X` 并排回放「降阶 + 层先收尾」与「降阶 + 两阶段收尾」，`跳到结束` / `Esc` 行为与四阶一致。
+- **多方法选择与对比**：与四阶共用 `Comparison` 与「收尾」下拉；按 `X` 并排回放「降阶 + 层先收尾」与「降阶 + 两阶段收尾」，`跳到结束` / `Esc` 行为与四阶一致。
 - **状态导入 / 分享**：与四阶共用 `cubeN/codecN.ts`，接受 150 位 URFDLB 面片串（每面 25 格），额外校验五阶固定中心块颜色；状态同步到 `#state=<150 位>`。
 - **自检**：`npm run check5`、`npm run stress5`、`npm run evaluate5`；开发模式下 `?size=5&check` 会验证五阶六面颜色、悬停高亮（两个切片共 45 块）、烘焙 AO 与桌面投影；`verify5.ts` 另含面片串解码与错误码用例。
 
@@ -281,13 +281,12 @@ src/
     CubeView.ts        CubeState -> 场景对象
     TurnAnimator.ts    串行播放层转动（四元数 + 缓动）
     turnPick.ts        拖拽 -> 转动（纯几何 + 屏幕判据，可单测）
-  cube4/     4x4 状态与视图：整数网格 {-3,-1,1,3}³，56 块
-    Cube4State.ts      4x4 状态、外层/内层/双层转动、96 位面片编码
-    Cubie4.ts          4x4 单块几何与共享 PBR 材质
-    Cube4View.ts       Cube4State -> 场景对象
-    TurnAnimator4.ts   4x4 转动动画
-    turnPick4.ts       拖拽 -> 切片转动（行列判定与缝隙最近面）
-    aoField4.ts        4x4 按块烘焙 AO 场
+  cube4/     4x4 薄别名：全部复用 cubeN 的实现，只保留 4x4 命名与常量
+    Cube4State.ts      CubeNState(4) 子类 + 4x4 记法/面片常量（56 块，{-3,-1,1,3}³）
+    Cube4View.ts       CubeNView 子类
+    TurnAnimator4.ts   TurnAnimatorN 子类
+    turnPick4.ts       切片判定别名（hoverSlices4 / resolveSliceTurn4 / nearestSticker4）
+    aoField4.ts        4x4 烘焙 AO 别名（aoAt4 / evaluateAoAt4 / CANONICAL_HOME4）
   solver/    3x3 求解器：与渲染完全解耦
     fastCube.ts        紧凑状态（置换 + 朝向四张定长数组）与移动表
     searchFast.ts      单步迭代加深 + 宏序列搜索
@@ -326,19 +325,20 @@ src/
     bakeAo.ts          把 aoField 写成每块本体的顶点属性，并注入间接光项（可随爆炸淡出）
     materials.ts       3x3 / 4x4 / 5x5 共享的塑料本体与贴纸 PBR 材质
     stats.ts           帧时 / 绘制调用的平滑统计
+    quality.ts         低帧率时按 0.25 步长降像素比（?quality=off 可关）
+    motion.ts          prefers-reduced-motion 的统一读取
     camera.ts          PerspectiveCamera + OrbitControls（右键旋转，左键留给魔方）
   app/
     cubeShell.ts       三/四/五阶共用外壳：回放状态机、时间轴、状态链接、导入弹窗、对比镜头、键盘与渲染循环
     nativeMode.ts      四/五阶共用装配：收尾下拉、层级切换、Worker 求解与对比、渲染自检入口
     scramble.ts        WCA 风格随机打乱（3x3）
-    scramble4.ts       4x4 打乱
-    input.ts           键盘绑定（不抢表单控件的按键）
+    scramble4.ts       4x4 打乱（randomScrambleN(4, 40 步) 的薄封装）
+    input.ts           键盘绑定（不抢表单控件与聚焦按钮的按键）
     keymap.ts          键位映射：纯函数，可在 Node 里单测
     dragTurn.ts        3x3 拖拽转层的指针事件与拾取
-    dragTurn4.ts       4x4 拖拽切片与悬停
+    dragTurn4.ts       4x4 拖拽切片别名（bindDragTurnN）
     dragTurnN.ts       N×N 拖拽切片与悬停
-    compare.ts         三阶双解法同屏对比（两只魔方 + 分屏渲染）
-    compareN.ts        通用 N×N 对比播放（4×4 / 5×5 共用，分屏 + 进度）
+    compare.ts         通用双解法同屏对比（3×3 / 4×4 / 5×5 共用，两只魔方 + 分屏渲染）
     twoPhaseClient.ts  3x3 两阶段 Worker 客户端（Promise 化、进度回调、失败重建）
     solver4Client.ts   4x4 Worker 客户端（预热、取消、超时重建）
     solver5Client.ts   5x5 Worker 客户端（预热、取消、超时重建）
@@ -360,7 +360,7 @@ research/
   verify4.ts           4x4 逻辑自检：移动群、宏、奇偶、拖拽、AO、20+1 个求解回放、层先收尾、面片解码、Worker 生命周期
   verify5.ts           5x5 逻辑自检：记法、宏、拖拽/悬停、求解回放、层先收尾、AO 场、面片解码、Worker 生命周期
   renderCheck.ts       渲染自检：离屏渲染六个面并回读像素 + 桌面投影（含半影）+ 高亮可见性 + 烘焙 AO
-  renderCheck4.ts      4x4 六面渲染与面片串逐格比对
+  renderCheck4.ts      4x4 六面比对（转发 checkRenderedFacesN）
   renderCheckN.ts      5x5 六面渲染与面片串逐格比对
   evaluate.ts          3x3 求解器评测：步数/耗时分布，输出 JSON 与 markdown 表（含运行环境）
   evaluate4.ts         4x4 求解器评测：步数/耗时/阶段分布与奇偶出现率
@@ -368,6 +368,8 @@ research/
   stress.ts            3x3 深打乱压测：两套求解器逐条回放校验，退出码即结论
   stress4.ts           4x4 深打乱压测
   stress5.ts           5x5 深打乱压测
+  browserCheck.ts      无头浏览器渲染自检（?check / ?size=4&check / ?size=5&check）
+  interactionCheck.ts  无头浏览器交互冒烟（三/四/五阶真实 UI 流程 + 上下文丢失恢复）
   rng.ts               可复现评测用的种子随机数（mulberry32）
 ```
 
