@@ -19,6 +19,7 @@ import {
   createControls,
   ensureCameraFits,
   framingDistance,
+  maxOrbitDistance,
 } from '../scene/camera.ts';
 import { createDesktop } from '../scene/desktop.ts';
 import { createInspector, type InspectMode } from '../scene/inspect.ts';
@@ -740,7 +741,12 @@ export function createCubeApp<
   function onHashChange(): void {
     if (!canTurn()) return;
     const value = hashState();
-    if (value === null) return;
+    if (value === null) {
+      // Removing the hash in the same tab means "no shared state": go back to
+      // the solved cube so the address and the picture stay in sync.
+      if (!state.isSolved()) loadState(config.createState(), '已还原');
+      return;
+    }
 
     try {
       const next = config.decodeFacelets(value);
@@ -986,7 +992,12 @@ export function createCubeApp<
     seek: (index) => seek(index),
     playPause: () => togglePlay(),
     step: (delta) => stepPlan(delta),
-    setInspect: (mode) => inspector.apply(mode as InspectMode),
+    setInspect: (mode) => {
+      inspector.apply(mode as InspectMode);
+      // Some modes change what is rendered into the shadow pass (or restore a
+      // light that casts); refresh the on-demand map so it can never be stale.
+      renderer.shadowMap.needsUpdate = true;
+    },
     importState: () => importFacelets(),
     share: () => shareState(),
     setSpeed: (speed) => {
@@ -1047,6 +1058,7 @@ export function createCubeApp<
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
+    controls.maxDistance = maxOrbitDistance(camera.aspect);
     ensureCameraFits(camera, camera.aspect);
     camera.updateProjectionMatrix();
     // Re-read the device pixel ratio too: moving the window to another monitor
