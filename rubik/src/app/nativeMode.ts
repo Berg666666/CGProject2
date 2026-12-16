@@ -213,9 +213,10 @@ export function createNativeCubeApp<
       }
       window.addEventListener('keydown', (event) => {
         if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+        if (!app.canTurn()) return;
         const target = event.target as HTMLElement | null;
         const tag = target?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
         const map: Record<string, SliceMode> = { '1': 'outer', '2': 'inner', '3': 'wide' };
         const mode = map[event.key];
         if (!mode) return;
