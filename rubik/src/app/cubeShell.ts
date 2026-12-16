@@ -967,10 +967,13 @@ export function createCubeApp<
   }
 
   function applyMovesNow(moves: readonly M[]): void {
+    collapseExplode();
     animator.cancel();
     clearPlan();
+    view.clearHighlight();
     state.applyMoves(moves);
     view.sync();
+    publishHash();
     history.length = 0;
     panel.setMoves(history);
     const solved = state.isSolved();
