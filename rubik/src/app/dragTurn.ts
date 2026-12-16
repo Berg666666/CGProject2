@@ -361,6 +361,12 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     if (move) config.onMove(move);
   };
 
+  /** A cancelled pointer (system gesture, lost capture) must not commit a turn. */
+  const onPointerCancel = (event: PointerEvent) => {
+    if (!grab || event.pointerId !== grab.pointerId) return;
+    release();
+  };
+
   const onPointerLeave = () => {
     if (!grab) element.style.cursor = '';
     config.onHover?.(null);
@@ -369,7 +375,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   window.addEventListener('pointerdown', onPointerDown, true);
   element.addEventListener('pointermove', onPointerMove);
   element.addEventListener('pointerup', onPointerUp);
-  element.addEventListener('pointercancel', onPointerUp);
+  element.addEventListener('pointercancel', onPointerCancel);
   element.addEventListener('pointerleave', onPointerLeave);
 
   return () => {
@@ -377,7 +383,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     window.removeEventListener('pointerdown', onPointerDown, true);
     element.removeEventListener('pointermove', onPointerMove);
     element.removeEventListener('pointerup', onPointerUp);
-    element.removeEventListener('pointercancel', onPointerUp);
+    element.removeEventListener('pointercancel', onPointerCancel);
     element.removeEventListener('pointerleave', onPointerLeave);
   };
 }
