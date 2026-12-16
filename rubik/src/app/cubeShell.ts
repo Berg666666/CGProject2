@@ -871,6 +871,9 @@ export function createCubeApp<
   function exitCompare(): void {
     if (!comparison.active) return;
     comparison.stop();
+    // The shadow map is refreshed on demand; without this the main cube
+    // would keep the map rendered for the comparison cubes.
+    renderer.shadowMap.needsUpdate = true;
     view.clearHighlight();
     panel.setCompare(null);
     compareKey = '';
