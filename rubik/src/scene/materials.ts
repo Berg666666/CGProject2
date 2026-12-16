@@ -55,8 +55,8 @@ const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
 /**
  * Cached base sticker material for a face.
  *
- * The 3x3 clones it per sticker so each can carry its own hover-highlight
- * uniform; the 4x4 shares the six base materials directly.
+ * Every cube size clones it per sticker so each can carry its own
+ * hover-highlight uniform; the six base materials stay shared.
  */
 export function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
   let material = stickerMaterials.get(face);
