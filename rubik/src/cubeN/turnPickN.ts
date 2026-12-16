@@ -110,10 +110,13 @@ export function hoverSlicesN(
     return [{ axis: normalAxis, layer: Math.sign(normal[normalAxis]) * max }];
   }
   const [e0, e1] = inPlaneAxes(normalAxis);
+  // The middle layer of an odd cube (layer 0) moves the fixed face centres and
+  // is not a legal single-slice drag (`resolveSliceTurnN` refuses it), so it
+  // must not be offered as a hover cue either.
   return [
     { axis: e1, layer: cubie.pos[e1] },
     { axis: e0, layer: cubie.pos[e0] },
-  ];
+  ].filter((slice) => slice.layer !== 0);
 }
 
 /**
