@@ -7,6 +7,9 @@
  * levels. Disabled under `?check` and with `?quality=off` so the pixel-level
  * assertions and screenshots stay reproducible.
  */
+/** A frame longer than this is a hitch (tab switch, shader compile), not GPU load. */
+const HITCH_SECONDS = 0.5;
+
 export class AdaptivePixelRatio {
   private readonly renderer: {
     setPixelRatio(ratio: number): void;
@@ -16,6 +19,8 @@ export class AdaptivePixelRatio {
   private cap: number;
   private elapsed = 0;
   private frames = 0;
+  /** Consecutive frames above HITCH_SECONDS; one alone is a discontinuity. */
+  private longFrames = 0;
 
   constructor(
     renderer: { setPixelRatio(ratio: number): void; setSize(w: number, h: number, updateStyle: boolean): void },
@@ -40,8 +45,22 @@ export class AdaptivePixelRatio {
     if (!this.enabled) return;
     if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
 
-    // Cap a long tab-switch gap instead of dropping it: a genuinely slow
-    // device (more than 500 ms per frame) is exactly what this must react to.
+    // A single huge delta comes from a hidden tab or a suspended page, not
+    // from the GPU: counting it would make a 60 fps machine look like it is
+    // below 40 fps and trigger a permanent downgrade. Drop that frame and
+    // restart the window. A genuinely slow device produces long frames back
+    // to back, so those later ones are counted (capped at 1 s each).
+    if (deltaSeconds > HITCH_SECONDS) {
+      this.longFrames++;
+      if (this.longFrames === 1) {
+        this.elapsed = 0;
+        this.frames = 0;
+        return;
+      }
+    } else {
+      this.longFrames = 0;
+    }
+
     this.elapsed += Math.min(deltaSeconds, 1);
     this.frames++;
     if (this.elapsed < 2.5) return;
