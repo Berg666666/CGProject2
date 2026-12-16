@@ -27,6 +27,18 @@ export function createCamera(aspect: number): THREE.PerspectiveCamera {
 }
 
 /**
+ * Largest distance OrbitControls may reach.
+ *
+ * Usually the plain 18-unit limit, but on very narrow viewports the distance
+ * needed to frame the cube horizontally exceeds it; clamping there would clip
+ * the cube no matter what `ensureCameraFits` does, so the limit follows the
+ * framing requirement instead of fighting it.
+ */
+export function maxOrbitDistance(aspect: number): number {
+  return Math.max(18, framingDistance(aspect));
+}
+
+/**
  * Pulls the camera back if the viewport became too narrow to frame the cube
  * horizontally. Never zooms in, so the user's current distance is preserved
  * unless it would clip the model.
@@ -108,8 +120,9 @@ export function createControls(camera: THREE.PerspectiveCamera, element: HTMLEle
   controls.rotateSpeed = 0.85;
   controls.zoomSpeed = 0.8;
   controls.minDistance = 5;
-  // Wide enough for portrait framing (320 px wide) and compare-mode zoom-out.
-  controls.maxDistance = 18;
+  // Wide enough for portrait framing (320 px wide) and compare-mode zoom-out,
+  // and raised further when an ultra-narrow viewport needs more distance.
+  controls.maxDistance = maxOrbitDistance(camera.aspect);
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI - 0.18;
 
