@@ -8,7 +8,7 @@ import {
   parseMoves5,
   type Move5,
 } from '../src/cubeN/Cube5State.ts';
-import { CubeNState, solvedFaceletsN } from '../src/cubeN/CubeNState.ts';
+import { CubeNState, homeNormalsN, solvedFaceletsN } from '../src/cubeN/CubeNState.ts';
 import { FaceletErrorN, applyFaceletsN } from '../src/cubeN/codecN.ts';
 import { FACES } from '../src/cube/CubeState.ts';
 import { createAoFieldN } from '../src/cubeN/aoFieldN.ts';
@@ -239,6 +239,24 @@ console.log('\n[6] drag and hover geometry on the 5x5');
     'hovering a fixed face centre highlights its outer face layer',
     hoverFixed.length === 1 && hoverFixed[0].axis === 2 && hoverFixed[0].layer === 4,
   );
+  const nearCentre = state.cubies[state.indexOfHome([2, 4, 0])];
+  const hoverNearCentre = hoverSlicesN(nearCentre, [0, 1, 0], state.max);
+  check(
+    'hover never offers the illegal fixed-centre middle layer',
+    hoverNearCentre.length === 1 &&
+      hoverNearCentre[0].axis === 0 &&
+      hoverNearCentre[0].layer === 2,
+    JSON.stringify(hoverNearCentre),
+  );
+  let middleLayerHover = 0;
+  for (const cubie of state.cubies) {
+    for (const normal of homeNormalsN(cubie.home, state.n)) {
+      for (const slice of hoverSlicesN(cubie, normal, state.max)) {
+        if (slice.layer === 0) middleLayerHover++;
+      }
+    }
+  }
+  check('no piece ever hovers the middle layer', middleLayerHover === 0, `${middleLayerHover}`);
   const seam = nearestStickerN(5, state.cubies[state.indexOfHome([4, 4, 4])], [0.1, 0.98, 0.1], [0, -1, 0], cubieHalfForN(5));
   check('seam hit picks the U sticker', seam !== null && seam[1] === 1);
 }

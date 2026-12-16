@@ -37,7 +37,9 @@ import {
   sampleCanonicalAo,
 } from '../src/cube/aoField.ts';
 import { shouldMerge, resolveKey, type KeyAction, type KeyEventLike } from '../src/app/keymap.ts';
+import { createTapState, nextMerge } from '../src/app/input.ts';
 import { TwoPhaseClient } from '../src/app/twoPhaseClient.ts';
+import { framingDistance, maxOrbitDistance } from '../src/scene/camera.ts';
 import * as THREE from 'three';
 import { DEFAULT_PCSS, patchShadowChunk } from '../src/scene/pcss.ts';
 import { mulberry32 } from './rng.ts';
@@ -676,6 +678,21 @@ console.log('\n[11] keyboard mapping');
   check('R2 does not merge', !merge('R', 120, { face: 'R', turns: 2 }));
   check('a first press never merges', !shouldMerge(null, 0, quarter('R'), 100));
 
+  // Intervening commands must break the gesture; otherwise a face pressed
+  // before and after "R" (scramble) could merge into a half turn — and the
+  // animator queue would extend a scramble move instead of turning the layer.
+  const tap = createTapState();
+  const pressF: KeyAction = { type: 'turn', move: quarter('F') };
+  check('two F presses merge through the keyboard state', !nextMerge(tap, pressF, 1000) && nextMerge(tap, pressF, 1100));
+  const tapAfterCommand = createTapState();
+  nextMerge(tapAfterCommand, pressF, 1000);
+  check('a command between two F presses resets the gesture', !nextMerge(tapAfterCommand, { type: 'scramble' }, 1050));
+  check('the F after a command starts a fresh press', !nextMerge(tapAfterCommand, pressF, 1100));
+  const tapAfterReset = createTapState();
+  nextMerge(tapAfterReset, pressF, 1000);
+  nextMerge(tapAfterReset, { type: 'reset' }, 1050);
+  check('reset also breaks the half-turn gesture', !nextMerge(tapAfterReset, pressF, 1100));
+
   const step = (k: string): number => {
     const action = key(k);
     return action.type === 'step' ? action.delta : 0;
@@ -828,6 +845,17 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
       patched.includes('USE_REVERSED_DEPTH_BUFFER') &&
       patched.split('USE_REVERSED_DEPTH_BUFFER').length >= 4,
   );
+  check(
+    'a chunk with missing markers is reported as a failed patch, not silently accepted',
+    patchShadowChunk('float getShadow() { return 1.0; }', DEFAULT_PCSS) === null,
+  );
+}
+
+console.log('\n[14b] camera framing distance stays within the orbit limit');
+{
+  const aspect = 0.3; // narrower than any phone; framing needs > 18 world units
+  check('the orbit limit is raised when the viewport needs more distance', maxOrbitDistance(aspect) >= framingDistance(aspect));
+  check('the default limit stays 18 on ordinary viewports', maxOrbitDistance(16 / 9) === 18);
 }
 
 class FakeWorker {
