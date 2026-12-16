@@ -179,13 +179,20 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   // between blocker and receiver, so the shadow gets sharper towards the cube.
   // The frustum/map values are shared with the shader patch so the linearised
   // depth used for the penumbra estimate matches what the shadow camera stores.
-  if (!new URLSearchParams(location.search).has('nopcss')) installPcss({
-    ...DEFAULT_PCSS,
-    mapSize: keyLight.shadow.mapSize.x,
-    frustumWidth: keyLight.shadow.camera.right - keyLight.shadow.camera.left,
-    near: keyLight.shadow.camera.near,
-    far: keyLight.shadow.camera.far,
-  });
+  if (!new URLSearchParams(location.search).has('nopcss')) {
+    const installed = installPcss({
+      ...DEFAULT_PCSS,
+      mapSize: keyLight.shadow.mapSize.x,
+      frustumWidth: keyLight.shadow.camera.right - keyLight.shadow.camera.left,
+      near: keyLight.shadow.camera.near,
+      far: keyLight.shadow.camera.far,
+    });
+    if (!installed) {
+      console.warn(
+        '[pcss] 未能在 three.js 的 shadowmap_pars_fragment 中定位 getShadow，已回退到固定半径 PCF 阴影',
+      );
+    }
+  }
 
   const rimLight = new THREE.DirectionalLight(0x9db8ff, 0.5);
   rimLight.position.set(-7, 3.5, -8);
