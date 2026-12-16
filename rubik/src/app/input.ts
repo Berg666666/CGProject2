@@ -31,19 +31,46 @@ export interface InputHandlers {
   onExplode(): void;
 }
 
+/**
+ * State of the double-press gesture.
+ *
+ * Kept in a small pure helper so the reset rule can be tested without a DOM:
+ * any non-turn command (scramble, reset, solve, …) must break the gesture,
+ * otherwise a face pressed before and after a command could merge into a half
+ * turn — and after a scramble the animator queue already holds moves that the
+ * merge path would extend instead of turning the user's layer.
+ */
+export interface TapState {
+  face: Face | null;
+  at: number;
+}
+
+export function createTapState(): TapState {
+  return { face: null, at: 0 };
+}
+
+/** Advances the gesture state; returns whether `action` completes a 180° turn. */
+export function nextMerge(tap: TapState, action: KeyAction, now: number): boolean {
+  if (action.type !== 'turn') {
+    tap.face = null;
+    tap.at = 0;
+    return false;
+  }
+
+  const merge = shouldMerge(tap.face, tap.at, action.move, now);
+  tap.face = action.move.turns === 1 ? action.move.face : null;
+  tap.at = now;
+  return merge;
+}
+
 /** Binds the keyboard shortcuts. Returns an unbind function. */
 export function bindKeyboard(handlers: InputHandlers): () => void {
-  /** Last face pressed and when, for the double-press half turn. */
-  let previousFace: Face | null = null;
-  let previousAt = 0;
+  const tap = createTapState();
 
   const run = (action: KeyAction): void => {
+    const merge = nextMerge(tap, action, performance.now());
     switch (action.type) {
       case 'turn': {
-        const now = performance.now();
-        const merge = shouldMerge(previousFace, previousAt, action.move, now);
-        previousFace = action.move.turns === 1 ? action.move.face : null;
-        previousAt = now;
         handlers.onMove(action.move, merge);
         return;
       }
