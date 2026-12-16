@@ -40,6 +40,7 @@ import { shouldMerge, resolveKey, type KeyAction, type KeyEventLike } from '../s
 import { createTapState, nextMerge } from '../src/app/input.ts';
 import { TwoPhaseClient } from '../src/app/twoPhaseClient.ts';
 import { framingDistance, maxOrbitDistance } from '../src/scene/camera.ts';
+import { AdaptivePixelRatio } from '../src/scene/quality.ts';
 import * as THREE from 'three';
 import { DEFAULT_PCSS, patchShadowChunk } from '../src/scene/pcss.ts';
 import { mulberry32 } from './rng.ts';
@@ -891,6 +892,43 @@ function fakeSolved(worker: FakeWorker, solveIndex = 1): void {
     searchMs: 1,
     truncated: false,
   });
+}
+
+console.log('\n[14c] adaptive pixel ratio ignores a single tab-switch hitch');
+{
+  const global = globalThis as { window?: unknown };
+  const hadWindow = 'window' in global;
+  const previousWindow = global.window;
+  global.window = { devicePixelRatio: 2 };
+  try {
+    const applied: number[] = [];
+    const adaptive = new AdaptivePixelRatio(
+      { setPixelRatio: (ratio) => applied.push(ratio), setSize: () => {} },
+      true,
+    );
+    adaptive.sample(10);
+    for (let i = 0; i < 300; i++) adaptive.sample(1 / 60);
+    check(
+      'one long frame does not degrade a 60 fps device',
+      applied.length === 0 && adaptive.capValue === 2,
+      `cap=${adaptive.capValue} applied=${applied.join(',')}`,
+    );
+
+    const slowApplied: number[] = [];
+    const slow = new AdaptivePixelRatio(
+      { setPixelRatio: (ratio) => slowApplied.push(ratio), setSize: () => {} },
+      true,
+    );
+    for (let i = 0; i < 5; i++) slow.sample(0.75);
+    check(
+      'consecutive long frames still degrade a genuinely slow device',
+      slowApplied.length > 0 && slow.capValue < 2,
+      `cap=${slow.capValue} applied=${slowApplied.join(',')}`,
+    );
+  } finally {
+    if (hadWindow) global.window = previousWindow;
+    else delete global.window;
+  }
 }
 
 async function runClientChecks(): Promise<void> {
