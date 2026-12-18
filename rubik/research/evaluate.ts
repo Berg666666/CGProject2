@@ -180,13 +180,13 @@ const within20 = twoPhaseMoves.filter((n) => n <= 20).length;
 const within21 = twoPhaseMoves.filter((n) => n <= 21).length;
 
 console.log('\n## 步数\n');
-console.log('| 求解器 | 平均 | 最短 | 中位 | 最长 |');
-console.log('|---|---|---|---|---|');
+console.log('| 求解器 | 平均 | 最短 | 中位 | p95 | p99 | 最长 |');
+console.log('|---|---|---|---|---|---|---|');
 console.log(
-  `| 层先法 | ${fmt(mean(layerMoves))} | ${Math.min(...layerMoves)} | ${percentile(layerMoves, 0.5)} | ${Math.max(...layerMoves)} |`,
+  `| 层先法 | ${fmt(mean(layerMoves))} | ${Math.min(...layerMoves)} | ${percentile(layerMoves, 0.5)} | ${percentile(layerMoves, 0.95)} | ${percentile(layerMoves, 0.99)} | ${Math.max(...layerMoves)} |`,
 );
 console.log(
-  `| 两阶段 | ${fmt(mean(twoPhaseMoves), 2)} | ${Math.min(...twoPhaseMoves)} | ${percentile(twoPhaseMoves, 0.5)} | ${Math.max(...twoPhaseMoves)} |`,
+  `| 两阶段 | ${fmt(mean(twoPhaseMoves), 2)} | ${Math.min(...twoPhaseMoves)} | ${percentile(twoPhaseMoves, 0.5)} | ${percentile(twoPhaseMoves, 0.95)} | ${percentile(twoPhaseMoves, 0.99)} | ${Math.max(...twoPhaseMoves)} |`,
 );
 
 console.log('\n## 耗时\n');
@@ -204,6 +204,20 @@ const hist = histogram(twoPhaseMoves);
 console.log('```');
 for (const [length, count] of hist) {
   console.log(`${String(length).padStart(2)} 步  ${bar(count, samples.length)} ${String(count).padStart(4)}`);
+}
+console.log('```');
+
+console.log('\n## 层先法解长度分布（20 步分桶）\n');
+const layerHist = new Map<number, number>();
+for (const length of layerMoves) {
+  const bucket = Math.floor(length / 20) * 20;
+  layerHist.set(bucket, (layerHist.get(bucket) ?? 0) + 1);
+}
+console.log('```');
+for (const [bucket, count] of [...layerHist.entries()].sort((a, b) => a[0] - b[0])) {
+  console.log(
+    `${String(bucket).padStart(3)}–${String(bucket + 19).padEnd(3)} 步  ${bar(count, samples.length)} ${String(count).padStart(4)}`,
+  );
 }
 console.log('```');
 console.log(
@@ -252,14 +266,19 @@ const payload = {
       meanMoves: mean(layerMoves),
       minMoves: Math.min(...layerMoves),
       medianMoves: percentile(layerMoves, 0.5),
+      p95Moves: percentile(layerMoves, 0.95),
+      p99Moves: percentile(layerMoves, 0.99),
       maxMoves: Math.max(...layerMoves),
       meanMs: mean(layerTimes),
       p95Ms: percentile(layerTimes, 0.95),
+      p99Ms: percentile(layerTimes, 0.99),
     },
     twoPhase: {
       meanMoves: mean(twoPhaseMoves),
       minMoves: Math.min(...twoPhaseMoves),
       medianMoves: percentile(twoPhaseMoves, 0.5),
+      p95Moves: percentile(twoPhaseMoves, 0.95),
+      p99Moves: percentile(twoPhaseMoves, 0.99),
       maxMoves: Math.max(...twoPhaseMoves),
       within20,
       meanMs: mean(twoPhaseTimes),
@@ -297,6 +316,29 @@ if (failures + replayFailures + ladderViolations + identityFailures > 0) {
   console.error(
     `评测未通过：失败 ${failures}，回放校验失败 ${replayFailures}，阶梯不变量违反 ${ladderViolations}，已还原态异常 ${identityFailures}`,
   );
+  process.exit(1);
+}
+
+// Regression guard rails: deterministic move counts sit well below these
+// ceilings for any normal seed, while a broken solver stage would blow past
+// them. Timing is excluded on purpose: it varies with machine load.
+const MAX_LAYER_MEAN = 160;
+const MAX_LAYER_WORST = 220;
+const MAX_TWO_PHASE_MEAN = 25;
+const MAX_TWO_PHASE_WORST = 30;
+const boundViolations: string[] = [];
+if (samples.length === 0) boundViolations.push('没有成功样本');
+const boundChecks: [string, number, number, string][] = [
+  ['层先法平均步数', mean(layerMoves), MAX_LAYER_MEAN, '>'],
+  ['层先法最长步数', Math.max(...layerMoves), MAX_LAYER_WORST, '>'],
+  ['两阶段平均步数', mean(twoPhaseMoves), MAX_TWO_PHASE_MEAN, '>'],
+  ['两阶段最长步数', Math.max(...twoPhaseMoves), MAX_TWO_PHASE_WORST, '>'],
+];
+for (const [name, value, limit, op] of boundChecks) {
+  if (op === '>' && value > limit) boundViolations.push(`${name} ${fmt(value, 2)} > ${limit}`);
+}
+if (boundViolations.length > 0) {
+  console.error(`评测断言失败：${boundViolations.join('；')}`);
   process.exit(1);
 }
 console.log('\n评测断言通过');

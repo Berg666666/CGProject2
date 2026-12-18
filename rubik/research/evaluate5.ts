@@ -1,40 +1,57 @@
 /**
  * Benchmark harness for the 5x5 reduction solver.
- * Reproducible from a fixed seed.
+ *
+ * Reproducible from a fixed seed:
+ *   npm run evaluate5 -- 100
+ *   npm run evaluate5 -- 20 --seed 42
+ *   npm run evaluate5 -- 100 --finish layer
+ * Results are printed as a markdown summary and written to
+ * research/out/evaluation5.json.
+ *
+ * By default both 3x3 finishes are measured on the same scrambles: the
+ * near-optimal Kociemba finish (`两阶段收尾`) and the human-style layer method
+ * (`层先收尾`). The centres and wing stages are identical; only the final
+ * stage differs.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';
 import { Cube5State } from '../src/cubeN/Cube5State.ts';
 import { randomScrambleN } from '../src/cubeN/scrambleN.ts';
-import { solve5 } from '../src/solverN/solve5.ts';
+import { solve5, type Finish5 } from '../src/solverN/solve5.ts';
 import { mulberry32 } from './rng.ts';
+import { fmt, mean, moveHistogram, percentile } from './stats.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string): number | null => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 && args[index + 1] !== undefined ? Number(args[index + 1]) : null;
 };
+const flagString = (name: string): string | null => {
+  const index = args.indexOf(`--${name}`);
+  return index >= 0 && args[index + 1] !== undefined ? args[index + 1] : null;
+};
 const positional = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
 
-const TRIALS = Number(positional[0] ?? 20);
+const TRIALS = Number(positional[0] ?? 100);
 const SEED = flag('seed') ?? 0x2026_1221;
 const SCRAMBLE_LENGTH = flag('length') ?? 60;
+const requestedFinish = flagString('finish') ?? 'both';
+const FINISHES: Finish5[] =
+  requestedFinish === 'layer' ? ['layer'] : requestedFinish === 'kociemba' ? ['kociemba'] : ['kociemba', 'layer'];
 const random = mulberry32(SEED);
 const OUT_DIR = new URL('./out/', import.meta.url);
+
+const FINISH_LABEL: Record<Finish5, string> = {
+  kociemba: '两阶段收尾',
+  layer: '层先收尾',
+};
 
 interface Sample5 {
   moves: number;
   ms: number;
+  finish: Finish5;
   stages: { name: string; moves: number }[];
 }
-
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-}
-const mean = (values: number[]) =>
-  values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
 
 console.log(`\n五阶求解器评测 · ${TRIALS} 个随机 ${SCRAMBLE_LENGTH} 步打乱 · 种子 ${SEED}\n`);
 
@@ -55,73 +72,115 @@ for (let i = 0; i < TRIALS; i++) {
   const scramble = randomScrambleN(5, { length: SCRAMBLE_LENGTH, random });
   const state = new Cube5State();
   state.applyMoves(scramble);
-  try {
-    const result = solve5(state);
-    const replay = state.clone();
-    replay.applyMoves(result.moves);
-    if (!replay.isSolved()) replayFailures++;
-    samples.push({ moves: result.moves.length, ms: result.elapsedMs, stages: result.stages });
-  } catch (error) {
-    failures++;
-    console.error(`样本 ${i} 失败：${String(error)}`);
+  for (const finish of FINISHES) {
+    try {
+      const result = solve5(state, { finish });
+      const replay = state.clone();
+      replay.applyMoves(result.moves);
+      if (!replay.isSolved()) replayFailures++;
+      samples.push({ moves: result.moves.length, ms: result.elapsedMs, finish, stages: result.stages });
+    } catch (error) {
+      failures++;
+      console.error(`样本 ${i}（${FINISH_LABEL[finish]}）失败：${String(error)}`);
+    }
   }
-  if ((i + 1) % 5 === 0) process.stdout.write(`  已完成 ${i + 1}/${TRIALS}\n`);
+  if ((i + 1) % 10 === 0) process.stdout.write(`  已完成 ${i + 1}/${TRIALS}\n`);
 }
 
-const moves = samples.map((s) => s.moves);
-const times = samples.map((s) => s.ms);
-const stageTotals: Record<string, number> = {};
-for (const sample of samples) {
-  for (const stage of sample.stages) {
-    stageTotals[stage.name] = (stageTotals[stage.name] ?? 0) + stage.moves;
+function summarizeFinish(finish: Finish5) {
+  const rows = samples.filter((sample) => sample.finish === finish);
+  const moves = rows.map((s) => s.moves);
+  const times = rows.map((s) => s.ms);
+  const stageTotals: Record<string, number> = {};
+  for (const sample of rows) {
+    for (const stage of sample.stages) {
+      stageTotals[stage.name] = (stageTotals[stage.name] ?? 0) + stage.moves;
+    }
   }
+  const stageMean = Object.fromEntries(
+    Object.entries(stageTotals).map(([name, total]) => [
+      name,
+      Number((total / Math.max(1, rows.length)).toFixed(1)),
+    ]),
+  );
+  return {
+    label: FINISH_LABEL[finish],
+    samples: rows.length,
+    moves: {
+      mean: Number(mean(moves).toFixed(2)),
+      min: moves.length ? Math.min(...moves) : 0,
+      p50: percentile(moves, 0.5),
+      p95: percentile(moves, 0.95),
+      p99: percentile(moves, 0.99),
+      max: moves.length ? Math.max(...moves) : 0,
+    },
+    ms: {
+      mean: Number(mean(times).toFixed(1)),
+      p50: Number(percentile(times, 0.5).toFixed(1)),
+      p95: Number(percentile(times, 0.95).toFixed(1)),
+      p99: Number(percentile(times, 0.99).toFixed(1)),
+      max: Number((times.length ? Math.max(...times) : 0).toFixed(1)),
+    },
+    stageMean,
+    histogram: moveHistogram(moves, 30),
+  };
 }
-const stageMean = Object.fromEntries(
-  Object.entries(stageTotals).map(([name, total]) => [
-    name,
-    Number((total / Math.max(1, samples.length)).toFixed(1)),
-  ]),
-);
 
-const summary = {
-  trials: TRIALS,
-  scrambleLength: SCRAMBLE_LENGTH,
-  seed: SEED,
-  failures,
-  replayFailures,
-  moves: {
-    mean: Number(mean(moves).toFixed(2)),
-    min: moves.length ? Math.min(...moves) : 0,
-    p50: percentile(moves, 0.5),
-    p95: percentile(moves, 0.95),
-    max: moves.length ? Math.max(...moves) : 0,
-  },
-  ms: {
-    mean: Number(mean(times).toFixed(1)),
-    p50: Number(percentile(times, 0.5).toFixed(1)),
-    p95: Number(percentile(times, 0.95).toFixed(1)),
-  },
-  stageMean,
-};
+const summaries = Object.fromEntries(FINISHES.map((finish) => [finish, summarizeFinish(finish)]));
+
+console.log('\n## 结果\n');
+console.log('| 收尾方式 | 样本 | 平均步数 | 最短 / 中位 / 最长 | p95 / p99 步数 | 平均耗时 | p50 / p95 / p99 / 最慢 |');
+console.log('|---|---|---|---|---|---|---|');
+for (const finish of FINISHES) {
+  const s = summaries[finish];
+  console.log(
+    `| ${s.label} | ${s.samples} | ${fmt(s.moves.mean, 1)} | ${s.moves.min} / ${s.moves.p50} / ${s.moves.max} | ` +
+      `${s.moves.p95} / ${s.moves.p99} | ${fmt(s.ms.mean, 0)} ms | ` +
+      `${s.ms.p50} / ${s.ms.p95} / ${s.ms.p99} / ${s.ms.max} ms |`,
+  );
+}
+console.log(`\n失败 / 回放不一致：${failures} / ${replayFailures}`);
+for (const finish of FINISHES) {
+  const s = summaries[finish];
+  console.log(`\n### ${s.label}\n`);
+  console.log(`- 阶段平均步数：${Object.entries(s.stageMean).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+  console.log('\n步数分布：\n');
+  console.log('```');
+  for (const bucket of s.histogram) {
+    const width = 24;
+    const filled = Math.round((bucket.count / Math.max(1, s.samples)) * width);
+    console.log(
+      `${bucket.label.padStart(7)}  ${'█'.repeat(filled)}${'·'.repeat(width - filled)} ${String(bucket.count).padStart(4)}`,
+    );
+  }
+  console.log('```');
+}
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(
   new URL('./evaluation5.json', OUT_DIR),
-  JSON.stringify({ seed: SEED, environment, summary }, null, 2),
+  JSON.stringify(
+    { seed: SEED, environment, finishes: FINISHES, summaries, failures, replayFailures, samples },
+    null,
+    2,
+  ),
 );
-console.log(JSON.stringify(summary, null, 2));
+console.log('\n已写入 research/out/evaluation5.json');
 
 // Regression ceilings for the reduction solver; deterministic move counts for
 // the default seed sit comfortably below them.
-const MAX_MEAN_MOVES = 650;
-const MAX_WORST_MOVES = 850;
+const BOUNDS: Record<Finish5, { mean: number; worst: number }> = {
+  kociemba: { mean: 380, worst: 480 },
+  layer: { mean: 500, worst: 620 },
+};
 const boundViolations: string[] = [];
 if (samples.length === 0) boundViolations.push('没有成功样本');
-if (summary.moves.mean > MAX_MEAN_MOVES) {
-  boundViolations.push(`平均步数 ${summary.moves.mean} > ${MAX_MEAN_MOVES}`);
-}
-if (summary.moves.max > MAX_WORST_MOVES) {
-  boundViolations.push(`最长步数 ${summary.moves.max} > ${MAX_WORST_MOVES}`);
+for (const finish of FINISHES) {
+  const s = summaries[finish];
+  const bound = BOUNDS[finish];
+  if (s.samples === 0) boundViolations.push(`${s.label}没有成功样本`);
+  if (s.moves.mean > bound.mean) boundViolations.push(`${s.label}平均步数 ${s.moves.mean} > ${bound.mean}`);
+  if (s.moves.max > bound.worst) boundViolations.push(`${s.label}最长步数 ${s.moves.max} > ${bound.worst}`);
 }
 if (boundViolations.length > 0) console.error(`评测断言失败：${boundViolations.join('；')}`);
 
