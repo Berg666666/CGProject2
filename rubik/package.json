@@ -22,7 +22,9 @@
     "evaluate4": "node --experimental-strip-types research/evaluate4.ts",
     "evaluate5": "node --experimental-strip-types research/evaluate5.ts",
     "check:browser": "tsc -p tsconfig.research.json && node --experimental-strip-types research/browserCheck.ts",
-    "check:interactions": "tsc -p tsconfig.research.json && node --experimental-strip-types research/interactionCheck.ts"
+    "check:interactions": "tsc -p tsconfig.research.json && node --experimental-strip-types research/interactionCheck.ts",
+    "setup:browser": "playwright install chromium",
+    "check:all": "npm run typecheck && npm run check && npm run stress -- 20 --length 100 && npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

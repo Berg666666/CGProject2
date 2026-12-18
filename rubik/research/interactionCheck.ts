@@ -11,8 +11,8 @@
  *   npm run check:interactions
  */
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { launchPlaywrightBrowser } from './playwrightBrowser.ts';
 
 interface ModeCase {
   n: 3 | 4 | 5;
@@ -28,7 +28,6 @@ const MODES: ModeCase[] = [
 ];
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const channel = process.env.PLAYWRIGHT_CHANNEL?.trim() || undefined;
 
 async function main(): Promise<void> {
   const server = await createServer({
@@ -39,16 +38,12 @@ async function main(): Promise<void> {
   await server.listen();
   const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5189/';
 
-  const browser = await chromium.launch({
-    headless: true,
-    channel,
-    args: [
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
-    ],
-  });
+  const browser = await launchPlaywrightBrowser([
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+  ]);
 
   let failures = 0;
   const fail = (name: string, detail = ''): void => {

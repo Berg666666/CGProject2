@@ -13,8 +13,8 @@
  * instead of Playwright's bundled Chromium.
  */
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { launchPlaywrightBrowser } from './playwrightBrowser.ts';
 
 interface Case {
   name: string;
@@ -29,7 +29,6 @@ const CASES: Case[] = [
 ];
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const channel = process.env.PLAYWRIGHT_CHANNEL?.trim() || undefined;
 
 async function main(): Promise<void> {
   const server = await createServer({
@@ -40,16 +39,12 @@ async function main(): Promise<void> {
   await server.listen();
   const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5187/';
 
-  const browser = await chromium.launch({
-    headless: true,
-    channel,
-    args: [
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
-    ],
-  });
+  const browser = await launchPlaywrightBrowser([
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+  ]);
 
   let failed = 0;
   try {
