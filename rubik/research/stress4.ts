@@ -70,6 +70,17 @@ console.log(
   `| ${failures} | ${replayFailures} | ${meanMoves.toFixed(1)} | ${worstMoves} | ${meanMs.toFixed(0)} ms | ${worstMs.toFixed(0)} ms | ${ollCount} / ${pllCount} |`,
 );
 
-const failed = failures + replayFailures;
+// Deterministic regression guard (fixed seed): the reduction solver averages
+// ~158 moves on this batch, so a broken stage would blow past these ceilings.
+const MAX_MEAN_MOVES = 220;
+const MAX_WORST_MOVES = 330;
+const overBound = meanMoves > MAX_MEAN_MOVES || worstMoves > MAX_WORST_MOVES;
+if (overBound) {
+  console.error(
+    `步数超出回归上限：平均 ${meanMoves.toFixed(1)}（上限 ${MAX_MEAN_MOVES}）/ 最长 ${worstMoves}（上限 ${MAX_WORST_MOVES}）`,
+  );
+}
+
+const failed = failures + replayFailures + (overBound ? 1 : 0);
 console.log(failed === 0 ? '\n压测通过\n' : `\n压测失败：${failed} 项\n`);
 process.exit(failed === 0 ? 0 : 1);

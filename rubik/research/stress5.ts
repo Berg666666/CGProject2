@@ -38,9 +38,22 @@ for (let i = 0; i < TRIALS; i++) {
   if ((i + 1) % 5 === 0) console.log(`  已完成 ${i + 1}/${TRIALS}`);
 }
 
+const meanMoves = totalMoves / Math.max(1, TRIALS - failed);
 console.log(
-  `失败 ${failed} · 回放不一致 ${replayMismatch} · 平均步数 ${(totalMoves / Math.max(1, TRIALS - failed)).toFixed(1)}` +
+  `失败 ${failed} · 回放不一致 ${replayMismatch} · 平均步数 ${meanMoves.toFixed(1)}` +
     ` · 最长 ${maxMoves} · 最慢 ${maxMs.toFixed(0)}ms`,
 );
-if (failed || replayMismatch) process.exit(1);
+
+// Deterministic regression guard (fixed seed): the reduction solver averages
+// ~292 moves on this batch, so a broken stage would blow past these ceilings.
+const MAX_MEAN_MOVES = 380;
+const MAX_WORST_MOVES = 480;
+const overBound = meanMoves > MAX_MEAN_MOVES || maxMoves > MAX_WORST_MOVES;
+if (overBound) {
+  console.error(
+    `步数超出回归上限：平均 ${meanMoves.toFixed(1)}（上限 ${MAX_MEAN_MOVES}）/ 最长 ${maxMoves}（上限 ${MAX_WORST_MOVES}）`,
+  );
+}
+
+if (failed || replayMismatch || overBound) process.exit(1);
 console.log('压测通过');
