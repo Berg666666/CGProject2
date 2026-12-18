@@ -12,6 +12,7 @@
  * view eases them independently when the hovered layer changes.
  */
 import * as THREE from 'three';
+import { injectScreenAo } from './screenAo.ts';
 
 /** Colour of the hover rim; matches the HUD accent. */
 export const HIGHLIGHT_COLOR = 0x6f9bff;
@@ -100,6 +101,7 @@ export function withHighlight(
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_BODY}`);
+    injectScreenAo(shader);
   };
 
   // The default key is `onBeforeCompile.toString()`, which would collide with

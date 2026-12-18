@@ -9,11 +9,15 @@
  *   ibl         only the PMREM environment         -> integral over the sphere
  *   no-shadow   lights unchanged, shadow map off   -> contact shadow only
  *   normals     geometry only                      -> orientation of the 26 pieces
+ *
+ * `no-post` keeps the full lighting model but bypasses the post-processing
+ * chain (AO / bloom / FXAA / planar reflection), showing what the same frame
+ * looks like without the post-processed presentation.
  */
 import * as THREE from 'three';
 import type { LightingRig } from './lighting.ts';
 
-export type InspectMode = 'normal' | 'direct' | 'ibl' | 'no-shadow' | 'normals';
+export type InspectMode = 'normal' | 'direct' | 'ibl' | 'no-shadow' | 'normals' | 'no-post';
 
 export interface Inspector {
   apply(mode: InspectMode): void;

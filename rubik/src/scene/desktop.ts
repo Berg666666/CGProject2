@@ -14,6 +14,8 @@
  *     needs the cube alone or its hue classifier would sample the desk.
  */
 import * as THREE from 'three';
+import { injectScreenAo } from './screenAo.ts';
+import { injectPlanarReflection } from './planarReflection.ts';
 
 /**
  * Height of the desk surface.
@@ -31,6 +33,8 @@ export interface Desktop {
   group: THREE.Group;
   /** The surface itself, the only thing that receives the shadow. */
   surface: THREE.Mesh;
+  /** Kept so the post-processing hooks can be installed before first compile. */
+  material: THREE.MeshPhysicalMaterial;
 }
 
 /**
@@ -104,6 +108,15 @@ export function createDesktop(scene: THREE.Scene): Desktop {
     side: THREE.FrontSide,
   });
 
+  // Screen-space AO (indirect light only) and the optional planar reflection.
+  // Both uniforms stay at zero unless postfx.ts is drawing the main scene, so
+  // direct renders and pixel checks see the plain material.
+  material.onBeforeCompile = (shader) => {
+    injectScreenAo(shader);
+    injectPlanarReflection(shader);
+  };
+  material.customProgramCacheKey = () => 'desktop-ao-reflection';
+
   // 20 units wide: big enough that the shadow (offset up to ~4 units) lands on
   // solid surface, small enough that the slab's edge stays inside the frame and
   // therefore still reads as a table rather than an infinite floor.
@@ -116,5 +129,5 @@ export function createDesktop(scene: THREE.Scene): Desktop {
   group.add(surface);
 
   scene.add(group);
-  return { group, surface };
+  return { group, surface, material };
 }

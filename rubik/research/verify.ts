@@ -42,7 +42,16 @@ import { TwoPhaseClient } from '../src/app/twoPhaseClient.ts';
 import { framingDistance, maxOrbitDistance } from '../src/scene/camera.ts';
 import { AdaptivePixelRatio } from '../src/scene/quality.ts';
 import * as THREE from 'three';
-import { DEFAULT_PCSS, patchShadowChunk } from '../src/scene/pcss.ts';
+import {
+  DEFAULT_PCSS,
+  patchShadowChunk,
+  patchShadowChunkBasic,
+  rawPcssShadowFunction,
+} from '../src/scene/pcss.ts';
+import { configureShadows, parseShadowMode } from '../src/scene/lighting.ts';
+import { parsePostSettings } from '../src/scene/postfx.ts';
+import { injectScreenAo } from '../src/scene/screenAo.ts';
+import { injectPlanarReflection } from '../src/scene/planarReflection.ts';
 import { mulberry32 } from './rng.ts';
 
 let failures = 0;
@@ -829,8 +838,11 @@ console.log('\n[13] baked ambient occlusion field');
 console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
 {
   const source = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const upgradeHint = '升级 three 需同步更新 src/scene/pcss.ts 中的 getShadow 标记';
+
+  // Legacy compare-based patch (PCFShadowMap / sampler2DShadow).
   const patched = patchShadowChunk(source, DEFAULT_PCSS);
-  check('shadowmap_pars_fragment contains the expected getShadow markers', patched !== null);
+  check('shadowmap_pars_fragment contains the expected getShadow markers', patched !== null, upgradeHint);
   check(
     'patched chunk installs the PCSS getShadow',
     patched !== null && patched.includes('pcssDepthAt') && patched.includes('float getShadow('),
@@ -850,6 +862,195 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
     'a chunk with missing markers is reported as a failed patch, not silently accepted',
     patchShadowChunk('float getShadow() { return 1.0; }', DEFAULT_PCSS) === null,
   );
+
+  // Default raw-depth patch (BasicShadowMap / plain sampler2D).
+  const raw = rawPcssShadowFunction(DEFAULT_PCSS);
+  const basic = patchShadowChunkBasic(source, DEFAULT_PCSS);
+  check('the BasicShadowMap getShadow signature is present in the shadow chunk', basic !== null, upgradeHint);
+  check(
+    'raw-depth PCSS reads the stored depth directly instead of binary-searching comparisons',
+    raw.includes('texture2D( shadowMap, uv ).r') &&
+      !raw.includes('pcssDepthAt') &&
+      !raw.includes('texture( shadowMap, vec3('),
+  );
+  check(
+    'raw-depth patch installs its getShadow and keeps the PCF/VSM branches',
+    basic !== null &&
+      basic.includes('pcssRawDistance') &&
+      basic.includes('float getShadow( sampler2DShadow shadowMap') &&
+      basic.includes('#elif defined( SHADOWMAP_TYPE_VSM )') &&
+      basic.includes('float getShadow( sampler2D shadowMap'),
+  );
+  check(
+    'raw-depth patch handles both standard and reversed depth conventions',
+    raw.includes('USE_REVERSED_DEPTH_BUFFER') && raw.split('USE_REVERSED_DEPTH_BUFFER').length >= 5,
+  );
+  check(
+    'raw-depth patch rejects missing markers instead of corrupting the chunk',
+    patchShadowChunkBasic('float getShadow() { return 1.0; }', DEFAULT_PCSS) === null,
+  );
+  check(
+    'PCF and Basic patches are independent (either order leaves both intact)',
+    patched !== null &&
+      basic !== null &&
+      patchShadowChunkBasic(patched, DEFAULT_PCSS) !== null &&
+      patchShadowChunk(basic, DEFAULT_PCSS) !== null,
+  );
+
+  console.log('\n[14e] post-processing settings, quality relief and shader hooks');
+  {
+    const defaults = parsePostSettings('');
+    check(
+      'default enables every post effect',
+      defaults.enabled && defaults.ao && defaults.bloom && defaults.fxaa && defaults.reflection,
+    );
+    check('?post=off disables the chain', parsePostSettings('?post=off').enabled === false);
+    const subset = parsePostSettings('?post=ao,bloom');
+    check(
+      '?post=ao,bloom enables only those toggles',
+      subset.enabled && subset.ao && subset.bloom && !subset.fxaa && !subset.reflection,
+    );
+    const bogus = parsePostSettings('?post=nonsense');
+    check(
+      'unknown ?post values keep the defaults',
+      bogus.enabled && bogus.ao && bogus.bloom && bogus.fxaa && bogus.reflection,
+    );
+
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: 'void main() {\n#include <common>\n#include <begin_vertex>\n}',
+      fragmentShader: 'void main() {\n#include <common>\n#include <aomap_fragment>\n#include <opaque_fragment>\n}',
+    };
+    injectScreenAo(shader);
+    check(
+      'screen AO injects its uniforms and scales indirect light after aomap_fragment',
+      Boolean(shader.uniforms.uScreenAoMap && shader.uniforms.uScreenAoStrength && shader.uniforms.uScreenAoSize) &&
+        shader.fragmentShader.includes('reflectedLight.indirectDiffuse *= screenAo') &&
+        shader.fragmentShader.includes('clearcoatSpecularIndirect *= screenAo') &&
+        shader.fragmentShader.indexOf('indirectDiffuse *= screenAo') >
+          shader.fragmentShader.indexOf('#include <aomap_fragment>'),
+    );
+    injectPlanarReflection(shader);
+    check(
+      'planar reflection injects the world position and adds colour before opaque_fragment',
+      shader.vertexShader.includes('vReflWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz') &&
+        shader.fragmentShader.includes('outgoingLight += reflColor') &&
+        shader.fragmentShader.indexOf('outgoingLight += reflColor') <
+          shader.fragmentShader.indexOf('#include <opaque_fragment>') &&
+        Boolean(shader.uniforms.uReflectionMap && shader.uniforms.uReflectionStrength),
+    );
+    check(
+      'screen AO and reflection hooks coexist on one material',
+      shader.fragmentShader.includes('indirectDiffuse *= screenAo') &&
+        shader.fragmentShader.includes('outgoingLight += reflColor') &&
+        shader.fragmentShader.includes('uniform sampler2D uScreenAoMap') &&
+        shader.fragmentShader.includes('uniform sampler2D uReflectionMap'),
+    );
+
+    const g = globalThis as { window?: unknown };
+    const hadWindow = 'window' in g;
+    const previousWindow = g.window;
+    g.window = { devicePixelRatio: 2 };
+    try {
+      const applied: number[] = [];
+      let reliefs = 0;
+      const adaptive = new AdaptivePixelRatio(
+        { setPixelRatio: (ratio) => applied.push(ratio), setSize: () => {} },
+        true,
+        () => {
+          if (reliefs < 2) {
+            reliefs++;
+            return true;
+          }
+          return false;
+        },
+      );
+      for (let i = 0; i < 10; i++) adaptive.sample(0.75);
+      check(
+        'quality relief is tried before the pixel ratio drops',
+        reliefs === 2 && applied.length === 0 && adaptive.capValue === 2,
+        `reliefs=${reliefs} applied=${applied.join(',')} cap=${adaptive.capValue}`,
+      );
+      for (let i = 0; i < 10; i++) adaptive.sample(0.75);
+      check(
+        'once relief is exhausted the pixel ratio degrades',
+        applied.length > 0 && adaptive.capValue < 2,
+        `applied=${applied.join(',')} cap=${adaptive.capValue}`,
+      );
+
+      let calledOff = 0;
+      const disabled = new AdaptivePixelRatio(
+        { setPixelRatio: () => {}, setSize: () => {} },
+        false,
+        () => {
+          calledOff++;
+          return true;
+        },
+      );
+      for (let i = 0; i < 10; i++) disabled.sample(0.75);
+      check('disabled adaptive quality never asks for relief', calledOff === 0);
+    } finally {
+      if (hadWindow) g.window = previousWindow;
+      else delete g.window;
+    }
+  }
+
+  console.log('\n[14d] ?shadow / ?nopcss selects the shadow backend');
+  check('default selects raw-depth PCSS', parseShadowMode('') === 'pcss');
+  check('?shadow=pcss selects raw-depth PCSS', parseShadowMode('?shadow=pcss') === 'pcss');
+  check('?shadow=pcf selects the legacy compare PCSS', parseShadowMode('?shadow=pcf') === 'pcf');
+  check('?shadow=soft selects stock PCF', parseShadowMode('?shadow=soft') === 'soft');
+  check('?nopcss selects the same path as stock PCF', parseShadowMode('?nopcss') === 'soft');
+  check('unknown ?shadow values fall back to raw-depth PCSS', parseShadowMode('?shadow=bogus') === 'pcss');
+
+  const originalChunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const fakeRenderer = { shadowMap: { type: THREE.PCFShadowMap } } as unknown as THREE.WebGLRenderer;
+  const originalWarn = console.warn;
+  try {
+    check(
+      'pcss selects BasicShadowMap and installs the raw-depth patch',
+      configureShadows(fakeRenderer, 'pcss', DEFAULT_PCSS) === 'pcss-raw' &&
+        fakeRenderer.shadowMap.type === THREE.BasicShadowMap,
+    );
+    THREE.ShaderChunk.shadowmap_pars_fragment = originalChunk;
+
+    check(
+      'pcf selects PCFShadowMap and installs the legacy compare patch',
+      configureShadows(fakeRenderer, 'pcf', DEFAULT_PCSS) === 'pcss-compare' &&
+        fakeRenderer.shadowMap.type === THREE.PCFShadowMap,
+    );
+    THREE.ShaderChunk.shadowmap_pars_fragment = originalChunk;
+
+    // Simulate a three.js upgrade that renamed the getShadow marker.
+    THREE.ShaderChunk.shadowmap_pars_fragment = 'float getShadow() { return 1.0; }';
+    let warnings = 0;
+    console.warn = () => {
+      warnings++;
+    };
+    check(
+      'a failed raw-depth patch falls back to stock PCFShadowMap with one warning',
+      configureShadows(fakeRenderer, 'pcss', DEFAULT_PCSS) === 'pcf' &&
+        fakeRenderer.shadowMap.type === THREE.PCFShadowMap &&
+        warnings === 1,
+    );
+    warnings = 0;
+    check(
+      'a failed compare patch falls back to stock PCFShadowMap with one warning',
+      configureShadows(fakeRenderer, 'pcf', DEFAULT_PCSS) === 'pcf' &&
+        fakeRenderer.shadowMap.type === THREE.PCFShadowMap &&
+        warnings === 1,
+    );
+    warnings = 0;
+    check(
+      'soft selects stock PCFShadowMap without a warning',
+      configureShadows(fakeRenderer, 'soft', DEFAULT_PCSS) === 'pcf' &&
+        fakeRenderer.shadowMap.type === THREE.PCFShadowMap &&
+        warnings === 0,
+    );
+  } finally {
+    console.warn = originalWarn;
+    THREE.ShaderChunk.shadowmap_pars_fragment = originalChunk;
+  }
 }
 
 console.log('\n[14b] camera framing distance stays within the orbit limit');
