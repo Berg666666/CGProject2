@@ -1,16 +1,19 @@
 ### ?check
 status: 自检通过
 [log] 已还原 → ok
-[log] U' F B2 U' R2 B D' L D' B2 D L2 B2 R' U' F' D F D U → ok
-[log] U F B2 D2 R2 F' U2 D2 R' B' U L F B2 R F R U2 R2 B' → ok
-[log] U R' D2 R2 B' L R2 L' R2 F' R' B' L2 D B L' F U' D2 B' → ok
-[log] U R' U' F' D2 L U' L U2 D' B' F2 B F R2 B U2 R' L B2 → ok
-[log] U2 F2 B' F2 U' L' B' L' U' L' U2 F' D2 F2 L' B R D2 U F2 → ok
+[log] U2 L' B D2 B F' D U' R2 L' R' F L2 D2 L2 D R2 B' U2 L2 → ok
+[log] U2 B2 F' R' F U F2 L' R' F' B D R U2 D' R' L D2 R L → ok
+[log] U' L' F D2 U2 B2 D U' F' B' U' R' L2 F' D B' U2 L' U2 B' → ok
+[log] U2 D' F2 D2 R B' F L2 F U D2 R2 D' U' R L R2 D' F U' → ok
+[log] U2 B2 U' B2 U2 D U2 L2 B2 L2 U' L2 D B2 L2 B' F D' F' R → ok
 [log] 悬停高亮 → ok（4556 px 变化，9 块）
 [log] 烘焙 AO → ok（1717 px 变暗，最大 33/255，78 块）
+[log] [two-phase] 8.5 MB, 1373 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
 [log] 对比模式 → ok
-[log] 求解取消与重建 → ok（已取消求解 → 20 步（12+8）· 203ms）
-[log] 桌面投影 → ok（7109/30909 暗 13/255，半影 21%）
+[log] [two-phase] 8.5 MB, 1530 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
+[log] 求解取消与重建 → ok（已取消求解 → 20 步（12+8）· 454ms）
+[log] 桌面投影 → ok（7118/30909 暗 13/255，半影 20%）
+[log] 后处理 → ok（Bloom +7570 px，AO 压暗 4933 px / 最大 40/255，FXAA 2805 px，桌面反射 +4283 px）
 
 ### ?size=4&check
 status: 4×4 渲染自检通过
@@ -20,7 +23,8 @@ status: 4×4 渲染自检通过
 [log] [4×4 check] #3 → ok
 [log] [4×4 check] 悬停高亮 → ok（5034 px 变化，28 块）
 [log] [4×4 check] 烘焙 AO → ok（1977 px 变暗，最大 34/255，168 块）
-[log] [4×4 check] 桌面投影 → ok（7151/30861 暗 13/255，半影 21%）
+[log] [4×4 check] 桌面投影 → ok（7157/30861 暗 13/255，半影 20%）
+[log] [4×4 check] 后处理 → ok（Bloom +7534 px，AO 压暗 5815 px / 最大 37/255，FXAA 3451 px，桌面反射 +4227 px）
 
 ### ?size=5&check
 status: 5×5 渲染自检通过
@@ -30,4 +34,6 @@ status: 5×5 渲染自检通过
 [log] [5×5 check] #3 → ok
 [log] [5×5 check] 悬停高亮 → ok（4673 px 变化，45 块）
 [log] [5×5 check] 烘焙 AO → ok（2110 px 变暗，最大 32/255，294 块）
-[log] [5×5 check] 桌面投影 → ok（7182/30827 暗 13/255，半影 21%）
+[log] [5×5 check] 桌面投影 → ok（7196/30827 暗 13/255，半影 20%）
+[log] [5×5 check] 后处理 → ok（Bloom +7497 px，AO 压暗 6197 px / 最大 38/255，FXAA 3971 px，桌面反射 +4241 px）
+[log] [solver5] tables built in 1440 ms
