@@ -261,7 +261,7 @@ export function createNativeCubeApp<
       const params = new URLSearchParams(location.search);
       if (params.has('check')) {
         void (async () => {
-          const { checkDesktopShadow, checkBakedAo, checkHighlightVisible, checkPostFx } =
+          const { checkDesktopShadow, checkBakedAo, checkHighlightVisible, checkPostFx, checkCompareSplit } =
             await import('../../research/renderCheck.ts');
           let total = 0;
           for (let i = 0; i < 4; i++) {
@@ -314,6 +314,25 @@ export function createNativeCubeApp<
             `[${cubeTag} check] 后处理 → ${post.ok ? 'ok' : 'no effect'}` +
               `（Bloom +${post.bloomBrightened} px，AO 压暗 ${post.aoDarkened} px / 最大 ` +
               `${post.aoMaxDarkening.toFixed(0)}/255，FXAA ${post.fxaaChanged} px，桌面反射 +${post.reflectionBrightened} px）`,
+          );
+
+          // Both halves of the comparison split must reach the HDR composite
+          // path even with shadows refreshing (the shadow pass resets the GL
+          // scissor state; the split has to live on the render target).
+          const splitState = app.state.clone();
+          app.comparison.start(
+            { name: '左', detail: '', from: splitState, moves: [] },
+            { name: '右', detail: '', from: splitState.clone(), moves: [] },
+            1,
+          );
+          const split = checkCompareSplit(app.renderer, app.postfx, (r, cam, w, h) =>
+            app.comparison.render(r, cam, w, h),
+          );
+          app.comparison.stop();
+          if (!split.ok) total++;
+          console.log(
+            `[${cubeTag} check] 对比分屏 → ${split.ok ? 'ok' : 'failed'}` +
+              `（左右贴纸像素 ${split.leftStickerPixels} / ${split.rightStickerPixels}）`,
           );
 
           app.state.reset();

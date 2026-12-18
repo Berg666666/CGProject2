@@ -185,6 +185,13 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
    * `width`/`height` are in the units `renderer.setViewport` expects for the
    * current target: CSS pixels for the canvas, target pixels when `postfx`
    * renders into an offscreen HDR target.
+   *
+   * When rendering into a render target (the post-processing path) the half
+   * rectangles go into the target's own `viewport` / `scissor` / `scissorTest`
+   * fields instead of `renderer.setViewport`: three's shadow-map pass resets
+   * the GL scissor state and restores the bound target's stored viewport, so
+   * viewport state set only on the renderer would be lost mid-frame and the
+   * second half's clear would wipe the first half.
    */
   render(
     renderer: THREE.WebGLRenderer,
@@ -193,6 +200,11 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     height = renderer.domElement.clientHeight,
   ): void {
     if (!this.running) return;
+
+    const target = renderer.getRenderTarget();
+    const savedViewport = target ? target.viewport.clone() : null;
+    const savedScissor = target ? target.scissor.clone() : null;
+    const savedScissorTest = target ? target.scissorTest : false;
 
     const half = Math.floor(width / 2);
 
@@ -210,22 +222,34 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     if (neededFov > camera.fov) camera.fov = Math.min(100, neededFov);
     camera.updateProjectionMatrix();
 
-    renderer.setScissorTest(true);
+    const drawHalf = (x: number, w: number, leftVisible: boolean): void => {
+      if (target) {
+        target.viewport.set(x, 0, w, height);
+        target.scissor.set(x, 0, w, height);
+        target.scissorTest = true;
+        renderer.setRenderTarget(target);
+      } else {
+        renderer.setScissorTest(true);
+        renderer.setViewport(x, 0, w, height);
+        renderer.setScissor(x, 0, w, height);
+      }
+      this.left.cube.view.group.visible = leftVisible;
+      this.right.cube.view.group.visible = !leftVisible;
+      renderer.render(this.scene, camera);
+    };
 
-    renderer.setViewport(0, 0, half, height);
-    renderer.setScissor(0, 0, half, height);
-    this.left.cube.view.group.visible = true;
-    this.right.cube.view.group.visible = false;
-    renderer.render(this.scene, camera);
+    drawHalf(0, half, true);
+    drawHalf(half, width - half, false);
 
-    renderer.setViewport(half, 0, width - half, height);
-    renderer.setScissor(half, 0, width - half, height);
-    this.left.cube.view.group.visible = false;
-    this.right.cube.view.group.visible = true;
-    renderer.render(this.scene, camera);
-
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, width, height);
+    if (target && savedViewport && savedScissor) {
+      target.viewport.copy(savedViewport);
+      target.scissor.copy(savedScissor);
+      target.scissorTest = savedScissorTest;
+      renderer.setRenderTarget(target);
+    } else {
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, width, height);
+    }
 
     camera.aspect = aspect;
     camera.fov = fov;

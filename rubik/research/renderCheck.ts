@@ -502,6 +502,78 @@ export function checkBakedAo(
   }
 }
 
+export interface CompareSplitCheck {
+  ok: boolean;
+  leftStickerPixels: number;
+  rightStickerPixels: number;
+}
+
+/**
+ * Renders the comparison split through the real post-processing pipeline and
+ * asserts that both halves still show sticker-coloured pixels.
+ *
+ * The regression this guards against: three's shadow-map pass clears the GL
+ * scissor test and restores the bound render target's own viewport when it
+ * finishes. Drawing the two halves into the HDR target with renderer-level
+ * viewport state alone therefore loses the first half whenever shadows are
+ * refreshed, while the compare logic itself still reports both sides solved.
+ */
+export function checkCompareSplit(
+  renderer: THREE.WebGLRenderer,
+  postfx: import('../src/scene/postfx.ts').PostFx,
+  renderComparison: (
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    width: number,
+    height: number,
+  ) => void,
+): CompareSplitCheck {
+  const width = 320;
+  const height = 200;
+  const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 60);
+  camera.position.set(5.0, 4.25, 6.35);
+  camera.lookAt(0, -0.42, 0);
+  camera.updateMatrixWorld();
+
+  const pixels = new Uint8Array(width * height * 4);
+  try {
+    postfx.setForcedSize(width, height);
+    renderer.shadowMap.needsUpdate = true;
+    postfx.render(
+      camera,
+      (r, cam, w, h) => renderComparison(r, cam, w, h),
+      { outputTarget: target, overrides: { ao: false, reflection: false } },
+    );
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+
+    let left = 0;
+    let right = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const r = pixels[i] / 255;
+        const g = pixels[i + 1] / 255;
+        const b = pixels[i + 2] / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        if (max < 0.42 || max - min < 0.34) continue;
+        if (x < width / 2) left++;
+        else right++;
+      }
+    }
+    return {
+      ok: left > 200 && right > 200 && Math.abs(left - right) <= Math.max(left, right) * 0.25,
+      leftStickerPixels: left,
+      rightStickerPixels: right,
+    };
+  } finally {
+    renderer.setRenderTarget(null);
+    target.dispose();
+    postfx.setForcedSize(null, null);
+  }
+}
+
 export interface PostFxCheck {
   ok: boolean;
   /** Pixels bloom brightened and changed at all (vs bloom switched off). */

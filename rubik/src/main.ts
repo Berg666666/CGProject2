@@ -175,6 +175,9 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       right: string;
       skippedLeft: string;
       skippedRight: string;
+      splitLeftPixels: number;
+      splitRightPixels: number;
+      splitOk: boolean;
     }> {
       const snapshot = state.clone();
       const layer = solveLayerByLayer(snapshot);
@@ -185,6 +188,14 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       ];
 
       comparison.start(plans[0], plans[1], 500);
+
+      // Both halves must survive the post-processing path with shadows
+      // refreshing: rendering into the HDR target can otherwise lose the
+      // first half while the compare state still looks correct.
+      const { checkCompareSplit } = await loadCheck();
+      const split = checkCompareSplit(app.renderer, app.postfx, (r, cam, w, h) =>
+        comparison.render(r, cam, w, h),
+      );
 
       // Drive the animators directly instead of waiting on frames: the result
       // must not depend on the tab's frame rate.
@@ -206,6 +217,9 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         right: progress.right.facelets,
         skippedLeft: skipped.left.facelets,
         skippedRight: skipped.right.facelets,
+        splitLeftPixels: split.leftStickerPixels,
+        splitRightPixels: split.rightStickerPixels,
+        splitOk: split.ok,
       };
     }
 
@@ -328,9 +342,13 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
           compared.left === SOLVED_FACELETS &&
           compared.right === SOLVED_FACELETS &&
           compared.skippedLeft === SOLVED_FACELETS &&
-          compared.skippedRight === SOLVED_FACELETS;
+          compared.skippedRight === SOLVED_FACELETS &&
+          compared.splitOk;
         if (!compareOk) total++;
-        results.push(`对比模式 → ${compareOk ? 'ok' : 'not solved'}`);
+        results.push(
+          `对比模式 → ${compareOk ? 'ok' : 'failed'}` +
+            `（左右贴纸像素 ${compared.splitLeftPixels} / ${compared.splitRightPixels}）`,
+        );
         console.log(results[results.length - 1]);
 
         // Escape-cancel must terminate the worker and leave the app usable; the
