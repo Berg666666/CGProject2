@@ -15,7 +15,15 @@ import { createAoFieldN } from '../src/cubeN/aoFieldN.ts';
 import { hoverSlicesN, nearestStickerN, resolveSliceTurnN } from '../src/cubeN/turnPickN.ts';
 import { cubieHalfForN, pitchForN } from '../src/cubeN/CubieN.ts';
 import { randomScrambleN } from '../src/cubeN/scrambleN.ts';
-import { CENTER_T_MACRO, CENTER_X_MACRO, CENTER_T_SLOTS, CENTER_X_SLOTS, solveCenters5 } from '../src/solverN/center5.ts';
+import {
+  CENTER_T_MACRO,
+  CENTER_X_DOUBLE_MACRO,
+  CENTER_X_MACRO,
+  CENTER_T_SLOTS,
+  CENTER_X_SLOTS,
+  centerXDoubleTable,
+  solveCenters5,
+} from '../src/solverN/center5.ts';
 import {
   EDGE_GROUPS5,
   MIDGE_SLOTS5,
@@ -157,6 +165,39 @@ console.log('\n[4] base macros act as pure 3-cycles on their orbits');
     xState.cubies.every((c) => orbitKey(c.home) === '4,2,2' || c.pos.join(',') === c.home.join(',')),
   );
 
+  const xDoubleState = new Cube5State();
+  xDoubleState.applyMoves(CENTER_X_DOUBLE_MACRO);
+  const xDoublePerm = pieceAtOrbit(xDoubleState, CENTER_X_SLOTS);
+  const xDoubleNext = new Int32Array(xDoublePerm.length);
+  for (let slot = 0; slot < xDoublePerm.length; slot++) xDoubleNext[xDoublePerm[slot]] = slot;
+  const xCycleLengths: number[] = [];
+  const xSeen = new Uint8Array(xDoublePerm.length);
+  for (let start = 0; start < xDoublePerm.length; start++) {
+    if (xDoubleNext[start] === start || xSeen[start]) continue;
+    let length = 0;
+    let cur = start;
+    while (!xSeen[cur]) {
+      xSeen[cur] = 1;
+      length++;
+      cur = xDoubleNext[cur];
+    }
+    xCycleLengths.push(length);
+  }
+  check(
+    'X double macro is two disjoint X-centre 3-cycles',
+    xCycleLengths.length === 2 && xCycleLengths.every((length) => length === 3),
+    xCycleLengths.join(','),
+  );
+  check(
+    'X double macro fixes every non-X piece',
+    xDoubleState.cubies.every((c) => orbitKey(c.home) === '4,2,2' || c.pos.join(',') === c.home.join(',')),
+  );
+  check(
+    'X double table is populated from depth-3 setups',
+    centerXDoubleTable().count > 0,
+    String(centerXDoubleTable().count),
+  );
+
   const wState = new Cube5State();
   wState.applyMoves(WING_BASE_MACRO);
   check('wing macro is a pure 3-cycle on wings', cycleTripleOfN(WING_BASE_MACRO, WING_SLOTS5, 5).length === 3);
@@ -296,6 +337,34 @@ console.log('\n[7] solver pipeline over random states');
   }
   check(`${samples}/${samples} centre solves`, centersOk === samples, `${centersOk}/${samples}`);
   check(`${samples}/${samples} wing pairings`, wingsOk === samples, `${wingsOk}/${samples}`);
+
+  let parityCases = 0;
+  let parityOk = 0;
+  let paritySolvedOnce = 0;
+  for (let t = 0; t < 20; t++) {
+    const state = new Cube5State();
+    state.applyMoves(randomScramble5(60));
+    if (!planWings5(state).oddParity) continue;
+    parityCases++;
+    state.applyMoves(parseMoves5('2R'));
+    const afterParity = solveCenters5(state);
+    state.applyMoves(afterParity.moves);
+    if (centersSolved(state) && !planWings5(state).oddParity) paritySolvedOnce++;
+    const w = solveWings5(state);
+    state.applyMoves(w.moves);
+    if (wingPairingValid5(state)) parityOk++;
+  }
+  check('odd wing parity cases were exercised', parityCases > 0, `${parityCases} cases`);
+  check(
+    'inner-slice turn clears parity and centres stay solved in one pass',
+    paritySolvedOnce === parityCases,
+    `${paritySolvedOnce}/${parityCases}`,
+  );
+  check(
+    'wing pairing succeeds after pre-solve parity fix',
+    parityOk === parityCases,
+    `${parityOk}/${parityCases}`,
+  );
 
   let totalMoves = 0;
   let maxMs = 0;

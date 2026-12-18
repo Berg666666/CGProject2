@@ -8,8 +8,9 @@
  *
  * Target: each edge group's two wing slots must hold the two wing pieces whose
  * colour pair matches the midge currently in that group, so the three pieces
- * act as one 3x3 edge ("tredge"). Each group's wing order is chosen to give an
- * even relative permutation with the fewest 3-cycles.
+ * act as one 3x3 edge ("tredge"). The greedy step enumerates every ordered
+ * triple and picks the 3-cycle that puts the most wings into their target
+ * slots for the fewest simplified moves.
  */
 import {
   CubeNState,
@@ -18,6 +19,7 @@ import {
   parseMovesN,
   type MoveN,
 } from '../cubeN/CubeNState.ts';
+import { createSimplifiedCycleCache, type SimplifiedCycleTable } from '../cube/macroCache.ts';
 import { buildTripleSetupTableN, type TripleSetupTableN } from './tripleTableN.ts';
 import {
   allMovesN,
@@ -28,6 +30,7 @@ import {
 } from './slotsN.ts';
 import { FACES, FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { axisRotation, matMul, matVec, type Mat3, type Vec3 } from '../cube/math.ts';
+import { simplifyMovesN } from './simplifyN.ts';
 
 export const N5 = 5;
 
@@ -38,6 +41,8 @@ export const WING_BASE_MACRO: readonly MoveN[] = parseMovesN(
 export const WING_SLOTS5: readonly Vec3[] = slotsForOrbit(N5, '4,4,2');
 export const MIDGE_SLOTS5: readonly Vec3[] = slotsForOrbit(N5, '4,4,0');
 export const EDGE_GROUPS5: readonly EdgeGroupN[] = edgeGroupsN(N5, WING_SLOTS5, MIDGE_SLOTS5);
+
+const SLOT_COUNT = 24;
 
 const MIDGE_GROUP_OF_SLOT: readonly number[] = (() => {
   const map = new Array<number>(MIDGE_SLOTS5.length).fill(-1);
@@ -52,6 +57,13 @@ let wingTable: TripleSetupTableN | null = null;
 export function wingTable5(): TripleSetupTableN {
   if (!wingTable) wingTable = buildTripleSetupTableN(N5, WING_SLOTS5, WING_BASE_MACRO);
   return wingTable;
+}
+
+let singleCache: SimplifiedCycleTable<MoveN> | null = null;
+
+function wingSingles5(): SimplifiedCycleTable<MoveN> {
+  if (!singleCache) singleCache = createSimplifiedCycleCache(wingTable5(), simplifyMovesN);
+  return singleCache;
 }
 
 /**
@@ -129,21 +141,6 @@ function permutationParity(perm: Int32Array): number {
     parity ^= (length - 1) & 1;
   }
   return parity;
-}
-
-function countCycles(perm: Int32Array): number {
-  const visited = new Uint8Array(perm.length);
-  let cycles = 0;
-  for (let i = 0; i < perm.length; i++) {
-    if (visited[i]) continue;
-    cycles++;
-    let cur = i;
-    while (!visited[cur]) {
-      visited[cur] = 1;
-      cur = perm[cur];
-    }
-  }
-  return cycles;
 }
 
 export interface WingSolution5 {
@@ -258,7 +255,7 @@ export function planWings5(state: CubeNState): WingPlan5 {
 
 export function solveWings5(input: CubeNState): WingSolution5 {
   const work = input.clone();
-  const setup = wingTable5();
+  const singles = wingSingles5();
   const moves: MoveN[] = [];
   let cycles = 0;
 
@@ -266,62 +263,70 @@ export function solveWings5(input: CubeNState): WingSolution5 {
   if (plan.oddParity) {
     throw new Error('5x5 wing solver: odd wing permutation (parity adjustment required)');
   }
-  const bestCycles = countCycles(plan.relative);
   const targetSlotOf = new Array<number>(WING_SLOTS5.length);
   for (let slot = 0; slot < plan.targetPiece.length; slot++) {
     targetSlotOf[plan.targetPiece[slot]] = slot;
   }
-  void bestCycles;
 
-  const apply = (macro: readonly MoveN[]) => {
+  const q = new Int32Array(SLOT_COUNT);
+
+  for (let iter = 0; iter < 80; iter++) {
+    const pieceAt = pieceAtOrbit(work, WING_SLOTS5);
+    let wrong = 0;
+    for (let slot = 0; slot < SLOT_COUNT; slot++) {
+      q[slot] = targetSlotOf[pieceAt[slot]];
+      if (q[slot] !== slot) wrong++;
+    }
+    if (wrong === 0) break;
+
+    let bestA = -1;
+    let bestB = -1;
+    let bestC = -1;
+    let bestScore = -Infinity;
+    let bestCost = 0;
+
+    for (let a = 0; a < SLOT_COUNT; a++) {
+      const qa = q[a];
+      const beforeA = qa === a ? 1 : 0;
+      for (let b = 0; b < SLOT_COUNT; b++) {
+        if (b === a) continue;
+        const qb = q[b];
+        const afterB = qa === b ? 1 : 0;
+        const beforeB = qb === b ? 1 : 0;
+        for (let c = 0; c < SLOT_COUNT; c++) {
+          if (c === a || c === b) continue;
+          const qc = q[c];
+          const before = beforeA + beforeB + (qc === c ? 1 : 0);
+          // Movement a→b, b→c, c→a: new q[b]=q[a], new q[c]=q[b], new q[a]=q[c].
+          const after = afterB + (qb === c ? 1 : 0) + (qc === a ? 1 : 0);
+          const gain = after - before;
+          if (gain <= 0) continue;
+          const cost = singles.length(a, b, c);
+          const score = gain * 10 - cost;
+          if (score > bestScore || (score === bestScore && cost < bestCost)) {
+            bestA = a;
+            bestB = b;
+            bestC = c;
+            bestScore = score;
+            bestCost = cost;
+          }
+        }
+      }
+    }
+
+    if (bestA < 0) throw new Error('5x5 wing solver: no improving 3-cycle found');
+    const macro = singles.macro(bestA, bestB, bestC);
     for (const move of macro) {
       work.applyMove(move);
       moves.push(move);
     }
     cycles++;
-  };
-
-  for (let guard = 0; guard < 60; guard++) {
-    const now = pieceAtOrbit(work, WING_SLOTS5);
-    const q = new Int32Array(WING_SLOTS5.length);
-    for (let slot = 0; slot < q.length; slot++) q[slot] = targetSlotOf[now[slot]];
-
-    let i = -1;
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] !== slot) {
-        i = slot;
-        break;
-      }
-    }
-    if (i < 0) break;
-
-    let j = -1;
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] === i) {
-        j = slot;
-        break;
-      }
-    }
-    if (j < 0) throw new Error('5x5 wing solver: piece for slot missing');
-
-    const candidates: number[] = [];
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] === j && slot !== i && slot !== j) candidates.push(slot);
-    }
-    if (candidates.length === 0) {
-      for (let slot = 0; slot < q.length; slot++) {
-        if (slot !== i && slot !== j && q[slot] !== slot) candidates.push(slot);
-      }
-    }
-    if (candidates.length === 0) throw new Error('5x5 wing solver: parity invariant broken');
-
-    let bestMacro = setup.cycleMacro(j, i, candidates[0]);
-    for (let c = 1; c < candidates.length; c++) {
-      const macro = setup.cycleMacro(j, i, candidates[c]);
-      if (macro.length < bestMacro.length) bestMacro = macro;
-    }
-    apply(bestMacro);
   }
 
+  const finalAt = pieceAtOrbit(work, WING_SLOTS5);
+  for (let slot = 0; slot < SLOT_COUNT; slot++) {
+    if (targetSlotOf[finalAt[slot]] !== slot) throw new Error('5x5 wing solver: target not reached');
+  }
+  if (!wingPairingValid5(work)) throw new Error('5x5 wing solver: pairing check failed');
   return { moves, cycles };
 }

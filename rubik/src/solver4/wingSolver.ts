@@ -5,14 +5,18 @@
  * wing state is a pure permutation of 24 pieces. The goal of this stage is not
  * to solve wings to exact home slots (the 3x3 phase does that) but to pair
  * them: both wings of every edge must sit in the two wing slots of that edge,
- * in either order.
+ * in either order. Any assignment of the twelve colour pairs to the twelve
+ * edge groups is a valid reduction — the 3x3 finish permutes the resulting
+ * dedges and the existing parity repair takes care of the two illegal cases.
  *
  * The base macro is a single 3-cycle of wing slots that also fixes every
  * centre position pointwise, so any setup sequence can conjugate it to cycle
- * any three wing slots while keeping the solved centres untouched. Sorting to
- * an even permutation target with those 3-cycles pairs all 12 edges.
+ * any three wing slots while keeping the solved centres untouched. The greedy
+ * step enumerates every ordered triple and picks the one that maximises the
+ * number of paired edge groups for the fewest simplified moves.
  */
 import { Cube4State, parseMoves4, type Move4 } from '../cube4/Cube4State.ts';
+import { createSimplifiedCycleCache, type SimplifiedCycleTable } from '../cube/macroCache.ts';
 import {
   EDGE_GROUPS,
   WING_SLOTS,
@@ -21,6 +25,7 @@ import {
   pieceAtSlots,
 } from './slots4.ts';
 import { buildTripleSetupTable, cycleTripleOf, type TripleSetupTable } from './tripleTable.ts';
+import { simplifyMoves4 } from './simplify4.ts';
 
 /**
  * Shortest single 3-cycle on wings that is pointwise identity on centres
@@ -31,6 +36,8 @@ export const WING_BASE_MACRO: readonly Move4[] = parseMoves4(
   "2R U R U' 2R U R' U' 2R2",
 );
 
+const SLOT_COUNT = 24;
+
 let table: TripleSetupTable | null = null;
 
 export function wingSetupTable(): TripleSetupTable {
@@ -38,29 +45,30 @@ export function wingSetupTable(): TripleSetupTable {
   return table;
 }
 
+let singleCache: SimplifiedCycleTable<Move4> | null = null;
+
+function wingSingles(): SimplifiedCycleTable<Move4> {
+  if (!singleCache) singleCache = createSimplifiedCycleCache(wingSetupTable(), simplifyMoves4);
+  return singleCache;
+}
+
 export interface WingSolution {
   moves: Move4[];
   cycles: number;
 }
 
-function permutationParity(perm: Int32Array): number {
-  // Sign via cycle decomposition: a cycle of length L contributes (-1)^(L-1).
-  const n = perm.length;
-  const visited = new Uint8Array(n);
-  let parity = 0;
-  for (let i = 0; i < n; i++) {
-    if (visited[i]) continue;
-    let length = 0;
-    let cur = i;
-    while (!visited[cur]) {
-      visited[cur] = 1;
-      cur = perm[cur];
-      length++;
-    }
-    parity ^= (length - 1) & 1;
-  }
-  return parity;
-}
+const GROUP_OF_SLOT: readonly number[] = (() => {
+  const map = new Array<number>(SLOT_COUNT).fill(-1);
+  EDGE_GROUPS.forEach((group, index) => {
+    map[group.slots[0]] = index;
+    map[group.slots[1]] = index;
+  });
+  return map;
+})();
+
+const GROUP_SLOTS: readonly (readonly [number, number])[] = EDGE_GROUPS.map(
+  (group) => group.slots,
+);
 
 /** True when each edge's two wing slots hold its own pair (home-group pairing). */
 export function wingPairingSolved(state: Cube4State): boolean {
@@ -93,138 +101,100 @@ export function wingPairingValid(state: Cube4State): boolean {
   return true;
 }
 
+/** Groups already paired: both wings in a group's slots come from one home group. */
+function pairedFlags(pieceAt: Int32Array): Uint8Array {
+  const flags = new Uint8Array(EDGE_GROUPS.length);
+  for (let g = 0; g < EDGE_GROUPS.length; g++) {
+    const [a, b] = GROUP_SLOTS[g];
+    if (GROUP_OF_SLOT[pieceAt[a]] === GROUP_OF_SLOT[pieceAt[b]]) flags[g] = 1;
+  }
+  return flags;
+}
+
+/**
+ * Change in paired status of group `g` after the movement a→b, b→c, c→a
+ * (new piece at a = old c, at b = old a, at c = old b).
+ */
+function pairedDelta(
+  g: number,
+  a: number,
+  b: number,
+  c: number,
+  pa: number,
+  pb: number,
+  pc: number,
+  pieceAt: Int32Array,
+): number {
+  const [x, y] = GROUP_SLOTS[g];
+  const beforeX = x === a ? pa : x === b ? pb : x === c ? pc : pieceAt[x];
+  const beforeY = y === a ? pa : y === b ? pb : y === c ? pc : pieceAt[y];
+  const afterX = x === a ? pc : x === b ? pa : x === c ? pb : pieceAt[x];
+  const afterY = y === a ? pc : y === b ? pa : y === c ? pb : pieceAt[y];
+  const before = GROUP_OF_SLOT[beforeX] === GROUP_OF_SLOT[beforeY] ? 1 : 0;
+  const after = GROUP_OF_SLOT[afterX] === GROUP_OF_SLOT[afterY] ? 1 : 0;
+  return after - before;
+}
+
 export function solveWings4(input: Cube4State): WingSolution {
-  const setup = wingSetupTable();
+  const singles = wingSingles();
   const work = input.clone();
   const moves: Move4[] = [];
   let cycles = 0;
 
-  // Target arrangement: each slot gets its own home piece, or both wings of
-  // some edges are swapped. Flipping one edge changes the target parity, so an
-  // odd cue takes one flip and an even cue takes none or two. Among the valid
-  // choices, pick the one whose relative permutation has the most cycles: that
-  // is the fewest 3-cycles needed to finish the pairing.
-  const identityTarget = WING_SLOTS.map((_, i) => i);
-  const pieceAt = pieceAtSlots(work, 2);
-  const arrangementParity = permutationParity(pieceAt);
+  for (let iter = 0; iter < 80; iter++) {
+    const pieceAt = pieceAtSlots(work, 2);
+    const paired = pairedFlags(pieceAt);
+    let pairedCount = 0;
+    for (let g = 0; g < paired.length; g++) pairedCount += paired[g];
+    if (pairedCount === EDGE_GROUPS.length) break;
 
-  const relativeTo = (targetPiece: number[]): Int32Array => {
-    const targetSlotOf = new Array<number>(WING_SLOTS.length);
-    for (let slot = 0; slot < targetPiece.length; slot++) targetSlotOf[targetPiece[slot]] = slot;
-    const relative = new Int32Array(WING_SLOTS.length);
-    for (let slot = 0; slot < WING_SLOTS.length; slot++) relative[slot] = targetSlotOf[pieceAt[slot]];
-    return relative;
-  };
-  const countCycles = (perm: Int32Array): number => {
-    const visited = new Uint8Array(perm.length);
-    let cyclesCount = 0;
-    for (let i = 0; i < perm.length; i++) {
-      if (visited[i]) continue;
-      cyclesCount++;
-      let cur = i;
-      while (!visited[cur]) {
-        visited[cur] = 1;
-        cur = perm[cur];
-      }
-    }
-    return cyclesCount;
-  };
-  const withFlips = (groups: readonly number[]): number[] => {
-    const target = identityTarget.slice();
-    for (const group of groups) {
-      const [a, b] = EDGE_GROUPS[group].slots;
-      const tmp = target[a];
-      target[a] = target[b];
-      target[b] = tmp;
-    }
-    return target;
-  };
+    let bestA = -1;
+    let bestB = -1;
+    let bestC = -1;
+    let bestScore = -Infinity;
+    let bestCost = 0;
 
-  let targetPiece = identityTarget.slice();
-  let bestCycles = arrangementParity === 0 ? countCycles(relativeTo(targetPiece)) : -1;
-  if (arrangementParity === 0) {
-    for (let g = 0; g < EDGE_GROUPS.length; g++) {
-      for (let h = g + 1; h < EDGE_GROUPS.length; h++) {
-        const candidate = withFlips([g, h]);
-        const cyclesCount = countCycles(relativeTo(candidate));
-        if (cyclesCount > bestCycles) {
-          bestCycles = cyclesCount;
-          targetPiece = candidate;
+    for (let a = 0; a < SLOT_COUNT; a++) {
+      const pa = pieceAt[a];
+      for (let b = 0; b < SLOT_COUNT; b++) {
+        if (b === a) continue;
+        const pb = pieceAt[b];
+        for (let c = 0; c < SLOT_COUNT; c++) {
+          if (c === a || c === b) continue;
+          const pc = pieceAt[c];
+          // Piece movement a→b, b→c, c→a: newPieceAt[b] = old[a], etc.
+          // Only the groups touched by a, b or c can change.
+          const gx = GROUP_OF_SLOT[a];
+          const gy = GROUP_OF_SLOT[b];
+          const gz = GROUP_OF_SLOT[c];
+          let gain = pairedDelta(gx, a, b, c, pa, pb, pc, pieceAt);
+          if (gy !== gx) gain += pairedDelta(gy, a, b, c, pa, pb, pc, pieceAt);
+          if (gz !== gx && gz !== gy) gain += pairedDelta(gz, a, b, c, pa, pb, pc, pieceAt);
+          if (gain <= 0) continue;
+
+          const cost = singles.length(a, b, c);
+          const score = gain * 10 - cost;
+          if (score > bestScore || (score === bestScore && cost < bestCost)) {
+            bestA = a;
+            bestB = b;
+            bestC = c;
+            bestScore = score;
+            bestCost = cost;
+          }
         }
       }
     }
-  } else {
-    for (let g = 0; g < EDGE_GROUPS.length; g++) {
-      const candidate = withFlips([g]);
-      const cyclesCount = countCycles(relativeTo(candidate));
-      if (cyclesCount > bestCycles) {
-        bestCycles = cyclesCount;
-        targetPiece = candidate;
-      }
-    }
-  }
 
-  const targetSlotOf = new Array<number>(WING_SLOTS.length);
-  for (let slot = 0; slot < targetPiece.length; slot++) targetSlotOf[targetPiece[slot]] = slot;
-
-  const apply = (macro: readonly Move4[]) => {
+    if (bestA < 0) throw new Error('wing solver: no improving 3-cycle found');
+    const macro = singles.macro(bestA, bestB, bestC);
     for (const move of macro) {
       work.applyMove(move);
       moves.push(move);
     }
     cycles++;
-  };
-
-  // Greedy 3-cycle sorting; each step fixes at least one slot (usually two)
-  // without disturbing already-fixed slots.
-  for (let guard = 0; guard < 40; guard++) {
-    const now = pieceAtSlots(work, 2);
-    const q = new Int32Array(WING_SLOTS.length);
-    for (let slot = 0; slot < q.length; slot++) q[slot] = targetSlotOf[now[slot]];
-
-    let i = -1;
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] !== slot) {
-        i = slot;
-        break;
-      }
-    }
-    if (i < 0) break;
-
-    // j holds the piece that belongs in i.
-    let j = -1;
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] === i) {
-        j = slot;
-        break;
-      }
-    }
-    if (j < 0) throw new Error('wing solver: piece for slot missing');
-
-    // If k holds the piece that belongs in j, cycling j→i→k→j fixes both.
-    // Gather every equally valid k and take the shortest conjugated macro.
-    const candidates: number[] = [];
-    for (let slot = 0; slot < q.length; slot++) {
-      if (q[slot] === j && slot !== i && slot !== j) candidates.push(slot);
-    }
-    if (candidates.length === 0) {
-      // 2-cycle i<->j: bring in any other misplaced slot to keep the operation
-      // even. Overall parity is even, so another misplaced slot must exist.
-      for (let slot = 0; slot < q.length; slot++) {
-        if (slot !== i && slot !== j && q[slot] !== slot) candidates.push(slot);
-      }
-    }
-    if (candidates.length === 0) throw new Error('wing solver: parity invariant broken');
-
-    let bestMacro = setup.cycleMacro(j, i, candidates[0]);
-    for (let c = 1; c < candidates.length; c++) {
-      const macro = setup.cycleMacro(j, i, candidates[c]);
-      if (macro.length < bestMacro.length) bestMacro = macro;
-    }
-    apply(bestMacro);
   }
 
-  if (!wingPairingSolved(work)) throw new Error('wing solver: pairing check failed');
+  if (!wingPairingValid(work)) throw new Error('wing solver: pairing check failed');
   return { moves, cycles };
 }
 

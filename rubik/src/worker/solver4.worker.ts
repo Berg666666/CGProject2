@@ -7,7 +7,7 @@
  */
 import { Cube4State, formatMove4 } from '../cube4/Cube4State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
-import { centerSetupTable } from '../solver4/centerSolver.ts';
+import { centerDoubleTable, centerSetupTable } from '../solver4/centerSolver.ts';
 import { solve4 } from '../solver4/solve4.ts';
 import { wingSetupTable } from '../solver4/wingSolver.ts';
 import type { Solver4Request as Incoming } from './protocol.ts';
@@ -22,6 +22,7 @@ let tablesReady = false;
 function ensureTables(): void {
   if (tablesReady) return;
   centerSetupTable();
+  centerDoubleTable();
   wingSetupTable();
   prepareKociemba();
   tablesReady = true;
