@@ -516,6 +516,10 @@ export interface PostFxCheck {
   /** Pixels the planar reflection changed / brightened on the desk. */
   reflectionChanged: number;
   reflectionBrightened: number;
+  /** Pixels with no opaque/translucent surface where the backdrop still differed when the desk was toggled. */
+  backdropSeamPixels: number;
+  /** Pixels with no surface contribution that were checked for the backdrop seam. */
+  backdropCleanPixels: number;
 }
 
 /**
@@ -550,6 +554,16 @@ export function checkPostFx(
   const grab = (overrides: import('../src/scene/postfx.ts').PostRenderOverrides): Uint8Array => {
     postfx.setForcedSize(width, height);
     postfx.render(camera, drawScene, { outputTarget: target, overrides });
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    return Uint8Array.from(pixels);
+  };
+  const desktop = scene.getObjectByName('desktop');
+  const desktopWasVisible = desktop?.visible ?? true;
+  const grabDirect = (): Uint8Array => {
+    postfx.setBypass(true);
+    postfx.setForcedSize(width, height);
+    postfx.render(camera, drawScene, { outputTarget: target });
+    postfx.setBypass(false);
     renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
     return Uint8Array.from(pixels);
   };
@@ -593,6 +607,32 @@ export function checkPostFx(
       if (diff > 1.5) reflectionBrightened++;
     }
 
+    // Backdrop must stay byte-identical whether or not a fully faded part of
+    // the desk is drawn: the composite samples the backdrop itself instead of
+    // letting the desk's alpha = 0 depth write push those pixels through ACES.
+    let backdropCleanPixels = 0;
+    let backdropSeamPixels = 0;
+    if (desktop) {
+      desktop.visible = false;
+      const deskOffDirect = grabDirect();
+      desktop.visible = true;
+      const deskOnDirect = grabDirect();
+      const deskPixels = new Uint8Array(width * height);
+      for (let i = 0; i < plain.length; i += 4) {
+        if (difference(deskOnDirect, deskOffDirect, i) > 0) deskPixels[i >> 2] = 1;
+      }
+
+      desktop.visible = false;
+      const deskOffPost = grab({ ao: false, bloom: false, fxaa: false, reflection: false });
+      desktop.visible = true;
+      const deskOnPost = grab({ ao: false, bloom: false, fxaa: false, reflection: false });
+      for (let i = 0; i < plain.length; i += 4) {
+        if (deskPixels[i >> 2]) continue;
+        backdropCleanPixels++;
+        if (difference(deskOnPost, deskOffPost, i) > 1) backdropSeamPixels++;
+      }
+    }
+
     return {
       ok:
         bloomBrightened > 50 &&
@@ -602,7 +642,9 @@ export function checkPostFx(
         aoMaxDarkening > 3 &&
         fxaaChanged > 20 &&
         reflectionChanged > 50 &&
-        reflectionBrightened > 20,
+        reflectionBrightened > 20 &&
+        backdropCleanPixels > 1000 &&
+        backdropSeamPixels === 0,
       bloomBrightened,
       bloomChanged,
       aoDarkened,
@@ -611,8 +653,11 @@ export function checkPostFx(
       fxaaChanged,
       reflectionChanged,
       reflectionBrightened,
+      backdropSeamPixels,
+      backdropCleanPixels,
     };
   } finally {
+    if (desktop) desktop.visible = desktopWasVisible;
     renderer.setRenderTarget(null);
     target.dispose();
     postfx.setForcedSize(null, null);

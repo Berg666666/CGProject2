@@ -265,6 +265,10 @@ void main() {
 const COMPOSITE_FRAGMENT = /* glsl */ `
 uniform sampler2D tScene;
 uniform sampler2D tSceneDepth;
+uniform sampler2D tBackground;
+uniform mat3 uBackgroundMatrix;
+uniform float uBackgroundIntensity;
+uniform float uHasBackground;
 uniform sampler2D tBloomA;
 uniform sampler2D tBloomB;
 uniform float uExposure;
@@ -306,18 +310,42 @@ vec3 linearToSRGB( vec3 c ) {
 }
 
 void main() {
-	// The studio backdrop is an sRGB canvas texture drawn by three as a
-	// tone-mapping-exempt background (material.toneMapped = false). Rendering
-	// it into the HDR target stores its linear value; restore its sRGB
-	// appearance directly instead of crushing it through ACES.
-	if ( texture2D( tSceneDepth, vUv ).x >= 0.99999 ) {
-		gl_FragColor = vec4( linearToSRGB( texture2D( tScene, vUv ).rgb ), 1.0 );
+	vec4 scene = texture2D( tScene, vUv );
+	vec3 background;
+	float coverage;
+
+	if ( uHasBackground > 0.5 ) {
+		// The studio backdrop is an sRGB canvas texture drawn by three as a
+		// tone-mapping-exempt background. It is rendered here instead of into
+		// the scene target, so the backdrop stays out of ACES even where a
+		// translucent surface (the desk's fading alphaMap) covers it.
+		vec2 bgUv = ( uBackgroundMatrix * vec3( vUv, 1.0 ) ).xy;
+		background = linearToSRGB( texture2D( tBackground, bgUv ).rgb * uBackgroundIntensity );
+		coverage = clamp( scene.a, 0.0, 1.0 );
+	} else {
+		// Fallback for non-texture backgrounds (none/Color), which three clears
+		// into the scene target directly: detect them by the far depth value.
+		background = linearToSRGB( scene.rgb );
+		if ( texture2D( tSceneDepth, vUv ).x >= 0.99999 ) {
+			gl_FragColor = vec4( background, 1.0 );
+			return;
+		}
+		coverage = 1.0;
+	}
+
+	if ( coverage < 0.0001 ) {
+		gl_FragColor = vec4( background, 1.0 );
 		return;
 	}
-	vec3 scene = texture2D( tScene, vUv ).rgb * uExposure;
+
+	// Transparent surfaces over the transparent clear are premultiplied by
+	// their coverage; undo that before tone mapping and blend the mapped
+	// colour over the backdrop in sRGB, matching the direct-to-canvas path
+	// (where tone mapping happens per surface before blending).
 	vec3 bloom = texture2D( tBloomA, vUv ).rgb + texture2D( tBloomB, vUv ).rgb * 0.75;
-	vec3 color = scene + bloom * uBloomStrength;
-	gl_FragColor = vec4( linearToSRGB( acesToneMap( color ) ), 1.0 );
+	vec3 color = ( scene.rgb * uExposure + bloom * uBloomStrength ) / coverage;
+	vec3 mapped = linearToSRGB( acesToneMap( color ) );
+	gl_FragColor = vec4( mix( background, mapped, coverage ), 1.0 );
 }
 `;
 
@@ -482,6 +510,10 @@ export class PostFx {
     this.compositeUniforms = {
       tScene: { value: null },
       tSceneDepth: { value: null },
+      tBackground: { value: this.blackTexture },
+      uBackgroundMatrix: { value: new THREE.Matrix3() },
+      uBackgroundIntensity: { value: 1 },
+      uHasBackground: { value: 0 },
       tBloomA: { value: this.blackTexture },
       tBloomB: { value: this.blackTexture },
       uExposure: { value: 1 },
@@ -614,11 +646,37 @@ export class PostFx {
     screenAoUniforms.strength.value = aoActive ? aoStrength : 0;
     reflectionUniforms.strength.value = reflectionActive ? reflectionStrength : 0;
 
+    // A plain 2D backdrop texture is taken out of the scene pass: the scene
+    // target is cleared to transparent black instead, letting the composite
+    // keep the backdrop out of ACES and separate it from translucent surfaces
+    // by their coverage (see the composite shader).
+    const savedBackground = this.scene.background;
+    const savedClearAlpha = renderer.getClearAlpha();
+    const backdrop =
+      savedBackground instanceof THREE.Texture && savedBackground.mapping === THREE.UVMapping
+        ? savedBackground
+        : null;
+    if (backdrop) {
+      if (backdrop.matrixAutoUpdate) backdrop.updateMatrix();
+      this.compositeUniforms.tBackground.value = backdrop;
+      this.compositeUniforms.uBackgroundMatrix.value.copy(backdrop.matrix);
+      this.compositeUniforms.uBackgroundIntensity.value = this.scene.backgroundIntensity;
+      this.compositeUniforms.uHasBackground.value = 1;
+      this.scene.background = null;
+      renderer.setClearAlpha(0);
+    } else {
+      this.compositeUniforms.uHasBackground.value = 0;
+    }
     renderer.setRenderTarget(this.sceneTarget);
-    drawScene(renderer, camera, sceneWidth, sceneHeight);
-    screenAoUniforms.strength.value = 0;
-    reflectionUniforms.strength.value = 0;
-    renderer.setRenderTarget(null);
+    try {
+      drawScene(renderer, camera, sceneWidth, sceneHeight);
+    } finally {
+      this.scene.background = savedBackground;
+      renderer.setClearAlpha(savedClearAlpha);
+      screenAoUniforms.strength.value = 0;
+      reflectionUniforms.strength.value = 0;
+      renderer.setRenderTarget(null);
+    }
 
     const bloomActive = toggles.bloom && bloomStrength > 0.001;
     if (bloomActive) this.renderBloom();
