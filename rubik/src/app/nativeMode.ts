@@ -245,6 +245,7 @@ export function createNativeCubeApp<
         renderer: app.renderer,
         scene: app.scene,
         inspector: app.inspector,
+        postfx: app.postfx,
         comparison: app.comparison,
         startCompare: () => app.startCompare(),
         exitCompare: () => app.exitCompare(),
@@ -260,7 +261,7 @@ export function createNativeCubeApp<
       const params = new URLSearchParams(location.search);
       if (params.has('check')) {
         void (async () => {
-          const { checkDesktopShadow, checkBakedAo, checkHighlightVisible } =
+          const { checkDesktopShadow, checkBakedAo, checkHighlightVisible, checkPostFx } =
             await import('../../research/renderCheck.ts');
           let total = 0;
           for (let i = 0; i < 4; i++) {
@@ -305,6 +306,14 @@ export function createNativeCubeApp<
             `[${cubeTag} check] 桌面投影 → ${shadow.ok ? 'ok' : 'missing'}` +
               `（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255，` +
               `半影 ${(shadow.penumbraShare * 100).toFixed(0)}%）`,
+          );
+
+          const post = checkPostFx(app.renderer, app.scene, app.postfx);
+          if (!post.ok) total++;
+          console.log(
+            `[${cubeTag} check] 后处理 → ${post.ok ? 'ok' : 'no effect'}` +
+              `（Bloom +${post.bloomBrightened} px，AO 压暗 ${post.aoDarkened} px / 最大 ` +
+              `${post.aoMaxDarkening.toFixed(0)}/255，FXAA ${post.fxaaChanged} px，桌面反射 +${post.reflectionBrightened} px）`,
           );
 
           app.state.reset();

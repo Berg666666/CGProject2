@@ -179,11 +179,21 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     this.right.cube.animator.update(delta);
   }
 
-  render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
+  /**
+   * Draws both halves with scissor rectangles.
+   *
+   * `width`/`height` are in the units `renderer.setViewport` expects for the
+   * current target: CSS pixels for the canvas, target pixels when `postfx`
+   * renders into an offscreen HDR target.
+   */
+  render(
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    width = renderer.domElement.clientWidth,
+    height = renderer.domElement.clientHeight,
+  ): void {
     if (!this.running) return;
 
-    const width = renderer.domElement.clientWidth;
-    const height = renderer.domElement.clientHeight;
     const half = Math.floor(width / 2);
 
     const aspect = camera.aspect;

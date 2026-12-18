@@ -501,3 +501,120 @@ export function checkBakedAo(
     target.dispose();
   }
 }
+
+export interface PostFxCheck {
+  ok: boolean;
+  /** Pixels bloom brightened and changed at all (vs bloom switched off). */
+  bloomBrightened: number;
+  bloomChanged: number;
+  /** Pixels AO darkened; an occlusion factor must never brighten. */
+  aoDarkened: number;
+  aoBrightened: number;
+  aoMaxDarkening: number;
+  /** Pixels FXAA changed along edges (vs FXAA switched off). */
+  fxaaChanged: number;
+  /** Pixels the planar reflection changed / brightened on the desk. */
+  reflectionChanged: number;
+  reflectionBrightened: number;
+}
+
+/**
+ * Asserts that every post-processing pass reaches the framebuffer and has the
+ * right sign.
+ *
+ * The post chain is injected GLSL and multi-pass plumbing: a silently failed
+ * shader compile, a wrong texture binding, a missed render-target switch or an
+ * AO texture that never gets uploaded all produce a valid-looking frame with
+ * the effect missing. Rendering the same fixed camera through the real
+ * `PostFx` pipeline with one toggle at a time and diffing the pixels catches
+ * each of those. The fixed camera shows the cube over the desk, so bloom,
+ * seam AO and the desk reflection all have something to act on.
+ */
+export function checkPostFx(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  postfx: import('../src/scene/postfx.ts').PostFx,
+): PostFxCheck {
+  const width = 320;
+  const height = 200;
+  const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 60);
+  camera.position.set(5.0, 4.25, 6.35);
+  camera.lookAt(0, -0.42, 0);
+  camera.updateMatrixWorld();
+
+  const pixels = new Uint8Array(width * height * 4);
+  const drawScene = (r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera): void => {
+    r.render(scene, cam);
+  };
+  const grab = (overrides: import('../src/scene/postfx.ts').PostRenderOverrides): Uint8Array => {
+    postfx.setForcedSize(width, height);
+    postfx.render(camera, drawScene, { outputTarget: target, overrides });
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    return Uint8Array.from(pixels);
+  };
+
+  try {
+    renderer.shadowMap.needsUpdate = true;
+    const plain = grab({ ao: false, bloom: false, fxaa: false, reflection: false });
+
+    const bloomOn = grab({ ao: false, bloom: true, fxaa: false, reflection: false });
+    let bloomBrightened = 0;
+    let bloomChanged = 0;
+    for (let i = 0; i < plain.length; i += 4) {
+      const diff = luminance(bloomOn, i) - luminance(plain, i);
+      if (diff > 1.5) bloomBrightened++;
+      if (Math.abs(diff) > 1.5) bloomChanged++;
+    }
+
+    const aoOn = grab({ ao: true, bloom: false, fxaa: false, reflection: false });
+    let aoDarkened = 0;
+    let aoBrightened = 0;
+    let aoMaxDarkening = 0;
+    for (let i = 0; i < plain.length; i += 4) {
+      const drop = luminance(plain, i) - luminance(aoOn, i);
+      if (drop > 2) aoDarkened++;
+      else if (drop < -2) aoBrightened++;
+      if (drop > aoMaxDarkening) aoMaxDarkening = drop;
+    }
+
+    const fxaaOn = grab({ ao: false, bloom: false, fxaa: true, reflection: false });
+    let fxaaChanged = 0;
+    for (let i = 0; i < plain.length; i += 4) {
+      if (difference(fxaaOn, plain, i) > 6) fxaaChanged++;
+    }
+
+    const reflectionOn = grab({ ao: false, bloom: false, fxaa: false, reflection: true });
+    let reflectionChanged = 0;
+    let reflectionBrightened = 0;
+    for (let i = 0; i < plain.length; i += 4) {
+      const diff = luminance(reflectionOn, i) - luminance(plain, i);
+      if (Math.abs(diff) > 1.5) reflectionChanged++;
+      if (diff > 1.5) reflectionBrightened++;
+    }
+
+    return {
+      ok:
+        bloomBrightened > 50 &&
+        bloomChanged > 100 &&
+        aoDarkened > 50 &&
+        aoBrightened === 0 &&
+        aoMaxDarkening > 3 &&
+        fxaaChanged > 20 &&
+        reflectionChanged > 50 &&
+        reflectionBrightened > 20,
+      bloomBrightened,
+      bloomChanged,
+      aoDarkened,
+      aoBrightened,
+      aoMaxDarkening,
+      fxaaChanged,
+      reflectionChanged,
+      reflectionBrightened,
+    };
+  } finally {
+    renderer.setRenderTarget(null);
+    target.dispose();
+    postfx.setForcedSize(null, null);
+  }
+}

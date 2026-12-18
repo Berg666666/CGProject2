@@ -254,6 +254,7 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       scene: app.scene,
       comparison,
       inspector: app.inspector,
+      postfx: app.postfx,
       fromFacelets,
       startCompare: () => app.startCompare(),
       exitCompare: () => app.exitCompare(),
@@ -271,7 +272,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
     // logical state, over the solved cube and a batch of random scrambles.
     if (new URLSearchParams(location.search).has('check')) {
       void (async () => {
-        const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible, checkBakedAo } = await loadCheck();
+        const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible, checkBakedAo, checkPostFx } =
+          await loadCheck();
         const results: string[] = [];
         let total = 0;
 
@@ -349,6 +351,15 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         if (!shadow.ok) total++;
         results.push(
           `桌面投影 → ${shadow.ok ? 'ok' : 'missing'}（${shadow.shadowPixels}/${shadow.deskPixels} 暗 ${shadow.maxDrop.toFixed(0)}/255，半影 ${(shadow.penumbraShare * 100).toFixed(0)}%）`,
+        );
+        console.log(results[results.length - 1]);
+
+        const post = checkPostFx(app.renderer, app.scene, app.postfx);
+        if (!post.ok) total++;
+        results.push(
+          `后处理 → ${post.ok ? 'ok' : 'no effect'}（Bloom +${post.bloomBrightened} px，` +
+            `AO 压暗 ${post.aoDarkened} px / 最大 ${post.aoMaxDarkening.toFixed(0)}/255，` +
+            `FXAA ${post.fxaaChanged} px，桌面反射 +${post.reflectionBrightened} px）`,
         );
         console.log(results[results.length - 1]);
 

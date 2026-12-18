@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { injectBakedAo } from './bakeAo.ts';
+import { injectScreenAo } from './screenAo.ts';
 
 /** Sticker colours, chosen so they survive ACES tone mapping unwashed. */
 export const STICKER_COLORS: Record<Face, number> = {
@@ -38,6 +39,7 @@ export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBakeAoAmount = bakeAoAmount;
     injectBakedAo(shader);
+    injectScreenAo(shader);
   };
   material.customProgramCacheKey = () => cacheKey;
   material.userData.bakeAoAmount = bakeAoAmount;

@@ -21,9 +21,11 @@ import {
   framingDistance,
   maxOrbitDistance,
 } from '../scene/camera.ts';
-import { createDesktop } from '../scene/desktop.ts';
+import { DESKTOP_Y, createDesktop } from '../scene/desktop.ts';
 import { createInspector, type InspectMode } from '../scene/inspect.ts';
 import { mountLightingPreset, setupLighting } from '../scene/lighting.ts';
+import { PlanarReflection } from '../scene/planarReflection.ts';
+import { PostFx, parsePostSettings } from '../scene/postfx.ts';
 import { createRenderer, createScene } from '../scene/renderer.ts';
 import { mountStats } from '../scene/stats.ts';
 import { prefersReducedMotion } from '../scene/motion.ts';
@@ -102,7 +104,7 @@ export interface ShellComparison<S, M> {
   readonly finished: boolean;
   skipToEnd(): void;
   update(deltaSeconds: number): void;
-  render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void;
+  render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, width?: number, height?: number): void;
 }
 
 export interface HoverPick {
@@ -192,6 +194,7 @@ export interface CubeApp<
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly inspector: ReturnType<typeof createInspector>;
+  readonly postfx: PostFx;
   readonly comparison: ShellComparison<S, M>;
   readonly panel: Panel;
   isSolving(): boolean;
@@ -238,6 +241,15 @@ export function createCubeApp<
   const rig = setupLighting(scene, renderer);
   mountLightingPreset(scene, rig, renderer);
   const desktop = createDesktop(scene);
+  const postSettings = parsePostSettings(location.search);
+  const reflection = new PlanarReflection(
+    renderer,
+    scene,
+    desktop,
+    DESKTOP_Y,
+    postSettings.enabled && postSettings.reflection,
+  );
+  const postfx = new PostFx(renderer, scene, reflection, postSettings);
   const inspector = createInspector(scene, rig, desktop.group);
   const frameStats = mountStats('#stats');
 
@@ -252,7 +264,11 @@ export function createCubeApp<
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const params = new URLSearchParams(location.search);
-  const quality = new AdaptivePixelRatio(renderer, !params.has('check') && params.get('quality') !== 'off');
+  const quality = new AdaptivePixelRatio(
+    renderer,
+    !params.has('check') && params.get('quality') !== 'off',
+    () => postfx.relieve(),
+  );
 
   const state = config.createState();
   const view = config.createView(state);
@@ -1000,6 +1016,9 @@ export function createCubeApp<
     step: (delta) => stepPlan(delta),
     setInspect: (mode) => {
       inspector.apply(mode as InspectMode);
+      // The decomposition terms are exact only without post-processing; the
+      // `no-post` entry keeps the full lighting but bypasses it for comparison.
+      postfx.setBypass((mode as InspectMode) !== 'normal');
       // Some modes change what is rendered into the shadow pass (or restore a
       // light that casts); refresh the on-demand map so it can never be stale.
       renderer.shadowMap.needsUpdate = true;
@@ -1022,6 +1041,7 @@ export function createCubeApp<
     renderer,
     scene,
     inspector,
+    postfx,
     comparison,
     panel,
     isSolving: () => solving,
@@ -1071,6 +1091,7 @@ export function createCubeApp<
     // or zooming the page changes it, and a stale value renders either blurry
     // or needlessly expensive. `apply` keeps the adaptive cap intact.
     quality.apply();
+    postfx.syncSize();
   });
 
   const timer = new THREE.Timer();
@@ -1084,6 +1105,7 @@ export function createCubeApp<
     // switch cannot teleport an animation.
     const rawDelta = timer.getDelta();
     const delta = Math.min(rawDelta, 0.05);
+    postfx.syncSize();
 
     if (comparison.active) {
       comparison.update(delta);
@@ -1091,7 +1113,13 @@ export function createCubeApp<
       // The comparison cubes are separate views; refresh the shadow map while
       // they are moving so their shadows track the turns.
       renderer.shadowMap.needsUpdate = true;
-      comparison.render(renderer, camera);
+      // Each half is drawn with its own cube visible, so the whole-frame AO
+      // prepass and desktop reflection do not apply here; bloom + FXAA still do.
+      postfx.render(
+        camera,
+        (r, cam, width, height) => comparison.render(r, cam, width, height),
+        { overrides: { ao: false, reflection: false } },
+      );
       const progress = comparison.progress;
       const key = `${progress.left.cursor}/${progress.right.cursor}`;
       if (key !== compareKey) {
@@ -1133,7 +1161,7 @@ export function createCubeApp<
       if (animator.isBusy) renderer.shadowMap.needsUpdate = true;
 
       controls.update();
-      renderer.render(scene, camera);
+      postfx.render(camera, (r, cam) => r.render(scene, cam));
     }
 
     const { calls, triangles } = renderer.info.render;
