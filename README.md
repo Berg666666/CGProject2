@@ -11,16 +11,17 @@
 
 ## 特点
 
-- **三阶 / 四阶 / 五阶多模式**：页面顶部切换 `三阶 3×3`、`四阶 4×4`（`?size=4`）与 `五阶 5×5`（`?size=5`）。在线版：<https://berg666666.github.io/CGProject2/>。四阶与五阶均为自研降阶法求解（中心块 → 棱块配对 → 三阶 Kociemba 收尾，四阶另含 OLL/PLL 奇偶修正），约 350–400 / 500–650 步；支持拖拽转外层 / 内层（缝隙按最近可见面选面）、悬停高亮候选切片、键盘切换外层 / 内层 / 双层、WCA 风格打乱、烘焙 AO 与渲染一致性自检。
+- **三阶 / 四阶 / 五阶多模式**：页面顶部切换 `三阶 3×3`、`四阶 4×4`（`?size=4`）与 `五阶 5×5`（`?size=5`）。在线版：<https://berg666666.github.io/CGProject2/>。四阶与五阶均为自研降阶法求解（中心块 → 棱块配对 → 三阶 Kociemba 收尾，四阶另含 OLL/PLL 奇偶修正），三阶两阶段收尾平均约 159 / 294 步，层先收尾约 262 / 397 步；支持拖拽转外层 / 内层（缝隙按最近可见面选面）、悬停高亮候选切片、键盘切换外层 / 内层 / 双层、WCA 风格打乱、烘焙 AO 与渲染一致性自检。
 - **两套求解器**：层先法（约 123 步，人类解法）与 Kociemba 两阶段（约 20 步），均从零实现，不依赖任何魔方库。
 - **多还原方法对比与选择**：三阶对比层先法（约 123 步）与两阶段（约 20 步）；四/五阶降阶法支持「层先收尾」与「两阶段收尾」两种方法，可在底部「收尾」下拉选择，或按 `X` 并排对比（同一打乱、两只独立魔方、左右分屏同步回放）；对比中可随时点 `跳到结束` 立即查看两侧还原态。
 - **拖拽转层**：左键拖拽贴纸转动该层，右键拖拽旋转视角，完全基于射线拾取与几何推导。就近优先选面：拖在贴纸缝隙（黑色本体）上也照样转对应那一面，而不是穿到背面去。
 - **悬停高亮**：指针停在贴纸上，这一拖会转的**整层**亮起蓝色描边并轻微呼吸（三阶为对应面层；四/五阶为横 / 纵两个候选切片；五阶固定中心则点亮外层）。`onBeforeCompile` 注入描边、正面掩码与呼吸，贴纸材质共用一份 program。
 - **阴影与自遮挡**：PCSS 接触硬化阴影（遮挡体搜索 + 半影随遮挡距离变宽 + Vogel 圆盘滤波，注入在 `shadowmap_pars_fragment`）；26 块之间的缝隙用按块烘焙的顶点 AO 压暗（半球射线积分 + 圆角盒 SDF，只在间接光项相乘）；贴纸各向异性高光。三处都是自写 GLSL，且都有像素级自检。
+- **HDR 后处理管线**：场景先渲染到半浮点 HDR 离屏目标（线性空间、不做色调映射），再依次做 **屏幕空间环境光遮蔽（SSAO，半分辨率法线/深度预通道 + 深度感知模糊，只乘间接光项）→ Bloom（亮部阈值 + 可分离高斯模糊 + 两级降采样）→ ACES 色调映射 + sRGB 合成 → FXAA**；桌面另有一面**平面反射**（镜像相机 + 斜裁剪面，半分辨率 HDR 目标，菲涅尔加权）。全部自写 GLSL，支持 `?post=off` 或按项开关（`?post=ao,bloom`），渲染分解里新增「无后处理」档做 A/B 对比，`?check` 对每个效果做像素差分断言；低帧率时优先关闭 Bloom / AO / 反射，再降像素比。
 - **帧率 HUD 与自适应画质**：左上角常驻 `60 fps · 16.7 ms · 82 draws`（三阶静止；四阶 154 / 五阶 250，转动时因刷新阴影贴图略增），包含每帧绘制调用数与窗口内最慢一帧。阴影贴图只在几何变化时重绘；持续低于 40 fps 时自动把像素比逐级降到 1（`?quality=off` 可关闭）。
 - **健壮性**：WebGL2 初始化失败时给出可读提示；运行中丢失/恢复 WebGL 上下文会暂停并恢复渲染循环；Worker 协议类型由客户端与 Worker 共用一份定义（`src/worker/protocol.ts`）。
 - **回放控制**：`⏮ ‹ ▶/⏸ › ⏭` 加键盘单步；解完之后时间轴不消失，步骤条按算法阶段着色（层先法 7 段、两阶段「进入 G1 / G1 内收尾」）；回放中手动转层即接管，剩余步骤立刻丢弃。
-- **渲染分解**：一键切换「仅直接光 / 仅 IBL / 无阴影 / 法线」，把最终画面拆成渲染方程的每一项。
+- **渲染分解**：一键切换「无后处理 / 仅直接光 / 仅 IBL / 无阴影 / 法线」，把最终画面拆成渲染方程的每一项；分解模式自动绕过 HDR 后处理管线，保证每一项都可精确对照。
 - **状态可导入、可分享**：粘贴 54/96/150 位面片串即可载入状态（三阶含角块朝向、棱块朝向、置换奇偶性三重校验；四/五阶校验长度、颜色计数、固定中心与角块朝向），状态同步到 `#state=…`，一键复制链接即可把当前局面分享给别人。
 - **光照预设**：右下角「光照」可在影棚 / 暖阳 / 冷夜之间切换，切换的是 PMREM 环境贴图旋转方向与灯组配色（`?light=warm|cool` 可直接进入）。
 - **可视化打磨**：IBL 环境光 + PBR clearcoat 材质 + 软阴影 + 悬浮投影在虚拟桌面 + 爆炸视图 + 视角预设；爆炸时逐块烘焙的缝隙 AO 会随分离淡出，合拢时恢复。
@@ -41,7 +42,11 @@
 
 ![渲染分解](docs/screenshot-decompose.png)
 
-> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 20`）完整输出。
+HDR 后处理管线开关对比（左：`?post=off`；右：AO + Bloom + FXAA + 桌面平面反射全开）：
+
+![后处理对比](docs/screenshot-postfx.png)
+
+> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 100`）完整输出。
 
 ## 快速开始
 
@@ -61,11 +66,15 @@ npm run stress     # 三阶深打乱压测：200 步打乱同时跑两套求解�
 npm run stress4    # 四阶深打乱压测
 npm run stress5    # 五阶深打乱压测
 npm run evaluate   # 三阶求解器批量评测，输出 markdown 表 + JSON（失败/越界断言退出码非零）
-npm run evaluate4  # 四阶求解器批量评测，输出 markdown 表 + JSON
-npm run evaluate5  # 五阶求解器批量评测，输出 markdown 表 + JSON
-npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（需 Playwright Chromium 或本机 Edge/Chrome）
+npm run evaluate4  # 四阶求解器批量评测（默认同时测两种收尾），输出 markdown 表 + JSON
+npm run evaluate5  # 五阶求解器批量评测（默认 100 样本、两种收尾），输出 markdown 表 + JSON
+npm run check:browser  # 无头浏览器跑三套 ?check 渲染自检（自动回退到本机 Edge/Chrome）
 npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶的打乱→求解→对比→导入→窄屏→上下文丢失恢复
+npm run setup:browser      # 安装 Playwright 自带 Chromium（可选）
+npm run check:all          # typecheck + check + 短压测 + build 一键回归
 ```
+
+> 浏览器自检默认使用 Playwright 自带 Chromium；若未安装（只跑过 `npm ci`），会自动尝试本机 Edge / Chrome，三者都不可用时给出修复命令（`npm run setup:browser` 或设置 `PLAYWRIGHT_CHANNEL=msedge`）。Windows PowerShell 若禁止执行 `npm.ps1`，请改用 `npm.cmd` 或直接双击 `start.cmd`，详见 [常见问题](#常见问题)。
 
 需要 Node.js 22.6+（自检脚本使用 `--experimental-strip-types`，已写进 `engines`）。评测用固定种子（默认 `539365921`），`npm run evaluate -- 800 --seed 42` 可换一组同样可复现的样本。
 
@@ -101,7 +110,9 @@ npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶
 | `?size=3` / `?size=4` / `?size=5` | 选择三阶 / 四阶 / 五阶模式（默认三阶） |
 | `?light=studio` / `?light=warm` / `?light=cool` | 首次加载时选中影棚 / 暖阳 / 冷夜光照预设 |
 | `#state=<面片串>` | 直接恢复局面：三阶 54 位、四阶 96 位、五阶 150 位 `URFDLB` 面片串；`复制链接` 会生成此格式 |
-| `?nopcss` | 关闭 PCSS 补丁做 A/B 对比（仅开发调试） |
+| `?shadow=pcss` / `?shadow=pcf` / `?shadow=soft` | 阴影技术：原始深度 PCSS（默认）/ 比较式 PCSS / 内置 PCF（仅开发调试） |
+| `?nopcss` | `?shadow=soft` 的旧写法，关闭 PCSS 补丁做 A/B 对比（仅开发调试） |
+| `?post=off` / `?post=ao,bloom,fxaa,reflection` | 关闭 HDR 后处理管线，或只保留其中若干项（缺省全部开启） |
 | `?quality=off` | 关闭低帧率时的自适应像素比降级 |
 | `?check` | 开发模式下运行渲染自检：三阶 `?check`、四阶 `?size=4&check`、五阶 `?size=5&check` |
 
@@ -113,19 +124,23 @@ npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶
 |---|---|---|
 | 平均步数 | 122.3 | **20.06** |
 | 最短 / 中位 / 最长 | 69 / 123 / 167 | 18 / 20 / 22 |
-| 平均耗时 | 3.06 ms | 150 ms |
-| p50 / p95 / p99 | 1.58 / 11.10 / 15.94 ms | 29.2 / 604.9 / 831.0 ms |
+| 平均耗时 | 3.15 ms | 149 ms |
+| p50 / p95 / p99 | 1.59 / 12.24 / 17.80 ms | 29.0 / 613.2 / 796.9 ms |
 | ≤20 步占比 | — | **85.0%**（≤21 步 99.5%） |
 | 平均搜索节点 | — | 125k |
 
 > 步数、占比与节点数由种子完全决定；耗时取自归档文件 [docs/evaluation-3x3.txt](docs/evaluation-3x3.txt) 的那次运行（Node 22.14 / i7-14650HX），随机器和后台负载波动（两阶段平均耗时可落在 100–170 ms 区间）。
 
-四阶 / 五阶降阶法评测（同为固定种子 `539365921`，完整输出见归档文件）：
+四阶 / 五阶降阶法评测（同为固定种子 `539365921`，完整输出见归档文件；默认一次评测两种三阶收尾方式）：
 
-| 阶数 | 命令 | 样本 | 平均 / 最长步数 | 失败 |
-|---|---|---|---|---|
-| 四阶 | `npm run evaluate4 -- 100` | 100 个 40 步打乱 | 349.5 / 395 | 0 |
-| 五阶 | `npm run evaluate5 -- 20` | 20 个 60 步打乱 | 517.05 / 640 | 0 |
+| 阶数 | 收尾方式 | 命令 | 样本 | 平均 / 最长步数 | p95 / p99 步数 | 平均耗时 | 失败 |
+|---|---|---|---|---|---|---|---|
+| 四阶 | 两阶段收尾 | `npm run evaluate4 -- 100` | 100 个 40 步打乱 | 158.8 / 187 | 178 / 187 | 136 ms | 0 |
+| 四阶 | 层先收尾 | `npm run evaluate4 -- 100 --finish layer` | 100 个 40 步打乱 | 261.9 / 303 | 290 / 303 | 14 ms | 0 |
+| 五阶 | 两阶段收尾 | `npm run evaluate5 -- 100` | 100 个 60 步打乱 | 294.4 / 328 | 320 / 328 | 278 ms | 0 |
+| 五阶 | 层先收尾 | `npm run evaluate5 -- 100 --finish layer` | 100 个 60 步打乱 | 396.5 / 442 | 430 / 442 | 30 ms | 0 |
+
+四/五阶评测均带回归阈值断言（平均步数与最长步数上限），失败、回放不一致或超界时退出码非零。
 
 剪枝表合计 8.5 MB，构建约 0.65 s，跑在 Web Worker 里，主线程不掉帧。
 
@@ -141,7 +156,7 @@ npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶
 │  │  ├─ solver/          层先法 + Kociemba 两阶段
 │  │  ├─ solver4/         四阶降阶法（中心 → 棱配对 → 奇偶修正 → 三阶收尾）
 │  │  ├─ solverN/         五阶降阶法（T/X 中心 → 棱配对 → 三阶收尾）
-│  │  ├─ scene/           渲染器、光照与预设、PCSS、烘焙 AO、悬停高亮、相机、渲染分解、自适应画质
+│  │  ├─ scene/           渲染器、光照与预设、PCSS、后处理（SSAO/Bloom/FXAA/反射）、烘焙 AO、悬停高亮、相机、渲染分解、自适应画质
 │  │  ├─ app/             打乱、输入、拖拽、通用对比模式（compare）、Worker 客户端、
 │  │  │                   cubeShell（三/四/五阶共用回放与界面外壳）、nativeMode（四/五阶共用装配）
 │  │  ├─ dev/             仅开发模式动态加载的渲染自检桥接
@@ -162,7 +177,16 @@ npm run check:interactions  # 无头浏览器交互冒烟：三阶/四阶/五阶
 - **单一外壳，多阶注入**：回放状态机、时间轴、碰撞/接管规则、状态链接、导入弹窗、对比镜头与渲染循环只在 `app/cubeShell.ts` 维护一份；`main.ts` / `main4.ts` / `main5.ts` 只注入尺寸相关的模型、求解器与文案，`nativeMode.ts` 再收敛四/五阶的共用装配。
 - **渲染可验证**：离屏渲染六个面、回读像素、按色相分类，与 `toFacelets()` 逐格比对，保证"看到的颜色"与"求解器读到的状态"一致；另有检查把四帧像素做差，断言魔方的影子真的落在虚拟桌面上且带可测的半影，两项差分分别断言悬停描边真的画出来了（且只覆盖 9 块）、烘焙 AO 真的压暗了缝隙。
 - **面片串双向且受检**：三阶 `fromFacelets` 反解状态并校验角块朝向和、棱块朝向和、置换奇偶性；四/五阶 `cubeN/codecN.ts` 用 24 个正旋转逐块匹配并校验长度、颜色计数、固定中心与角块朝向和；非法输入被拒绝并给出原因，而不是让求解器在深搜里崩掉。
-- **渲染参数可切换且可验证**：光照预设只改 PMREM 环境贴图旋转与灯组配色；渲染分解逐项关闭直接光 / IBL / 阴影 / 材质；爆炸时烘焙 AO 随分离淡出、合拢恢复。`?check` 的像素级自检覆盖六面颜色、桌面 PCSS 投影与半影、悬停高亮与烘焙 AO。
+- **渲染参数可切换且可验证**：光照预设只改 PMREM 环境贴图旋转与灯组配色；渲染分解逐项关闭直接光 / IBL / 阴影 / 材质；爆炸时烘焙 AO 随分离淡出、合拢恢复。`?check` 的像素级自检覆盖六面颜色、桌面 PCSS 投影与半影、悬停高亮、烘焙 AO 与后处理四项效果（Bloom 提亮、SSAO 只压暗、FXAA 改变边缘、桌面反射提亮）。
+- **后处理与自检共存**：`PostFx` 是一条自管理的 HDR 管线而不是 `EffectComposer` 黑盒——它把"场景怎么画"作为回调传入，对比模式的分屏剪裁照常工作；所有像素自检直接调用 `renderer.render`，材质里的 SSAO / 反射 uniform 在管线外恒为 0，所以自检仍精确验证用户看到的颜色；`checkPostFx` 则用同一套管线逐项开关做差分断言。
+
+## 常见问题
+
+- **PowerShell 报错“无法加载文件 npm.ps1，因为在此系统上禁止运行脚本”**：直接使用 `npm.cmd run <script>`，或双击仓库根目录的 `start.cmd`；也可在指定本次会话放开策略：`Set-ExecutionPolicy -Scope Process Bypass`。
+- **`npm run check:browser` 提示找不到 Chromium**：脚本会自动回退到本机 Edge / Chrome；若两者都没有，执行 `npm run setup:browser` 安装 Playwright 自带 Chromium，或设置环境变量 `PLAYWRIGHT_CHANNEL=msedge`（可选 `chrome`）后重试。
+- **`npm run evaluate4` / `evaluate5` 太慢**：传小样本量与 `--finish kociemba`（或 `--finish layer`）只测一种收尾；默认两种收尾都测，五阶默认 100 样本。
+- **Node 版本**：需要 Node.js 22.6+（自检与评测脚本依赖 `--experimental-strip-types`）。
+- **WebGL 初始化失败**：页面会在状态栏给出可读提示；请确认使用支持 WebGL2 的现代浏览器并启用硬件加速。
 - **性能与降级**：阴影贴图按需刷新（仅在 `view.sync` 与转动动画期间重绘），静止帧绘制调用 3×3 82 / 4×4 154 / 5×5 250；帧时间窗持续低于 40 fps 时自动降低像素比；JS 侧尊重 `prefers-reduced-motion`（视角切换与爆炸不再缓动、悬停描边不呼吸）。
 
 更多实现细节、踩坑记录与答辩要点见 [项目方案.md](项目方案.md) 和 [rubik/README.md](rubik/README.md)。
