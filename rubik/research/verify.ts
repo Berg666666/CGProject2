@@ -52,6 +52,7 @@ import { configureShadows, parseShadowMode } from '../src/scene/lighting.ts';
 import { parsePostSettings } from '../src/scene/postfx.ts';
 import { injectScreenAo } from '../src/scene/screenAo.ts';
 import { injectPlanarReflection } from '../src/scene/planarReflection.ts';
+import { carryPresentationParams } from '../src/app/urlParams.ts';
 import { mulberry32 } from './rng.ts';
 
 let failures = 0;
@@ -993,6 +994,36 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
       if (hadWindow) g.window = previousWindow;
       else delete g.window;
     }
+  }
+
+  console.log('\n[14f] mode-switch links keep presentation parameters');
+  {
+    let url = new URL('https://example.test/CGProject2/?size=4');
+    carryPresentationParams('?size=3&light=warm&post=off&shadow=pcf', url);
+    check(
+      'light / post / shadow carry across cube-size switches',
+      url.searchParams.get('size') === '4' &&
+        url.searchParams.get('light') === 'warm' &&
+        url.searchParams.get('post') === 'off' &&
+        url.searchParams.get('shadow') === 'pcf',
+      url.search,
+    );
+
+    url = new URL('https://example.test/CGProject2/?size=5');
+    carryPresentationParams('?nopcss', url);
+    check('?nopcss carries across cube-size switches', url.searchParams.has('nopcss'), url.search);
+
+    url = new URL('https://example.test/CGProject2/?size=4&post=full');
+    carryPresentationParams('?post=off', url);
+    check(
+      'an explicit parameter on the target link is not overwritten',
+      url.searchParams.get('post') === 'full',
+      url.search,
+    );
+
+    url = new URL('https://example.test/CGProject2/?size=4');
+    carryPresentationParams('', url);
+    check('no parameters leaves the target link unchanged', url.search === '?size=4', url.search);
   }
 
   console.log('\n[14d] ?shadow / ?nopcss selects the shadow backend');

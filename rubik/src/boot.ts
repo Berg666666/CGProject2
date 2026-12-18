@@ -2,6 +2,8 @@
  * Entry selection: `?size=4` boots the 4x4 mode, `?size=5` boots the 5x5
  * mode, and everything else boots the 3x3 mode. All modes share the UI shell.
  */
+import { carryPresentationParams } from './app/urlParams.ts';
+
 const root = document.documentElement;
 const requested = new URLSearchParams(location.search).get('size');
 const size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
@@ -33,9 +35,9 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a'
     if (event.button !== 0 && event.type === 'click') return;
 
     const target = new URL(link.href, location.href);
-    // Carry the lighting preset across modes so switching does not reset it.
-    const light = new URLSearchParams(location.search).get('light');
-    if (light && !target.searchParams.has('light')) target.searchParams.set('light', light);
+    // Carry presentation settings (lighting preset, post-processing toggles,
+    // shadow backend) across modes so an A/B link survives a size switch.
+    carryPresentationParams(location.search, target);
 
     if (link.dataset.mode === size) {
       event.preventDefault();

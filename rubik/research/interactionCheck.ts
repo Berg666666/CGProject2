@@ -281,6 +281,38 @@ async function main(): Promise<void> {
         await page.close();
       }
     }
+
+    // Switching cube size must carry presentation settings (post / shadow / light).
+    console.log('\n[mode switch] presentation parameters');
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await page.goto(new URL('?size=3&post=off&shadow=pcf&light=warm', base).toString(), {
+          waitUntil: 'domcontentloaded',
+          timeout: 60_000,
+        });
+        await page.waitForFunction(() => document.documentElement.classList.contains('is-ready'), {
+          timeout: 60_000,
+        });
+        await page.click('.mode-switch a[data-mode="4"]');
+        await page.waitForURL(/[?&]size=4/, { timeout: 60_000 });
+        const params = new URL(page.url()).searchParams;
+        if (
+          params.get('size') === '4' &&
+          params.get('post') === 'off' &&
+          params.get('shadow') === 'pcf' &&
+          params.get('light') === 'warm'
+        ) {
+          ok('post / shadow / light survive a cube-size switch');
+        } else {
+          fail('post / shadow / light survive a cube-size switch', page.url());
+        }
+      } catch (error) {
+        fail('mode switch presentation params', String(error));
+      } finally {
+        await page.close();
+      }
+    }
   } finally {
     await browser.close();
     await server.close();
