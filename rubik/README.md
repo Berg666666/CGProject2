@@ -37,8 +37,8 @@ npm run check      # 类型检查 + 三阶 / 四阶 / 五阶逻辑自检（不�
 npm run check4     # 只跑四阶逻辑自检
 npm run check5     # 只跑五阶逻辑自检
 npm run stress     # 三阶 200 步深打乱压测（默认 300 组，`-- 60 --length 500` 可调）
-npm run stress4    # 四阶 200 步深打乱压测（默认 30 组）
-npm run stress5    # 五阶 200 步深打乱压测（默认 10 组）
+npm run stress4    # 四阶 200 步深打乱压测（默认 30 组，固定种子 + 平均/最长步数回归上限）
+npm run stress5    # 五阶 200 步深打乱压测（默认 10 组，固定种子 + 平均/最长步数回归上限）
 npm run evaluate   # 三阶求解器评测，结果写入 research/out/
 npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluation4.json
 npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluation5.json
@@ -131,6 +131,8 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 | `?post=off` / `?post=ao,bloom,fxaa,reflection` | 关闭 HDR 后处理管线，或只保留其中若干项（缺省全部开启） |
 | `?quality=off` | 关闭低帧率时的自适应像素比降级 |
 | `?check` / `?size=4&check` / `?size=5&check` | 开发模式下运行对应阶数的渲染自检 |
+
+切换三 / 四 / 五阶时，`light` / `post` / `shadow`（以及旧别名 `nopcss`）会自动带到新模式的链接上；目标链接里已有的同名参数不会被覆盖。
 
 ### 光照预设
 
@@ -233,27 +235,37 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 1. **平面反射**（`scene/planarReflection.ts`）：以桌面所在平面 `y = DESKTOP_Y` 镜像主相机，参考 three 的 `Reflector` 用斜裁剪面（Lengyel oblique near plane）防止桌面以下的几何漏进反射；渲染到半分辨率 HDR 目标，桌面材质再用屏幕空间投影采样（5 抽头轻微模糊 + 菲涅尔权重），在 `opaque_fragment` 之前加到 `outgoingLight` 上。默认强度 0.42，只做"哑光桌面上的淡淡倒影"，不会盖过接触阴影。
 2. **AO 预通道**：半分辨率渲染一遍"法线材质 + 深度纹理"（临时 `scene.overrideMaterial = MeshNormalMaterial`），然后用 12 样本半球采样（黄金角 + 交错梯度噪声旋转）在视图空间算遮蔽，再做 3×3 深度感知模糊。结果不是后处理乘到画面上，而是像烘焙 AO 一样由材质在 `#include <aomap_fragment>` 处**只乘间接光项**（`reflectedLight.indirectDiffuse/indirectSpecular` 与 clearcoat 间接高光），直接光与阴影贴图不受影响；桌面同样接收屏幕 AO。
-3. **主场景通道**：场景渲染到半浮点 HDR 目标（`HalfFloatType`，线性空间，three 对渲染目标不做色调映射）。此时材质上的 `uScreenAoStrength` 与 `uReflectionStrength` 才被置为有效值，通道结束后立刻归零——所以像素自检、反射通道等"管线外"的直接渲染看到的是普通材质。
+3. **主场景通道**：场景渲染到半浮点 HDR 目标（`HalfFloatType`，线性空间，three 对渲染目标不做色调映射）。主通道把二维背景纹理暂时摘掉、清为透明黑，让透明桌面（`alphaMap` 淡出）以预乘色写入；`uScreenAoStrength` 与 `uReflectionStrength` 只在主通道内有效，通道结束后立刻归零——所以像素自检、反射通道等"管线外"的直接渲染看到的是普通材质。
 4. **Bloom**：1/4 分辨率亮度阈值（0.85）与软膝（0.45）提取 → 可分离高斯模糊 → 1/8 分辨率再降采样 + 模糊；合成时两级相加（权重 1.0 / 0.75）。
-5. **合成**：`scene × exposure + bloom × strength` → 与 three 相同的 ACES Filmic 色调映射 → sRGB 编码。背景像素（深度 == 1）不做 ACES 而直接按原 sRGB 输出，与 three 把背景材质设为 `toneMapped = false` 的行为一致，哑光渐变背景不会被压黑。
+5. **合成**：背景纹理由合成通道直接采样（与 three 相同的 sRGB 纹理采样、`uvTransform` 与 `backgroundIntensity`），不经过 ACES；主通道按覆盖率 `alpha` 还原预乘色后再做 `scene × exposure + bloom × strength` → ACES Filmic → sRGB，最后按覆盖率把前景混到背景上。这样背景（包括桌面 `alphaMap` 已淡到 0 的区域与淡出边缘）都不会被拖进色调映射，与直接输出画布的路径一致；无纹理背景（纯色 / 无背景）保留原来的深度 == 1 旁路。
 6. **FXAA**：边缘定向抗锯齿（5 抽头亮度 + 方向搜索）作为最终 LDR 通道。
 
 工程细节：
 
-- **自带合成而非黑盒 composer**：`PostFx.render(camera, drawScene, options)` 把"怎么画场景"作为回调传入，对比模式把自己的 `comparison.render(renderer, camera, width, height)` 交给同一管线，分屏剪裁与后处理天然兼容（对比模式禁用整帧 AO 与桌面反射，保留 Bloom / FXAA）。
+- **自带合成而非黑盒 composer**：`PostFx.render(camera, drawScene, options)` 把"怎么画场景"作为回调传入，对比模式把自己的 `comparison.render(renderer, camera, width, height)` 交给同一管线，分屏剪裁与后处理天然兼容（对比模式禁用整帧 AO 与桌面反射，保留 Bloom / FXAA）。渲染进离屏 HDR 目标时，两半的视口 / 剪裁矩形写在 `renderTarget.viewport / scissor / scissorTest` 上：three 的阴影 pass 会重置 GL scissor 并在恢复目标时套用目标自己保存的视口，只调 `renderer.setViewport` 会让左半屏被右半屏的清屏覆盖（见 `checkCompareSplit` 的像素断言）。
 - **失败可回退**：`?post=off` 恢复直接输出画布；渲染分解各档自动绕过管线；`scene/quality.ts` 在帧率持续低于 40 fps 时先要求 `postfx.relieve()` 依次关闭 Bloom → SSAO → 桌面反射，全部关完才降低像素比。
-- **像素级自检**：`research/renderCheck.ts` 的 `checkPostFx` 固定机位，通过真实管线分别渲染"关全部效果"的基线与单独开启 Bloom / SSAO / FXAA / 反射四帧做差分，断言 Bloom 提亮、SSAO 只压暗不增亮（最大压暗 > 3/255）、FXAA 改变边缘像素、反射提亮桌面；三阶 / 四阶 / 五阶的 `?check` 都会跑，实测三阶 Bloom +7570 px、AO 压暗 4933 px（最大 40/255）、FXAA 2805 px、反射 +4283 px。
+- **像素级自检**：`research/renderCheck.ts` 的 `checkPostFx` 固定机位，通过真实管线分别渲染"关全部效果"的基线与单独开启 Bloom / SSAO / FXAA / 反射四帧做差分，断言 Bloom 提亮、SSAO 只压暗不增亮（最大压暗 > 3/255）、FXAA 改变边缘像素、反射提亮桌面；另用直接路径找出桌面无贡献的背景像素，断言切换桌面可见性时这些像素在合成结果里**字节一致**（防止背景被桌面淡出区的深度拖进 ACES）。三阶 / 四阶 / 五阶的 `?check` 都会跑，实测三阶 Bloom +7487 px、AO 压暗 4931 px（最大 40/255）、FXAA 2705 px、反射 +4145 px。
 
 ### 帧率与绘制调用
 
-左上角常驻一行 `60 fps · 16.7 ms · 82 draws`（三阶静止；悬停可见 `title` 里的三角面数与窗口内最慢一帧）。
+左上角常驻一行 `60 fps · 16.7 ms · 216 draws`（三阶静止、HDR 后处理全开；悬停可见 `title` 里的三角面数与窗口内最慢一帧）。
 
 - 帧时来自与动画同一个 `delta`，先做指数平滑再显示，避免数字跳动；fps 则按 250 ms 窗口的**真实帧数**算，所以一次掉帧不会被平均值抹掉——窗口最慢一帧单独统计。
 - 绘制次数读 `renderer.info.render.calls`。默认 `info.autoReset` 会在每次 `render()` 开头清零，而对比模式一帧要渲染两次、阴影还要再渲染一次，所以这里手动 `renderer.info.autoReset = false` 并在每帧末尾 `reset()`，`calls` 才是**整帧**的总量。
-- 阴影贴图只依赖几何与光源、不依赖相机，因此关闭 `shadowMap.autoUpdate`，仅在 `view.sync()`、转动动画与对比模式期间把 `needsUpdate` 置真；静止帧省掉一整遍投射体阴影 pass（三阶 108 → 82 draws、四阶 210 → 154、五阶 348 → 250）。
+- 阴影贴图只依赖几何与光源、不依赖相机，因此关闭 `shadowMap.autoUpdate`，仅在 `view.sync()`、转动动画与对比模式期间把 `needsUpdate` 置真；静止帧省掉一整遍投射体阴影 pass（`?post=off` 直接路径下三阶 108 → 82 draws、四阶 210 → 154、五阶 348 → 250）。
 - 帧时间窗持续低于 40 fps 时，`scene/quality.ts` 先让后处理依次关闭 Bloom → SSAO → 桌面反射（`postfx.relieve()`），全部关完后再把有效像素比按 0.25 步长逐级降到 1（只降不升，避免抖动）；`?quality=off` 或 `?check` 下关闭。
 
-实测（1316×877、DPR 1.5、RTX 4050 Laptop）：常规静止 82 draws / 82k 三角面、对比模式 216 draws / 165k 三角面，均稳定 60 fps、帧时 16.7 ms；四阶 / 五阶静止分别为 154 / 250 draws。
+实测（1316×877、DPR 1.5、RTX 4050 Laptop，无头 Edge + D3D11；`?quality=off` 保持分辨率不变）：
+
+| 配置 | 静止 draws / 三角面 | 帧率 / 帧时 |
+|---|---|---|
+| 三阶，HDR 后处理全开（默认） | 216 / 146k | 60 fps / 16.7 ms |
+| 三阶，`?post=off` | 82 / 57k | 60 fps / 16.7 ms |
+| 三阶，对比模式（默认） | 196 / 139k | 60 fps / 16.7 ms |
+| 四阶，全开 / `?post=off` | 392 / 277k · 154 / 111k | 60 fps / 16.7 ms |
+| 五阶，全开 / `?post=off` | 623 / 452k · 250 / 183k | 60 fps / 16.7 ms |
+
+后处理链在静止帧上增加的主要是离屏 pass 的绘制调用（反射通道、AO 法线预通道、Bloom 多级模糊、合成与 FXAA）；桌面淡出区的背景一致性由 `checkPostFx` 的背景接缝断言守住。
 
 ### 导入状态与分享链接
 
@@ -377,6 +389,7 @@ src/
     scramble.ts        WCA 风格随机打乱（3x3）
     scramble4.ts       4x4 打乱（randomScrambleN(4, 40 步) 的薄封装）
     input.ts           键盘绑定（不抢表单控件与聚焦按钮的按键）
+    urlParams.ts       切换阶数时携带 light / post / shadow / nopcss 参数
     keymap.ts          键位映射：纯函数，可在 Node 里单测
     dragTurn.ts        3x3 拖拽转层的指针事件与拾取
     dragTurn4.ts       4x4 拖拽切片别名（bindDragTurnN）
@@ -522,7 +535,7 @@ npm run check
 
 **渲染层**
 
-开发模式下打开 `http://127.0.0.1:5173/?check`（三阶）、`?size=4&check`（四阶）、`?size=5&check`（五阶），页面会把已还原态与 5 个随机打乱态分别离屏渲染六个面、回读像素、按色相分类，与 `toFacelets()` 逐格比对，结果显示在右上角状态条并打印到控制台；四/五阶还会验证各自的烘焙 AO（56 / 98 块）与桌面投影半影。同一入口还会跑一次对比模式的端到端检查：把两个解法各自播完，断言两侧都到达还原态——第二只魔方的接线错误（快照没复制、动画器接错、走错步表）靠肉眼很难发现；随后在动画进行中调用 `skipToEnd()`，要求两侧也立刻落到还原态。此外它会模拟一次 `Esc` 取消两阶段搜索，要求状态栏报告"已取消求解"、魔方保持不变，然后再求解一次并要求新 Worker 重建剪枝表后正常给出解法。
+开发模式下打开 `http://127.0.0.1:5173/?check`（三阶）、`?size=4&check`（四阶）、`?size=5&check`（五阶），页面会把已还原态与 5 个随机打乱态分别离屏渲染六个面、回读像素、按色相分类，与 `toFacelets()` 逐格比对，结果显示在右上角状态条并打印到控制台；四/五阶还会验证各自的烘焙 AO（56 / 98 块）与桌面投影半影。同一入口还会跑一次对比模式的端到端检查：把两个解法各自播完，断言两侧都到达还原态——第二只魔方的接线错误（快照没复制、动画器接错、走错步表）靠肉眼很难发现；随后在动画进行中调用 `skipToEnd()`，要求两侧也立刻落到还原态。此外它会模拟一次 `Esc` 取消两阶段搜索，要求状态栏报告"已取消求解"、魔方保持不变，然后再求解一次并要求新 Worker 重建剪枝表后正常给出解法。对比模式还会经真实管线（含阴影刷新与 HDR 目标）渲染一帧并统计左右两半的贴纸色像素（`checkCompareSplit`）：两侧都必须有足量贴纸像素且大致均衡，否则 `?check` 失败——这能拦住“状态正确但画面缺了半屏”的回归（three 的阴影 pass 会重置 GL scissor 状态）。四/五阶的 `?size=4&check` / `?size=5&check` 也会跑同一分屏检查。
 
 面片检查用的是**中性白光**（临时加一盏环境光、并暂时关掉三盏平行光）：这一项验证的是"颜色在哪"，不能被主光方向左右。换灯位后曾出现随机 1 格误判，就是被高光或阴影干扰了色相分类。
 
@@ -532,11 +545,11 @@ npm run check
 
 一项 **烘焙 AO** 检查：把每块本体的 `aBakeAo` 顶点属性压平回 1（等于没有遮挡）再渲染同一帧，要求画面**可测地变亮**且没有像素变暗。AO 也是注入进片元的，属性名写错或乘法挂错位置同样不会报错；实测 1713 个像素变暗、最大 34/255、反向（变亮）的像素为 0。
 
-一项 **后处理** 检查（`checkPostFx`）：固定机位，用真实 `PostFx` 管线渲染"四效果全关"的基线与单独开启 Bloom / SSAO / FXAA / 桌面平面反射的帧，逐项差分并断言方向——Bloom 必须提亮、SSAO 只能压暗不能增亮且最大压暗 > 3/255、FXAA 必须改变边缘像素、反射必须提亮桌面；三套 `?check` 都会跑。
+一项 **后处理** 检查（`checkPostFx`）：固定机位，用真实 `PostFx` 管线渲染"四效果全关"的基线与单独开启 Bloom / SSAO / FXAA / 桌面平面反射的帧，逐项差分并断言方向——Bloom 必须提亮、SSAO 只能压暗不能增亮且最大压暗 > 3/255、FXAA 必须改变边缘像素、反射必须提亮桌面；另用直接渲染找出桌面对其没有颜色贡献的背景像素（桌面淡出到 alpha = 0 的区域等），断言切换桌面可见性时这些像素在合成结果里字节一致（桌面淡出区不能把背景拖进 ACES）。三套 `?check` 都会跑。
 
-逻辑层第 13 组用例断言 AO 场本身：26 块分成 8 角 / 12 棱 / 6 心；标准帧映射是保长的符号置换；贴纸与外表面值为 1；朝向缝隙的侧面 < 0.2；圆角倒角上单调下降；镜像块烘焙值完全相等；清缓存重算结果不变。第 14e 组断言 `?post` 参数解析、屏幕 AO 与平面反射注入的位置与乘法对象（只乘间接光 / 在 `opaque_fragment` 之前叠加），以及低帧率时"先卸后处理、再降像素比"的降级顺序（第 14c 组）。
+逻辑层第 13 组用例断言 AO 场本身：26 块分成 8 角 / 12 棱 / 6 心；标准帧映射是保长的符号置换；贴纸与外表面值为 1；朝向缝隙的侧面 < 0.2；圆角倒角上单调下降；镜像块烘焙值完全相等；清缓存重算结果不变。第 14e 组断言 `?post` 参数解析、屏幕 AO 与平面反射注入的位置与乘法对象（只乘间接光 / 在 `opaque_fragment` 之前叠加），以及低帧率时"先卸后处理、再降像素比"的降级顺序（第 14c 组）；第 14f 组断言切换阶数时 `light` / `post` / `shadow` / `nopcss` 参数会带到目标链接且不覆盖目标已有参数。
 
-这一步是为了保证**用户看到的颜色和求解器读到的状态一致**——这是魔方项目里最难靠肉眼发现、代价最高的一类 bug。当前结果：6 个面 × 9 格 × 6 个状态全部一致，对比模式两侧均还原，求解取消与重建正常，桌面投影 7118/30909 像素被压暗、最深 13/255、半影 20%，悬停高亮约 4.5 千像素、9 块全部点亮，烘焙 AO 1717 个像素变暗、0 个变亮，后处理 Bloom +7570 px / AO 压暗 4933 px（最大 40/255）/ FXAA 2805 px / 桌面反射 +4283 px。
+这一步是为了保证**用户看到的颜色和求解器读到的状态一致**——这是魔方项目里最难靠肉眼发现、代价最高的一类 bug。当前结果：6 个面 × 9 格 × 6 个状态全部一致，对比模式两侧均还原、分屏左右贴纸像素 6489 / 6491（四阶 / 五阶分别为 4253 / 4212 与 4234 / 4199），求解取消与重建正常，桌面投影 7118/30909 像素被压暗、最深 13/255、半影 20%，悬停高亮约 4.5 千像素、9 块全部点亮，烘焙 AO 1717 个像素变暗、0 个变亮，后处理 Bloom +7487 px / AO 压暗 4931 px（最大 40/255）/ FXAA 2705 px / 桌面反射 +4145 px，背景接缝 0 px。
 
 ## 技术说明
 
