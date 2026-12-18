@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { installPcss, DEFAULT_PCSS } from './pcss.ts';
+import { installPcss, installPcssRawDepth, DEFAULT_PCSS, type PcssConfig } from './pcss.ts';
+
+export type ShadowMode = 'pcss' | 'pcf' | 'soft';
+export type ShadowBackend = 'pcss-raw' | 'pcss-compare' | 'pcf';
 
 export interface LightingRig {
   keyLight: THREE.DirectionalLight;
@@ -9,6 +12,65 @@ export interface LightingRig {
   ambient: THREE.HemisphereLight;
   /** The PMREM environment, kept so a debug view can switch IBL off. */
   environment: THREE.Texture;
+  /** Shadow technique actually in use (after any fallback). */
+  shadowBackend: ShadowBackend;
+}
+
+/**
+ * Reads `?shadow=pcss|pcf|soft`; `?nopcss` is the legacy alias for `soft`.
+ * Unknown values fall back to the default raw-depth PCSS path.
+ */
+export function parseShadowMode(search: string): ShadowMode {
+  const params = new URLSearchParams(search);
+  if (params.has('nopcss')) return 'soft';
+  const requested = params.get('shadow');
+  if (requested === 'pcf' || requested === 'soft' || requested === 'pcss') return requested;
+  return 'pcss';
+}
+
+/**
+ * Selects the shadow technique and installs the matching shader patch.
+ *
+ *   pcss  raw-depth PCSS on BasicShadowMap: the depth texture is bound as a
+ *         plain sampler2D, so the injected getShadow reads blocker depth
+ *         directly (no binary search).
+ *   pcf   legacy compare-based PCSS on PCFShadowMap: binary search over the
+ *         sampler2DShadow comparison, kept for A/B comparison.
+ *   soft  three's stock PCF shadow (also what ?nopcss selects).
+ *
+ * A failed patch falls back to stock PCFShadowMap through the same path as
+ * `?nopcss`, logging one warning that points at the affected file.
+ *
+ * Note: three r187 removed PCFSoftShadowMap (it warns and maps to
+ * PCFShadowMap), so PCFShadowMap is the stock fallback.
+ */
+export function configureShadows(
+  renderer: THREE.WebGLRenderer,
+  mode: ShadowMode,
+  config: PcssConfig = DEFAULT_PCSS,
+): ShadowBackend {
+  if (mode === 'pcf') {
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (installPcss(config)) return 'pcss-compare';
+    return stockShadowFallback(renderer, 'PCF 比较模式');
+  }
+
+  if (mode === 'pcss') {
+    renderer.shadowMap.type = THREE.BasicShadowMap;
+    if (installPcssRawDepth(config)) return 'pcss-raw';
+    return stockShadowFallback(renderer, '原始深度模式');
+  }
+
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  return 'pcf';
+}
+
+function stockShadowFallback(renderer: THREE.WebGLRenderer, attempted: string): ShadowBackend {
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  console.warn(
+    `[pcss] 未能在 three.js 的 shadowmap_pars_fragment 中定位 getShadow（${attempted}），已回退到内置 PCFShadowMap；升级 three.js 时请同步更新 src/scene/pcss.ts`,
+  );
+  return 'pcf';
 }
 
 export type LightingPresetId = 'studio' | 'warm' | 'cool';
@@ -179,20 +241,13 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   // between blocker and receiver, so the shadow gets sharper towards the cube.
   // The frustum/map values are shared with the shader patch so the linearised
   // depth used for the penumbra estimate matches what the shadow camera stores.
-  if (!new URLSearchParams(location.search).has('nopcss')) {
-    const installed = installPcss({
-      ...DEFAULT_PCSS,
-      mapSize: keyLight.shadow.mapSize.x,
-      frustumWidth: keyLight.shadow.camera.right - keyLight.shadow.camera.left,
-      near: keyLight.shadow.camera.near,
-      far: keyLight.shadow.camera.far,
-    });
-    if (!installed) {
-      console.warn(
-        '[pcss] 未能在 three.js 的 shadowmap_pars_fragment 中定位 getShadow，已回退到固定半径 PCF 阴影',
-      );
-    }
-  }
+  const shadowBackend = configureShadows(renderer, parseShadowMode(location.search), {
+    ...DEFAULT_PCSS,
+    mapSize: keyLight.shadow.mapSize.x,
+    frustumWidth: keyLight.shadow.camera.right - keyLight.shadow.camera.left,
+    near: keyLight.shadow.camera.near,
+    far: keyLight.shadow.camera.far,
+  });
 
   const rimLight = new THREE.DirectionalLight(0x9db8ff, 0.5);
   rimLight.position.set(-7, 3.5, -8);
@@ -207,5 +262,5 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   const ambient = new THREE.HemisphereLight(0xc6d4ff, 0x2b2a28, 0.5);
   scene.add(ambient);
 
-  return { keyLight, rimLight, bounce, ambient, environment };
+  return { keyLight, rimLight, bounce, ambient, environment, shadowBackend };
 }
