@@ -79,13 +79,18 @@ export function solve5(input: Cube5State, options: Solve5Options = {}): Solve5Re
     }
   };
 
+  // An odd wing permutation cannot be fixed by 3-cycles. A single inner-slice
+  // turn flips wing parity and leaves midges untouched; the centre macros also
+  // act on wings only by a 5-cycle (even) and never move midges, so the parity
+  // can be corrected *before* the centres are solved — they then need to be
+  // solved once from the resulting state instead of being re-solved after.
+  if (planWings5(state).oddParity) {
+    applyCenterMoves(parseMovesN('2R'));
+  }
   const centers = solveCenters5(state);
   applyCenterMoves(centers.moves);
-
-  // An odd wing permutation cannot be fixed by 3-cycles. A single inner-slice
-  // turn flips the wing parity (and disturbs centres); re-solving centres with
-  // their wing-even macros restores them while keeping the flipped parity.
   if (planWings5(state).oddParity) {
+    // Defensive fallback if the parity invariant ever changes.
     applyCenterMoves(parseMovesN('2R'));
     const recenters = solveCenters5(state);
     applyCenterMoves(recenters.moves);

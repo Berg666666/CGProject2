@@ -25,7 +25,12 @@ import {
   pieceKindOf4,
 } from '../src/cube4/aoField4.ts';
 import { matVec, vecEquals, type Vec3 } from '../src/cube/math.ts';
-import { CENTER_BASE_MACRO, solveCenters4 } from '../src/solver4/centerSolver.ts';
+import {
+  CENTER_BASE_MACRO,
+  CENTER_DOUBLE_MACRO,
+  centerDoubleTable,
+  solveCenters4,
+} from '../src/solver4/centerSolver.ts';
 import { solveWings4, wingMacroIsCenterSafe, wingPairingValid } from '../src/solver4/wingSolver.ts';
 import { cycleTripleOf } from '../src/solver4/tripleTable.ts';
 import { OLL_PARITY_MOVES, PLL_PARITY_MOVES } from '../src/solver4/parity.ts';
@@ -134,6 +139,35 @@ console.log('\n[4] outer moves project onto the 3x3 move group');
 console.log('\n[5] base macros and parity algorithms');
 {
   check('centre macro is a single 3-cycle', cycleTripleOf(CENTER_BASE_MACRO, 1).length === 3);
+
+  const doubleState = new Cube4State();
+  doubleState.applyMoves(CENTER_DOUBLE_MACRO);
+  const doublePerm = pieceAtSlots(doubleState, 1);
+  const doubleNext = new Int32Array(doublePerm.length);
+  for (let slot = 0; slot < doublePerm.length; slot++) doubleNext[doublePerm[slot]] = slot;
+  const cycleLengths: number[] = [];
+  const seenSlots = new Uint8Array(doublePerm.length);
+  for (let start = 0; start < doublePerm.length; start++) {
+    if (doubleNext[start] === start || seenSlots[start]) continue;
+    let length = 0;
+    let cur = start;
+    while (!seenSlots[cur]) {
+      seenSlots[cur] = 1;
+      length++;
+      cur = doubleNext[cur];
+    }
+    cycleLengths.push(length);
+  }
+  check(
+    'centre double macro is two disjoint centre 3-cycles',
+    cycleLengths.length === 2 && cycleLengths.every((length) => length === 3),
+    cycleLengths.join(','),
+  );
+  check(
+    'centre double table is populated from depth-3 setups',
+    centerDoubleTable().count > 0,
+    String(centerDoubleTable().count),
+  );
   check('wing macro fixes centres pointwise and is a 3-cycle', wingMacroIsCenterSafe());
 
   const ollState = new Cube4State();

@@ -6,7 +6,7 @@
  */
 import { Cube5State, formatMoves5 } from '../cubeN/Cube5State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';
-import { centerTTable, centerXTable } from '../solverN/center5.ts';
+import { centerTTable, centerXDoubleTable, centerXTable } from '../solverN/center5.ts';
 import { solve5 } from '../solverN/solve5.ts';
 import { wingTable5 } from '../solverN/wing5.ts';
 import type { Solver5Request as Incoming } from './protocol.ts';
@@ -22,6 +22,7 @@ function ensureTables(): void {
   if (tablesReady) return;
   centerTTable();
   centerXTable();
+  centerXDoubleTable();
   wingTable5();
   prepareKociemba();
   tablesReady = true;
