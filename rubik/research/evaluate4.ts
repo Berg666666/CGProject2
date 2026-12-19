@@ -18,24 +18,16 @@ import { arch, cpus, platform, totalmem } from 'node:os';
 import { Cube4State, formatMoves4 } from '../src/cube4/Cube4State.ts';
 import { randomScramble4 } from '../src/app/scramble4.ts';
 import { solve4, type Finish4 } from '../src/solver4/solve4.ts';
+import { parseCliArgs } from './args.ts';
 import { mulberry32 } from './rng.ts';
 import { fmt, mean, moveHistogram, percentile } from './stats.ts';
 
-const args = process.argv.slice(2);
-const flag = (name: string): number | null => {
-  const index = args.indexOf(`--${name}`);
-  return index >= 0 && args[index + 1] !== undefined ? Number(args[index + 1]) : null;
-};
-const flagString = (name: string): string | null => {
-  const index = args.indexOf(`--${name}`);
-  return index >= 0 && args[index + 1] !== undefined ? args[index + 1] : null;
-};
-const positional = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
+const cli = parseCliArgs();
 
-const TRIALS = Number(positional[0] ?? 50);
-const SEED = flag('seed') ?? 0x2026_1221;
-const SCRAMBLE_LENGTH = flag('length') ?? 40;
-const requestedFinish = flagString('finish') ?? 'both';
+const TRIALS = Number(cli.positional[0] ?? 50);
+const SEED = cli.numberFlag('seed') ?? 0x2026_1221;
+const SCRAMBLE_LENGTH = cli.numberFlag('length') ?? 40;
+const requestedFinish = cli.stringFlag('finish') ?? 'both';
 const FINISHES: Finish4[] =
   requestedFinish === 'layer' ? ['layer'] : requestedFinish === 'kociemba' ? ['kociemba'] : ['kociemba', 'layer'];
 const random = mulberry32(SEED);
