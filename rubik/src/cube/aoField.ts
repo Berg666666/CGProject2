@@ -20,26 +20,16 @@
  * asserted in Node by `research/verify.ts`.
  */
 import type { Vec3 } from './math.ts';
+import {
+  AO_RAYS as AO_RAYS_N,
+  CUBIE_HALFN,
+  CUBIE_ROUNDN,
+  evaluateAoN,
+} from '../cubeN/aoFieldN.ts';
 
 /** Must match the body geometry in `cube/Cubie.ts`: size 0.96, radius 0.1. */
-export const CUBIE_HALF = 0.48;
-export const CUBIE_ROUND = 0.1;
-
-const INNER = CUBIE_HALF - CUBIE_ROUND;
-
-/** Positions of the 26 pieces of the solved cube (the core is empty). */
-const SOLVED_CELLS: readonly Vec3[] = (() => {
-  const cells: Vec3[] = [];
-  for (let x = -1; x <= 1; x++) {
-    for (let y = -1; y <= 1; y++) {
-      for (let z = -1; z <= 1; z++) {
-        if (x === 0 && y === 0 && z === 0) continue;
-        cells.push([x, y, z]);
-      }
-    }
-  }
-  return cells;
-})();
+export const CUBIE_HALF = CUBIE_HALFN;
+export const CUBIE_ROUND = CUBIE_ROUNDN;
 
 export type PieceKind = 'corner' | 'edge' | 'center';
 
@@ -80,101 +70,16 @@ export function canonicalTransform(home: Vec3): (v: Vec3) => Vec3 {
   return (v) => [v[0], v[2] * sz, v[1]];
 }
 
-/** Signed distance to a rounded box of half extent 0.48 and radius 0.1. */
-function sdfCell(px: number, py: number, pz: number, cell: Vec3): number {
-  const qx = Math.abs(px - cell[0]) - INNER;
-  const qy = Math.abs(py - cell[1]) - INNER;
-  const qz = Math.abs(pz - cell[2]) - INNER;
-  const ox = qx > 0 ? qx : 0;
-  const oy = qy > 0 ? qy : 0;
-  const oz = qz > 0 ? qz : 0;
-  const outside = Math.sqrt(ox * ox + oy * oy + oz * oz);
-  const inside = Math.min(Math.max(qx, qy, qz), 0);
-  return outside + inside - CUBIE_ROUND;
-}
-
-/** Sphere-traces a ray against every cubie except `home`; true when it hits. */
-function occluded(
-  ox: number,
-  oy: number,
-  oz: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  home: Vec3,
-): boolean {
-  let t = 0.003;
-  for (let step = 0; step < 16; step++) {
-    const px = ox + dx * t;
-    const py = oy + dy * t;
-    const pz = oz + dz * t;
-
-    let nearest = Infinity;
-    for (let i = 0; i < SOLVED_CELLS.length; i++) {
-      const cell = SOLVED_CELLS[i];
-      if (cell[0] === home[0] && cell[1] === home[1] && cell[2] === home[2]) continue;
-      const d = sdfCell(px, py, pz, cell);
-      if (d < 0.001) return true;
-      if (d < nearest) nearest = d;
-    }
-
-    t += Math.max(nearest, 0.004);
-    if (t > 2.4) return false;
-  }
-  return false;
-}
-
-/** Number of cosine-weighted hemisphere rays per sample. */
-export const AO_RAYS = 32;
-
-const GOLDEN_ANGLE = 2.399963229728653;
+/** Number of cosine-weighted hemisphere rays per sample (shared with the N x N field). */
+export const AO_RAYS = AO_RAYS_N;
 
 /**
  * Cosine-weighted hemisphere visibility at (home + local), around `normal`.
  *
- * Directions are a deterministic golden-angle spiral in the hemisphere: the
- * bake is reproducible and has no stochastic noise to smooth away.
+ * Delegates to the generic N x N field with n = 3 (pitch 1 = the 3x3 lattice).
  */
 export function evaluateAoAt(home: Vec3, local: Vec3, normal: Vec3, rays: number = AO_RAYS): number {
-  const px = home[0] + local[0];
-  const py = home[1] + local[1];
-  const pz = home[2] + local[2];
-
-  // Orthonormal tangent basis around the normal.
-  const up: Vec3 = Math.abs(normal[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
-  const tRaw: Vec3 = [
-    normal[1] * up[2] - normal[2] * up[1],
-    normal[2] * up[0] - normal[0] * up[2],
-    normal[0] * up[1] - normal[1] * up[0],
-  ];
-  const tLength = Math.hypot(tRaw[0], tRaw[1], tRaw[2]) || 1;
-  const tx = tRaw[0] / tLength;
-  const ty = tRaw[1] / tLength;
-  const tz = tRaw[2] / tLength;
-  const bx = normal[1] * tz - normal[2] * ty;
-  const by = normal[2] * tx - normal[0] * tz;
-  const bz = normal[0] * ty - normal[1] * tx;
-
-  const ox = px + normal[0] * 0.002;
-  const oy = py + normal[1] * 0.002;
-  const oz = pz + normal[2] * 0.002;
-
-  let visible = 0;
-  for (let i = 0; i < rays; i++) {
-    const u = (i + 0.5) / rays;
-    const phi = i * GOLDEN_ANGLE;
-    const r = Math.sqrt(u);
-    const lx = r * Math.cos(phi);
-    const ly = r * Math.sin(phi);
-    const lz = Math.sqrt(Math.max(0, 1 - u));
-
-    const dx = tx * lx + bx * ly + normal[0] * lz;
-    const dy = ty * lx + by * ly + normal[1] * lz;
-    const dz = tz * lx + bz * ly + normal[2] * lz;
-
-    if (!occluded(ox, oy, oz, dx, dy, dz, home)) visible++;
-  }
-  return visible / rays;
+  return evaluateAoN(3, home, local, normal, rays);
 }
 
 type CanonicalCache = Map<number, Map<number, number>>;
@@ -212,7 +117,7 @@ export function sampleCanonicalAo(kind: PieceKind, local: Vec3, normal: Vec3): n
   const cached = byNormal.get(normalKey);
   if (cached !== undefined) return cached;
 
-  const value = evaluateAoAt(CANONICAL_HOME[kind], local, normal);
+  const value = evaluateAoN(3, CANONICAL_HOME[kind], local, normal);
   byNormal.set(normalKey, value);
   return value;
 }
