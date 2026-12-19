@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { createCubie, setBodyAoAmount } from './Cubie.ts';
 import type { CubieState, CubeState } from './CubeState.ts';
 import { mat4FromMat3 } from './three-bridge.ts';
-import type { StickerHighlight } from '../scene/highlight.ts';
-import { prefersReducedMotion } from '../scene/motion.ts';
 import type { StickerLayer } from './turnPick.ts';
+import {
+  collectStickerSlots,
+  easeHighlight,
+  type HighlightedStickerSlot,
+} from './viewHighlight.ts';
 
-/** One sticker's highlight uniform, tagged with the piece it belongs to. */
-interface StickerSlot {
-  cubieIndex: number;
-  highlight: StickerHighlight;
-}
+/** Extra separation per unit of explode; view position is scaled by `1 + explode * EXPLODE_SPREAD`. */
+export const EXPLODE_SPREAD = 0.55;
 
 /**
  * Owns the 26 cubie objects and mirrors `CubeState` onto them.
@@ -23,7 +23,7 @@ export class CubeView {
 
   private readonly state: CubeState;
   private readonly objects: THREE.Group[] = [];
-  private readonly stickers: StickerSlot[] = [];
+  private readonly stickers: HighlightedStickerSlot[] = [];
 
   /** Layer the pointer is promising to turn, if any. */
   private highlighted: StickerLayer | null = null;
@@ -43,11 +43,7 @@ export class CubeView {
       // to: a hit on the black seam between two pieces still has to resolve to
       // one of them. Stickers additionally carry `localNormal` and their
       // highlight uniforms.
-      object.traverse((child) => {
-        child.userData.cubieIndex = i;
-        const highlight = child.userData.highlight as StickerHighlight | undefined;
-        if (highlight) this.stickers.push({ cubieIndex: i, highlight });
-      });
+      collectStickerSlots(object, i, this.stickers);
       this.objects.push(object);
       this.group.add(object);
     }
@@ -64,7 +60,7 @@ export class CubeView {
   /** Snaps every object back onto the integer grid described by the state. */
   sync(): void {
     const { cubies } = this.state;
-    const scale = 1 + this.explode * 0.55;
+    const scale = 1 + this.explode * EXPLODE_SPREAD;
     setBodyAoAmount(1 - this.explode);
 
     for (let i = 0; i < cubies.length; i++) {
@@ -125,28 +121,14 @@ export class CubeView {
   update(deltaSeconds: number): void {
     if (this.highlightIdle) return;
 
-    const blend = Math.min(1, deltaSeconds * 10);
-    let moving = false;
-
-    for (let i = 0; i < this.stickers.length; i++) {
-      const slot = this.stickers[i];
-      const { amount, time } = slot.highlight;
-
-      const cubie = this.state.cubies[slot.cubieIndex];
-      const want =
-        this.highlighted !== null && cubie.pos[this.highlighted.axis] === this.highlighted.layer
-          ? 1
-          : 0;
-
-      const next = amount.value + (want - amount.value) * blend;
-      // Snap the last few percent so the uniform reaches exactly 0 and the
-      // emissive term disappears bit-for-bit.
-      const settled = Math.abs(next - want) < 0.004;
-      amount.value = settled ? want : next;
-      if (!settled) moving = true;
-
-      if ((amount.value > 0 || moving) && !prefersReducedMotion()) time.value += deltaSeconds;
-    }
+    const moving = easeHighlight(
+      this.stickers,
+      (cubieIndex) => {
+        const cubie = this.state.cubies[cubieIndex];
+        return this.highlighted !== null && cubie.pos[this.highlighted.axis] === this.highlighted.layer;
+      },
+      deltaSeconds,
+    );
 
     this.highlightIdle = !moving && this.highlighted === null;
   }
