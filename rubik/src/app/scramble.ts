@@ -20,8 +20,13 @@ export function randomScramble({ length = 20, random = Math.random }: ScrambleOp
 
   for (let i = 0; i < length; i++) {
     let face: Face = previous ?? 'U';
-    while (face === previous) {
+    let guard = 0;
+    while (face === previous && guard++ < 32) {
       face = FACES[Math.floor(random() * FACES.length)];
+    }
+    // A degenerate random source (constant output) must not loop forever.
+    if (face === previous && previous !== null) {
+      face = FACES[(FACES.indexOf(previous) + 1) % FACES.length];
     }
     previous = face;
     const turns = (1 + Math.floor(random() * 3)) as 1 | 2 | 3;

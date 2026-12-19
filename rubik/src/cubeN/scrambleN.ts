@@ -18,6 +18,10 @@ export function randomScrambleN(n: number, { length = n * 12, random = Math.rand
     while (AXES[face] === previousAxis && guard++ < 20) {
       face = FACES[Math.floor(random() * FACES.length)];
     }
+    // A degenerate random source must still respect the axis rule.
+    if (AXES[face] === previousAxis) {
+      face = FACES.find((candidate) => AXES[candidate] !== previousAxis) ?? face;
+    }
     previousAxis = AXES[face];
     const slice = random() < 0.5 ? 'outer' : 'wide';
     const turns = (1 + Math.floor(random() * 3)) as 1 | 2 | 3;

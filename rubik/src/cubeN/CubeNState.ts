@@ -115,7 +115,7 @@ export function formatMovesN(moves: readonly MoveN[]): string {
   return moves.map(formatMoveN).join(' ');
 }
 
-const MOVE_PATTERN = /^(2?[URFDLB])(w?)(2'?|'?)$/;
+const MOVE_PATTERN = /^(2?[URFDLB])(w?)(2|')?$/;
 
 export function parseMoveN(token: string): MoveN {
   const match = MOVE_PATTERN.exec(token);
@@ -134,7 +134,7 @@ export function parseMoveN(token: string): MoveN {
     slice = wide ? 'wide' : 'outer';
     face = head[0] as Face;
   }
-  const turns: 1 | 2 | 3 = suffix.startsWith('2') ? 2 : suffix === "'" ? 3 : 1;
+  const turns: 1 | 2 | 3 = suffix === '2' ? 2 : suffix === "'" ? 3 : 1;
   return { face, slice, turns };
 }
 
