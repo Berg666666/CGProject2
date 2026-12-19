@@ -25,7 +25,7 @@
  */
 import * as THREE from 'three';
 import { PlanarReflection, reflectionUniforms } from './planarReflection.ts';
-import { screenAoUniforms } from './screenAo.ts';
+import { resetScreenAo, screenAoUniforms } from './screenAo.ts';
 
 export interface PostToggles {
   ao: boolean;
@@ -762,9 +762,14 @@ export class PostFx {
     this.aoBlurUniforms.tAo.value = this.aoTarget.texture;
     this.aoBlurUniforms.tDepth.value = depth;
     this.aoBlurUniforms.uTexelSize.value.set(1 / aoWidth, 1 / aoHeight);
+    // Keep the shared material uniform on the freshly created target even if
+    // the next render bypasses AO; otherwise it would hold a disposed texture.
+    screenAoUniforms.map.value = this.aoBlurTarget.texture;
   }
 
   private disposeTargets(): void {
+    // Materials sampling the AO target must not keep a disposed texture alive.
+    resetScreenAo();
     const dispose = (target: THREE.WebGLRenderTarget | undefined): void => {
       if (!target) return;
       if (target.depthTexture) target.depthTexture.dispose();
@@ -815,8 +820,6 @@ export class PostFx {
 
     this.aoBlurUniforms.uInvProjection.value.copy(this.inverseProjection);
     this.drawPass(this.aoBlurMaterial, this.aoBlurTarget);
-
-    screenAoUniforms.map.value = this.aoBlurTarget.texture;
   }
 
   private renderBloom(): void {
