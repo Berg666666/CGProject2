@@ -28,11 +28,19 @@ function solidTexture(r: number, g: number, b: number): THREE.Texture {
   return texture;
 }
 
+const neutralAoTexture = solidTexture(255, 255, 255);
+
 export const screenAoUniforms: ScreenAoUniforms = {
-  map: { value: solidTexture(255, 255, 255) },
+  map: { value: neutralAoTexture },
   strength: { value: 0 },
   size: { value: new THREE.Vector2(1, 1) },
 };
+
+/** Points the shared uniforms back at the neutral texture after a target is disposed. */
+export function resetScreenAo(): void {
+  screenAoUniforms.map.value = neutralAoTexture;
+  screenAoUniforms.strength.value = 0;
+}
 
 export interface ShaderPatchTarget {
   uniforms: Record<string, { value: unknown }>;
