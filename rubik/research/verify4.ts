@@ -102,6 +102,17 @@ console.log('\n[2] move notation round-trip');
     '2R and Rw parse to distinct slices',
     parseMove4('2R').slice === 'inner' && parseMove4('Rw').slice === 'wide',
   );
+  check(
+    "parse rejects a half turn with a prime (Rw2' / 2R2')",
+    ["Rw2'", "2R2'"].every((token) => {
+      try {
+        parseMove4(token);
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+  );
 }
 
 console.log('\n[3] each move has order dividing 4');

@@ -27,6 +27,7 @@ import { FastCube } from '../src/solver/fastCube.ts';
 import { prepareKociemba, solveKociemba } from '../src/solver/kociemba/index.ts';
 import { coordsOf, isInG1 } from '../src/solver/kociemba/coords.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import { parseCliArgs } from './args.ts';
 import {
   CANONICAL_HOME,
   aoAt,
@@ -171,10 +172,10 @@ console.log('\n[6] move notation round-trips');
 
   // The worker path reads one move at a time through `parseMove`; it must be
   // the same parser `parseMoves` uses, or the replay could drift from the
-  // search on tokens like `R2'`.
+  // search.
   check(
     'parseMove agrees with parseMoves on every token',
-    ['R', "U'", 'F2', "D2'", 'L', "B'"].every((token) => formatMove(parseMove(token)) === formatMove(parseMoves(token)[0])),
+    ['R', "U'", 'F2', 'D2', 'L', "B'"].every((token) => formatMove(parseMove(token)) === formatMove(parseMoves(token)[0])),
   );
   let badRejected = false;
   try {
@@ -183,6 +184,17 @@ console.log('\n[6] move notation round-trips');
     badRejected = true;
   }
   check('parseMove rejects an unknown face', badRejected);
+  check(
+    "parseMove rejects a half turn with a prime (R2')",
+    (() => {
+      try {
+        parseMove("R2'");
+        return false;
+      } catch {
+        return true;
+      }
+    })(),
+  );
 }
 
 console.log('\n[6b] counterclockwise moves animate the short way');
@@ -520,6 +532,26 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
     if (-dot(matVec(corner.rot, normal), rayDir) <= 0.05) farSide++;
   }
   check('a body hit never selects a sticker facing away', farSide === 0, `${farSide} hidden`);
+
+  // In the exploded view the piece is drawn at `pos * (1 + explode * 0.55)`;
+  // the body-hit offset has to be measured from that visual centre.
+  const explodeScale = 1 + 0.55;
+  const visualCenter: Vec3 = [
+    corner.pos[0] * explodeScale,
+    corner.pos[1] * explodeScale,
+    corner.pos[2] * explodeScale,
+  ];
+  const explodedHit: Vec3 = [
+    visualCenter[0] + 0.1,
+    visualCenter[1] + 0.49,
+    visualCenter[2] + 0.1,
+  ];
+  const explodedSeam = nearestSticker(corner, explodedHit, rayDir, visualCenter);
+  check(
+    'an exploded seam hit is measured from the visual centre',
+    explodedSeam?.[1] === 1,
+    JSON.stringify(explodedSeam),
+  );
 }
 
 console.log('\n[10] facelet decoding, legality checks, G1 split');
@@ -753,6 +785,45 @@ console.log('\n[12] seeded scramble generator');
     for (let i = 1; i < sequence.length; i++) if (sequence[i].face === sequence[i - 1].face) repeats++;
   }
   check('no two consecutive moves share a face', repeats === 0, `${repeats} repeats`);
+
+  const degenerate = randomScramble({ length: 8, random: () => 0 });
+  let degenerateRepeats = 0;
+  for (let i = 1; i < degenerate.length; i++) {
+    if (degenerate[i].face === degenerate[i - 1].face) degenerateRepeats++;
+  }
+  check(
+    'a constant random source still terminates without repeated faces',
+    degenerate.length === 8 && degenerateRepeats === 0,
+    `${degenerate.length} moves, ${degenerateRepeats} repeats`,
+  );
+
+  const cli = parseCliArgs(['--length', '1', '--seed', '42', '10']);
+  check(
+    'cli parser keeps flag values out of positional arguments',
+    cli.positional.length === 1 &&
+      cli.positional[0] === '10' &&
+      cli.numberFlag('length') === 1 &&
+      cli.numberFlag('seed') === 42,
+  );
+  const terminated = parseCliArgs(['5', '--', '--not-a-flag']);
+  check(
+    'cli parser treats everything after -- as positional',
+    terminated.positional.join('|') === '5|--not-a-flag' && terminated.stringFlag('length') === null,
+    terminated.positional.join('|'),
+  );
+  const rejects = (fn: () => unknown): boolean => {
+    try {
+      fn();
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  check('cli parser rejects a flag without a value', rejects(() => parseCliArgs(['--seed'])));
+  check(
+    'cli parser rejects a non-numeric value',
+    rejects(() => parseCliArgs(['--length', 'abc']).numberFlag('length')),
+  );
 }
 
 console.log('\n[13] baked ambient occlusion field');

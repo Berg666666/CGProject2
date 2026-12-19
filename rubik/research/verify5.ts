@@ -124,6 +124,17 @@ console.log('\n[2] move notation round-trip');
       return true;
     }
   })());
+  check(
+    "parse rejects a half turn with a prime (Rw2' / 2R2')",
+    ["Rw2'", "2R2'"].every((token) => {
+      try {
+        parseMove5(token);
+        return false;
+      } catch {
+        return true;
+      }
+    }),
+  );
 }
 
 console.log('\n[3] each move has order dividing 4');
@@ -460,6 +471,26 @@ console.log('\n[8b] 5x5 facelet decode');
     }
     check(label, code === expected, `got ${String(code)}, expected ${expected}`);
   };
+  // A model/order mismatch must fail before any cubie is overwritten.
+  const broken = new Cube5State();
+  const scrambled = new Cube5State();
+  scrambled.applyMoves(randomScramble5(20));
+  const scrambledText = scrambled.toFacelets();
+  (broken.cubies[broken.cubies.length - 1] as { home: Vec3 }).home = [99, 99, 99];
+  const before = broken.cubies.map((cubie) => `${cubie.pos.join(',')}|${cubie.rot.join(',')}`);
+  let atomicCode: string | null = null;
+  try {
+    applyFaceletsN(broken, 5, scrambledText);
+  } catch (error) {
+    atomicCode = error instanceof FaceletErrorN ? error.code : null;
+  }
+  const after = broken.cubies.map((cubie) => `${cubie.pos.join(',')}|${cubie.rot.join(',')}`);
+  check(
+    'a mismatched model is rejected without modifying state',
+    atomicCode === 'UNPLACEABLE' && before.every((value, i) => value === after[i]),
+    String(atomicCode),
+  );
+
   rejected('wrong length is rejected', solved5.slice(0, 149), 'LENGTH');
   rejected('unknown colour is rejected', `X${solved5.slice(1)}`, 'UNKNOWN_COLOR');
   rejected('wrong colour count is rejected', `R${solved5.slice(1)}`, 'COLOR_COUNT');
