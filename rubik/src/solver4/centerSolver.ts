@@ -25,6 +25,11 @@ import { createSimplifiedCycleCache, type SimplifiedCycleTable } from '../cube/m
 import { ALL_MOVES4, CENTER_SLOTS, centerFaceOfSlot, movePermutation, pieceAtSlots, inverseMoves4 } from './slots4.ts';
 import { buildTripleSetupTable, type TripleSetupTable } from './tripleTable.ts';
 import { simplifyMoves4 } from './simplify4.ts';
+import {
+  buildDoubleCycleTable,
+  movementCycles,
+  type DoubleCycleTable,
+} from '../solverCommon/doubleCycleTable.ts';
 
 /** 2U R 2U' R' 2U' B 2U B' cycles three centre positions (slot 14→23→21→14). */
 export const CENTER_BASE_MACRO: readonly Move4[] = parseMoves4("2U R 2U' R' 2U' B 2U B'");
@@ -48,40 +53,7 @@ function centerSingles(): SimplifiedCycleTable<Move4> {
   return singleCache;
 }
 
-export interface CenterDoubleTable {
-  /** Cycle A and cycle B slots, flattened per entry (piece moves a0→a1→a2→a0). */
-  a0: Uint8Array;
-  a1: Uint8Array;
-  a2: Uint8Array;
-  b0: Uint8Array;
-  b1: Uint8Array;
-  b2: Uint8Array;
-  /** Simplified macro length per entry. */
-  cost: Uint8Array;
-  macros: Move4[][];
-  count: number;
-}
-
-/** Ordered movement cycles of a slot permutation (piece moves from→to). */
-function movementCycles(perm: Int32Array): number[][] {
-  // perm[slot] = source slot of the piece currently in `slot`.
-  const next = new Int32Array(perm.length);
-  for (let slot = 0; slot < perm.length; slot++) next[perm[slot]] = slot;
-  const seen = new Uint8Array(perm.length);
-  const out: number[][] = [];
-  for (let start = 0; start < perm.length; start++) {
-    if (next[start] === start || seen[start]) continue;
-    const cycle: number[] = [];
-    let cur = start;
-    while (!seen[cur]) {
-      seen[cur] = 1;
-      cycle.push(cur);
-      cur = next[cur];
-    }
-    out.push(cycle);
-  }
-  return out;
-}
+export type CenterDoubleTable = DoubleCycleTable<Move4>;
 
 let doubleTable: CenterDoubleTable | null = null;
 
@@ -104,78 +76,18 @@ export function centerDoubleTable(): CenterDoubleTable {
   ) {
     throw new Error('centre double macro is not two disjoint 3-cycles');
   }
-  const a0 = baseCycles[0];
-  const b0 = baseCycles[1];
 
   const perms = ALL_MOVES4.map((move) => movePermutation(move, 1));
-  const keys = new Map<number, { parent: number; move: number }>();
-  const enc = (a: readonly number[], b: readonly number[]): number =>
-    ((((a[0] * 25 + a[1]) * 25 + a[2]) * 25 + b[0]) * 25 + b[1]) * 25 + b[2];
-
-  const startKey = enc(a0, b0);
-  keys.set(startKey, { parent: -2, move: -1 });
-  let frontier: { a: number[]; b: number[]; key: number }[] = [{ a: a0, b: b0, key: startKey }];
-  const ordered: { a: number[]; b: number[]; key: number }[] = [{ a: a0, b: b0, key: startKey }];
-
-  const MAX_DEPTH = 3;
-  for (let depth = 1; depth <= MAX_DEPTH; depth++) {
-    const nextFrontier: typeof frontier = [];
-    for (const state of frontier) {
-      for (let mi = 0; mi < perms.length; mi++) {
-        const perm = perms[mi];
-        const na = [perm[state.a[0]], perm[state.a[1]], perm[state.a[2]]];
-        if (na[0] === na[1] || na[0] === na[2] || na[1] === na[2]) continue;
-        const nb = [perm[state.b[0]], perm[state.b[1]], perm[state.b[2]]];
-        if (nb[0] === nb[1] || nb[0] === nb[2] || nb[1] === nb[2]) continue;
-        if (na.includes(nb[0]) || na.includes(nb[1]) || na.includes(nb[2])) continue;
-        const key = enc(na, nb);
-        if (keys.has(key)) continue;
-        keys.set(key, { parent: state.key, move: mi });
-        const node = { a: na, b: nb, key };
-        nextFrontier.push(node);
-        ordered.push(node);
-      }
-    }
-    frontier = nextFrontier;
-  }
-
-  const table: CenterDoubleTable = {
-    a0: new Uint8Array(ordered.length),
-    a1: new Uint8Array(ordered.length),
-    a2: new Uint8Array(ordered.length),
-    b0: new Uint8Array(ordered.length),
-    b1: new Uint8Array(ordered.length),
-    b2: new Uint8Array(ordered.length),
-    cost: new Uint8Array(ordered.length),
-    macros: new Array<Move4[]>(ordered.length),
-    count: ordered.length,
-  };
-
-  ordered.forEach((node, index) => {
-    const setupMoves: number[] = [];
-    let key = node.key;
-    for (;;) {
-      const entry = keys.get(key);
-      if (!entry || entry.parent === -2) break;
-      setupMoves.push(entry.move);
-      key = entry.parent;
-    }
-    setupMoves.reverse();
-    const setup = setupMoves.map((mi) => ALL_MOVES4[mi]);
-    const macro = simplifyMoves4([...inverseMoves4(setup), ...CENTER_DOUBLE_MACRO, ...setup]);
-
-    table.a0[index] = node.a[0];
-    table.a1[index] = node.a[1];
-    table.a2[index] = node.a[2];
-    table.b0[index] = node.b[0];
-    table.b1[index] = node.b[1];
-    table.b2[index] = node.b[2];
-    table.cost[index] = macro.length;
-    table.macros[index] = macro;
+  doubleTable = buildDoubleCycleTable({
+    a0: baseCycles[0],
+    b0: baseCycles[1],
+    perms,
+    allMoves: ALL_MOVES4,
+    baseMacro: CENTER_DOUBLE_MACRO,
+    inverseMoves: inverseMoves4,
+    simplify: simplifyMoves4,
   });
-
-  doubleTable = table;
-  return table;
+  return doubleTable;
 }
 
 export interface CenterSolution {

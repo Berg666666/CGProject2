@@ -14,16 +14,13 @@ import {
   movePermutationN,
 } from './slotsN.ts';
 import type { Vec3 } from '../cube/math.ts';
+import {
+  buildTripleSetupTableCore,
+  cycleTripleFromPermutation,
+  type TripleSetupTable as GenericTripleSetupTable,
+} from '../solverCommon/tripleTableCore.ts';
 
-const KEY_SIZE = 25 * 25 * 25;
-const encode = (a: number, b: number, c: number): number => a * 625 + b * 25 + c;
-
-export interface TripleSetupTableN {
-  readonly baseTriple: readonly [number, number, number];
-  setupTo(a: number, b: number, c: number): MoveN[];
-  /** `S⁻¹ · base · S`, which maps pieces a→b→c→a. */
-  cycleMacro(a: number, b: number, c: number): MoveN[];
-}
+export type TripleSetupTableN = GenericTripleSetupTable<MoveN>;
 
 export function cycleTripleOfN(
   moves: readonly MoveN[],
@@ -44,19 +41,7 @@ export function cycleTripleOfN(
     if (!cubie) throw new Error('slot missing after sequence');
     perm[from] = index.get(cubie.pos.join(','))!;
   }
-
-  const moved: number[] = [];
-  for (let i = 0; i < perm.length; i++) if (perm[i] !== i) moved.push(i);
-  if (moved.length !== 3) {
-    throw new Error(`base macro moves ${moved.length} slots, expected 3`);
-  }
-  const first = moved[0];
-  const second = perm[first];
-  const third = perm[second];
-  if (perm[third] !== first || second === first || third === first || third === second) {
-    throw new Error('base macro is not a single 3-cycle');
-  }
-  return [first, second, third];
+  return cycleTripleFromPermutation(perm, 'base macro');
 }
 
 export function buildTripleSetupTableN(
@@ -67,61 +52,11 @@ export function buildTripleSetupTableN(
   const baseTriple = cycleTripleOfN(baseMacro, slots, n);
   const allMoves = allMovesN();
   const perms = allMoves.map((move) => movePermutationN(move, slots, n));
-
-  const prevKey = new Int32Array(KEY_SIZE).fill(-1);
-  const prevMove = new Int8Array(KEY_SIZE).fill(-1);
-  const queue = new Int32Array(KEY_SIZE);
-  let head = 0;
-  let tail = 0;
-
-  const start = encode(baseTriple[0], baseTriple[1], baseTriple[2]);
-  prevKey[start] = -2;
-  queue[tail++] = start;
-
-  while (head < tail) {
-    const key = queue[head++];
-    const a = Math.floor(key / 625);
-    const b = Math.floor((key % 625) / 25);
-    const c = key % 25;
-    for (let mi = 0; mi < perms.length; mi++) {
-      const perm = perms[mi];
-      const next = encode(perm[a], perm[b], perm[c]);
-      if (prevKey[next] !== -1) continue;
-      prevKey[next] = key;
-      prevMove[next] = mi;
-      queue[tail++] = next;
-    }
-  }
-
-  const setupTo = (a: number, b: number, c: number): MoveN[] => {
-    let key = encode(a, b, c);
-    if (prevKey[key] === -1) throw new Error(`triple ${a},${b},${c} unreachable`);
-    const reversed: MoveN[] = [];
-    while (prevKey[key] !== -2) {
-      const mi = prevMove[key];
-      if (mi < 0) throw new Error('broken setup table');
-      reversed.push(allMoves[mi]);
-      key = prevKey[key];
-    }
-    return reversed.reverse();
-  };
-
-  const cache = new Map<number, MoveN[]>();
-  const buildMacro = (a: number, b: number, c: number): MoveN[] => {
-    const setup = setupTo(a, b, c);
-    return [...inverseMovesN(setup), ...baseMacro, ...setup];
-  };
-  const cycleMacro = (a: number, b: number, c: number): MoveN[] => {
-    const key = encode(a, b, c);
-    const cached = cache.get(key);
-    if (cached) return cached;
-
-    const direct = buildMacro(a, b, c);
-    const reversed = inverseMovesN(buildMacro(a, c, b));
-    const macro = reversed.length < direct.length ? reversed : direct;
-    cache.set(key, macro);
-    return macro;
-  };
-
-  return { baseTriple, setupTo, cycleMacro };
+  return buildTripleSetupTableCore({
+    baseTriple,
+    baseMacro,
+    allMoves,
+    movePerms: perms,
+    inverseMoves: inverseMovesN,
+  });
 }
