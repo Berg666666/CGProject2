@@ -3,13 +3,11 @@ import { createCubieN, setBodyAoAmountN, viewPositionN } from './CubieN.ts';
 import type { CubieStateN, CubeNState } from './CubeNState.ts';
 import type { SliceHighlightN } from './turnPickN.ts';
 import { mat4FromMat3 } from '../cube/three-bridge.ts';
-import type { StickerHighlight } from '../scene/highlight.ts';
-import { prefersReducedMotion } from '../scene/motion.ts';
-
-interface StickerSlot {
-  cubieIndex: number;
-  highlight: StickerHighlight;
-}
+import {
+  collectStickerSlots,
+  easeHighlight,
+  type HighlightedStickerSlot,
+} from '../cube/viewHighlight.ts';
 
 function sameSlices(a: readonly SliceHighlightN[], b: readonly SliceHighlightN[]): boolean {
   if (a.length !== b.length) return false;
@@ -28,7 +26,7 @@ export class CubeNView {
 
   private readonly state: CubeNState;
   private readonly objects: THREE.Group[] = [];
-  private readonly stickers: StickerSlot[] = [];
+  private readonly stickers: HighlightedStickerSlot[] = [];
 
   private highlighted: SliceHighlightN[] = [];
   private highlightIdle = true;
@@ -43,11 +41,7 @@ export class CubeNView {
 
     for (let i = 0; i < state.cubies.length; i++) {
       const object = createCubieN(state.n, state.cubies[i]);
-      object.traverse((child) => {
-        child.userData.cubieIndex = i;
-        const highlight = child.userData.highlight as StickerHighlight | undefined;
-        if (highlight) this.stickers.push({ cubieIndex: i, highlight });
-      });
+      collectStickerSlots(object, i, this.stickers);
       this.objects.push(object);
       this.group.add(object);
     }
@@ -99,23 +93,14 @@ export class CubeNView {
   update(deltaSeconds: number): void {
     if (this.highlightIdle) return;
 
-    const blend = Math.min(1, deltaSeconds * 10);
-    let moving = false;
-
-    for (let i = 0; i < this.stickers.length; i++) {
-      const slot = this.stickers[i];
-      const { amount, time } = slot.highlight;
-
-      const cubie = this.state.cubies[slot.cubieIndex];
-      const want = this.highlighted.some((slice) => cubie.pos[slice.axis] === slice.layer) ? 1 : 0;
-
-      const next = amount.value + (want - amount.value) * blend;
-      const settled = Math.abs(next - want) < 0.004;
-      amount.value = settled ? want : next;
-      if (!settled) moving = true;
-
-      if ((amount.value > 0 || moving) && !prefersReducedMotion()) time.value += deltaSeconds;
-    }
+    const moving = easeHighlight(
+      this.stickers,
+      (cubieIndex) => {
+        const cubie = this.state.cubies[cubieIndex];
+        return this.highlighted.some((slice) => cubie.pos[slice.axis] === slice.layer);
+      },
+      deltaSeconds,
+    );
 
     this.highlightIdle = !moving && this.highlighted.length === 0;
   }
