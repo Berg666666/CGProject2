@@ -38,7 +38,7 @@ npm run check4     # 只跑四阶逻辑自检
 npm run check5     # 只跑五阶逻辑自检
 npm run stress     # 三阶 200 步深打乱压测（默认 300 组，`-- 60 --length 500` 可调）
 npm run stress4    # 四阶 200 步深打乱压测（默认 30 组，固定种子 + 平均/最长步数回归上限）
-npm run stress5    # 五阶 200 步深打乱压测（默认 10 组，固定种子 + 平均/最长步数回归上限）
+npm run stress5    # 五阶 200 步深打乱压测（默认 10 组，固定种子 + 平均/最长步数回归上限，`--seed` 可换）
 npm run evaluate   # 三阶求解器评测，结果写入 research/out/
 npm run evaluate4  # 四阶求解器评测，结果写入 research/out/evaluation4.json
 npm run evaluate5  # 五阶求解器评测，结果写入 research/out/evaluation5.json
@@ -189,7 +189,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 三阶的拖拽方向只决定顺逆时针，所以悬停只点亮一个面层。四阶 / 五阶的拖拽方向会决定绕哪条面内轴转动，因此悬停时**同时点亮横、纵两个候选切片**（经过手指下方那一行与那一列的两个整层；四阶共 16+16−4=28 块，五阶共 25+25−5=45 块；五阶抓住固定中心贴纸时点亮外层）：无论往哪个方向拖，真正转动的都是这两个高亮层之一。三种模式共用同一份着色器注入与同一套缓动逻辑（`CubeView` / `Cube4View` / `CubeNView` 逐贴纸缓动 `uHLAmount`）。
 
-![悬停高亮](../docs/screenshot-hover.png)
+![悬停高亮](../docs/screenshot-hover.webp)
 
 这是项目里唯一一处手写 GLSL：`scene/highlight.ts` 通过 `onBeforeCompile` 往 `MeshPhysicalMaterial` 里注入三个东西——
 
@@ -329,9 +329,11 @@ src/
     codec.ts           面片串 -> 状态，含合法性校验（结构化错误码 FaceletError）
     macroCache.ts      4/5 阶共轭三循环宏的化简缓存（按三槽位索引，预计算长度与宏）
     Cubie.ts           单个方块的几何与材质（AO 顶点属性、各向异性贴纸）
-    aoField.ts         按块烘焙的自遮挡场（半球射线 + 圆角盒 SDF，纯 TS，可在 Node 里断言）
+    aoField.ts         按块烘焙的自遮挡场（复用 cubeN/aoFieldN 的 n=3 计算与缓存，可在 Node 里断言）
+    viewHighlight.ts   视图共用的贴纸高亮收集与缓动
     CubeView.ts        CubeState -> 场景对象
-    TurnAnimator.ts    串行播放层转动（四元数 + 缓动）
+    turnAnimatorCore.ts 3x3 / N×N 共用的转动动画引擎（队列、缓动、180° 升级）
+    TurnAnimator.ts    3x3 转动动画（注入三阶层语义）
     turnPick.ts        拖拽 -> 转动（纯几何 + 屏幕判据，可单测）
   cube4/     4x4 薄别名：全部复用 cubeN 的实现，只保留 4x4 命名与常量
     Cube4State.ts      CubeNState(4) 子类 + 4x4 记法/面片常量（56 块，{-3,-1,1,3}³）
@@ -363,6 +365,9 @@ src/
     wing5.ts           棱块配对与奇偶预判（planWings5）
     simplifyN.ts       同面转动合并
     solve5.ts          降阶 + 三阶 Kociemba 收尾
+  solverCommon/ 4/5 阶降阶求解器共用核心
+    tripleTableCore.ts 三元组 BFS 共轭三循环表（24 槽位）
+    doubleCycleTable.ts 双三循环表（深度 3 setup）与运动环工具
   worker/
     solver.worker.ts   3x3 建表并搜索，主线程不卡帧
     solver4.worker.ts  4x4 建表并求解
@@ -396,14 +401,15 @@ src/
     dragTurnN.ts       N×N 拖拽切片与悬停
     compare.ts         通用双解法同屏对比（3×3 / 4×4 / 5×5 共用，两只魔方 + 分屏渲染）
     twoPhaseClient.ts  3x3 两阶段 Worker 客户端（Promise 化、进度回调、失败重建）
-    solver4Client.ts   4x4 Worker 客户端（预热、取消、超时重建）
-    solver5Client.ts   5x5 Worker 客户端（预热、取消、超时重建）
+    snapshotSolverClient.ts 4/5 阶 Worker 客户端共用生命周期（预热、取消、超时重建）
+    solver4Client.ts   4x4 Worker 客户端（快照与奇偶字段适配）
+    solver5Client.ts   5x5 Worker 客户端（快照适配）
   cubeN/     N×N（N≥4）通用状态、视图与编解码
     CubeNState.ts      整数网格状态、外层/内层/双层记法与 6·N² 面片编码
     Cube5State.ts      五阶便捷封装
     CubieN.ts          通用块几何、共享材质、烘焙 AO 与悬停
     CubeNView.ts       N×N 状态 -> 场景对象与悬停缓动
-    TurnAnimatorN.ts   N×N 转动动画
+    TurnAnimatorN.ts   N×N 转动动画（复用 cube/turnAnimatorCore）
     turnPickN.ts       拖拽 -> 切片转动、悬停候选切片
     aoFieldN.ts        N×N 按块烘焙 AO 场
     scrambleN.ts       N×N 打乱
@@ -412,7 +418,7 @@ src/
     panel.ts           状态、回放控制、阶段着色、工具卡
     clipboard.ts       剪贴板写入与 execCommand 兜底
 research/
-  verify.ts            3x3 逻辑自检：面片编解码/合法性错误码、转动、往返、网格吸附、求解、拖拽、悬停层一致、G1 分界、AO 场
+  verify.ts            3x3 逻辑自检：面片编解码/合法性错误码、转动、往返、网格吸附、求解、拖拽（含爆炸态缝隙拾取）、悬停层一致、G1 分界、AO 场、CLI 解析
   verify4.ts           4x4 逻辑自检：移动群、宏、奇偶、拖拽、AO、20+1 个求解回放、层先收尾、面片解码、Worker 生命周期
   verify5.ts           5x5 逻辑自检：记法、宏、拖拽/悬停、求解回放、层先收尾、AO 场、面片解码、Worker 生命周期
   renderCheck.ts       渲染自检：离屏渲染六个面并回读像素 + 桌面投影（含半影）+ 高亮可见性 + 烘焙 AO + 后处理四项效果差分
@@ -422,6 +428,7 @@ research/
   evaluate4.ts         4x4 求解器评测：两种收尾的步数 p50/p95/p99/直方图、耗时、阶段分布与奇偶出现率
   evaluate5.ts         5x5 求解器评测：两种收尾的步数 p50/p95/p99/直方图、耗时与阶段分布（默认 100 样本）
   stats.ts             评测共用的分位数/均值/步数分桶工具
+  args.ts              评测与压测脚本共用的命令行参数解析（flags 不进入位置参数）
   stress.ts            3x3 深打乱压测：两套求解器逐条回放校验，退出码即结论
   stress4.ts           4x4 深打乱压测
   stress5.ts           5x5 深打乱压测

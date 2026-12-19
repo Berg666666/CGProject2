@@ -7,12 +7,12 @@
 **在线体验（GitHub Pages）**：<https://berg666666.github.io/CGProject2/>  
 四阶 / 五阶直达：<https://berg666666.github.io/CGProject2/?size=4> · <https://berg666666.github.io/CGProject2/?size=5>
 
-![主界面](docs/screenshot-main.png)
+![主界面](docs/screenshot-main.webp)
 
 ## 特点
 
 - **三阶 / 四阶 / 五阶多模式**：页面顶部切换 `三阶 3×3`、`四阶 4×4`（`?size=4`）与 `五阶 5×5`（`?size=5`）。在线版：<https://berg666666.github.io/CGProject2/>。四阶与五阶均为自研降阶法求解（中心块 → 棱块配对 → 三阶 Kociemba 收尾，四阶另含 OLL/PLL 奇偶修正），四/五阶两阶段收尾平均约 159 / 294 步，层先收尾约 262 / 397 步；支持拖拽转外层 / 内层（缝隙按最近可见面选面）、悬停高亮候选切片、键盘切换外层 / 内层 / 双层、WCA 风格打乱、烘焙 AO 与渲染一致性自检。
-- **两套求解器**：层先法（约 123 步，人类解法）与 Kociemba 两阶段（约 20 步），均从零实现，不依赖任何魔方库。
+- **三阶两套求解器**：层先法（约 123 步，人类解法）与 Kociemba 两阶段（约 20 步），均从零实现，不依赖任何魔方库；四/五阶使用自研降阶法求解器。
 - **多还原方法对比与选择**：三阶对比层先法（约 123 步）与两阶段（约 20 步）；四/五阶降阶法支持「层先收尾」与「两阶段收尾」两种方法，可在底部「收尾」下拉选择，或按 `X` 并排对比（同一打乱、两只独立魔方、左右分屏同步回放）；对比中可随时点 `跳到结束` 立即查看两侧还原态。
 - **拖拽转层**：左键拖拽贴纸转动该层，右键拖拽旋转视角，完全基于射线拾取与几何推导。就近优先选面：拖在贴纸缝隙（黑色本体）上也照样转对应那一面，而不是穿到背面去。
 - **悬停高亮**：指针停在贴纸上，这一拖会转的**整层**亮起蓝色描边并轻微呼吸（三阶为对应面层；四/五阶为横 / 纵两个候选切片；五阶固定中心则点亮外层）。`onBeforeCompile` 注入描边、正面掩码与呼吸，贴纸材质共用一份 program。
@@ -28,23 +28,23 @@
 
 | 双解法对比 | 爆炸视图 |
 |---|---|
-| ![对比](docs/screenshot-compare.png) | ![爆炸](docs/screenshot-explode.png) |
+| ![对比](docs/screenshot-compare.webp) | ![爆炸](docs/screenshot-explode.webp) |
 
 指针停在任意贴纸上时，**这一拖会转的那一整层**会亮起蓝色描边（自写 GLSL 注入），并在左上角给出实时帧率与绘制调用：
 
-![悬停高亮](docs/screenshot-hover.png)
+![悬停高亮](docs/screenshot-hover.webp)
 
 四阶 / 五阶模式与渲染分解（仅直接光 / 仅 IBL / 无阴影 / 法线）：
 
 | 四阶 4×4 | 五阶 5×5 |
 |---|---|
-| ![四阶](docs/screenshot-4x4.png) | ![五阶](docs/screenshot-5x5.png) |
+| ![四阶](docs/screenshot-4x4.webp) | ![五阶](docs/screenshot-5x5.webp) |
 
-![渲染分解](docs/screenshot-decompose.png)
+![渲染分解](docs/screenshot-decompose.webp)
 
 HDR 后处理管线开关对比（左：`?post=off`；右：AO + Bloom + FXAA + 桌面平面反射全开）：
 
-![后处理对比](docs/screenshot-postfx.png)
+![后处理对比](docs/screenshot-postfx.webp)
 
 > 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 100`）完整输出。
 
@@ -158,6 +158,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 │  │  ├─ solver/          层先法 + Kociemba 两阶段
 │  │  ├─ solver4/         四阶降阶法（中心 → 棱配对 → 奇偶修正 → 三阶收尾）
 │  │  ├─ solverN/         五阶降阶法（T/X 中心 → 棱配对 → 三阶收尾）
+│  │  ├─ solverCommon/    四/五阶共用的三元组/双三循环 setup 表核心
 │  │  ├─ scene/           渲染器、光照与预设、PCSS、后处理（SSAO/Bloom/FXAA/反射）、烘焙 AO、悬停高亮、相机、渲染分解、自适应画质
 │  │  ├─ app/             打乱、输入、拖拽、通用对比模式（compare）、Worker 客户端、
 │  │  │                   cubeShell（三/四/五阶共用回放与界面外壳）、nativeMode（四/五阶共用装配）
