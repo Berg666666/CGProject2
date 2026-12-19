@@ -8,7 +8,6 @@ const root = document.documentElement;
 const requested = new URLSearchParams(location.search).get('size');
 const size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
 root.dataset.size = size;
-document.body.dataset.size = size;
 
 const stage = document.querySelector<HTMLCanvasElement>('#stage');
 if (stage) {
