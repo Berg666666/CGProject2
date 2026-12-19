@@ -70,18 +70,6 @@ const GROUP_SLOTS: readonly (readonly [number, number])[] = EDGE_GROUPS.map(
   (group) => group.slots,
 );
 
-/** True when each edge's two wing slots hold its own pair (home-group pairing). */
-export function wingPairingSolved(state: Cube4State): boolean {
-  const pieceAt = pieceAtSlots(state, 2);
-  for (const group of EDGE_GROUPS) {
-    const [a, b] = group.slots;
-    const x = pieceAt[a];
-    const y = pieceAt[b];
-    if (!((x === a && y === b) || (x === b && y === a))) return false;
-  }
-  return true;
-}
-
 /**
  * Physical pairing: both wings of every edge slot are aligned (both cells show
  * the same colour on each face), no matter which edge's colours they carry.
