@@ -5,15 +5,16 @@
 import { Cube5State } from '../src/cubeN/Cube5State.ts';
 import { randomScrambleN } from '../src/cubeN/scrambleN.ts';
 import { solve5 } from '../src/solverN/solve5.ts';
+import { parseCliArgs } from './args.ts';
 import { mulberry32 } from './rng.ts';
 
-const args = process.argv.slice(2);
-const TRIALS = Number(args.find((a) => !a.startsWith('--')) ?? 10);
-const lengthIndex = args.indexOf('--length');
-const LENGTH = lengthIndex >= 0 ? Number(args[lengthIndex + 1]) : 200;
-const random = mulberry32(0x2026_1221);
+const cli = parseCliArgs();
+const TRIALS = Number(cli.positional[0] ?? 10);
+const LENGTH = cli.numberFlag('length') ?? 200;
+const SEED = cli.numberFlag('seed') ?? 0x2026_1221;
+const random = mulberry32(SEED);
 
-console.log(`\n五阶压测：${TRIALS} 个 ${LENGTH} 步打乱\n`);
+console.log(`\n五阶压测：${TRIALS} 个 ${LENGTH} 步打乱 · 种子 ${SEED}\n`);
 let failed = 0;
 let replayMismatch = 0;
 let totalMoves = 0;

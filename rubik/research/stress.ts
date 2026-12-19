@@ -16,18 +16,14 @@ import { CubeState, formatMoves } from '../src/cube/CubeState.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';
 import { solveKociemba } from '../src/solver/kociemba/index.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import { parseCliArgs } from './args.ts';
 import { mulberry32 } from './rng.ts';
 
-const args = process.argv.slice(2);
-const flag = (name: string): number | null => {
-  const index = args.indexOf(`--${name}`);
-  return index >= 0 && args[index + 1] !== undefined ? Number(args[index + 1]) : null;
-};
-const positional = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
+const cli = parseCliArgs();
 
-const SCRAMBLES = Number(positional[0] ?? 300);
-const LENGTH = flag('length') ?? 200;
-const SEED = flag('seed') ?? 0x2026_1221;
+const SCRAMBLES = Number(cli.positional[0] ?? 300);
+const LENGTH = cli.numberFlag('length') ?? 200;
+const SEED = cli.numberFlag('seed') ?? 0x2026_1221;
 const TARGET = 20;
 
 const random = mulberry32(SEED);

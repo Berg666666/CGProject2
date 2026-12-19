@@ -19,18 +19,13 @@ import { CubeState, formatMoves } from '../src/cube/CubeState.ts';
 import { solveLayerByLayer, type Solution } from '../src/solver/beginner.ts';
 import { prepareKociemba, solveKociemba, type KociembaSolution } from '../src/solver/kociemba/index.ts';
 import { randomScramble } from '../src/app/scramble.ts';
+import { parseCliArgs } from './args.ts';
 import { mulberry32 } from './rng.ts';
+import { fmt, mean, percentile } from './stats.ts';
 
-const args = process.argv.slice(2);
-const flag = (name: string): number | null => {
-  const index = args.indexOf(`--${name}`);
-  return index >= 0 && args[index + 1] !== undefined ? Number(args[index + 1]) : null;
-};
-/** Positional arguments: `npm run evaluate -- 800` is still the sample count. */
-const positional = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
-
-const TRIALS = Number(positional[0] ?? 200);
-const SEED = flag('seed') ?? 0x2026_1221;
+const cli = parseCliArgs();
+const TRIALS = Number(cli.positional[0] ?? 200);
+const SEED = cli.numberFlag('seed') ?? 0x2026_1221;
 const random = mulberry32(SEED);
 const OUT_DIR = new URL('./out/', import.meta.url);
 
@@ -48,16 +43,6 @@ interface Sample {
   fallback: boolean;
 }
 
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-}
-
-function mean(values: number[]): number {
-  return values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
-}
-
 function histogram(values: number[]): Map<number, number> {
   const map = new Map<number, number>();
   for (const value of values) map.set(value, (map.get(value) ?? 0) + 1);
@@ -67,10 +52,6 @@ function histogram(values: number[]): Map<number, number> {
 function bar(count: number, total: number, width = 32): string {
   const filled = Math.round((count / total) * width);
   return '█'.repeat(filled) + '·'.repeat(width - filled);
-}
-
-function fmt(value: number, digits = 1): string {
-  return value.toFixed(digits);
 }
 
 console.log(`\n三阶魔方求解器评测 · ${TRIALS} 个随机 20 步打乱 · 种子 ${SEED}\n`);
