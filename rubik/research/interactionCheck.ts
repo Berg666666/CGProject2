@@ -313,6 +313,39 @@ async function main(): Promise<void> {
         await page.close();
       }
     }
+
+    // A rejected or redundant #state hash must not survive the next publish.
+    console.log('\n[hash] stale hash cleanup');
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await page.goto(new URL('?size=3#state=not-a-valid-state', base).toString(), {
+          waitUntil: 'domcontentloaded',
+          timeout: 60_000,
+        });
+        await page.waitForFunction(() => document.documentElement.classList.contains('is-ready'), {
+          timeout: 60_000,
+        });
+        await page.click('#btn-reset');
+        await page.waitForFunction(() => location.hash === '', undefined, { timeout: 10_000 });
+        ok('reset clears a rejected boot hash');
+
+        const solvedFacelets = await page.evaluate(
+          () =>
+            (window as unknown as Record<string, { state: { toFacelets(): string } }>).__cube?.state
+              .toFacelets() ?? '',
+        );
+        await page.evaluate((facelets) => {
+          location.hash = `state=${facelets}`;
+        }, solvedFacelets);
+        await page.waitForFunction(() => location.hash === '', undefined, { timeout: 10_000 });
+        ok('a same-state hash is normalised away');
+      } catch (error) {
+        fail('hash cleanup', String(error));
+      } finally {
+        await page.close();
+      }
+    }
   } finally {
     await browser.close();
     await server.close();
