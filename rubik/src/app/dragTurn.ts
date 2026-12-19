@@ -30,7 +30,7 @@
  */
 import * as THREE from 'three';
 import type { CubeState, Move } from '../cube/CubeState.ts';
-import type { CubeView } from '../cube/CubeView.ts';
+import { EXPLODE_SPREAD, type CubeView } from '../cube/CubeView.ts';
 import { matVec, type Vec3 } from '../cube/math.ts';
 import {
   classifyDragSign,
@@ -116,13 +116,20 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     const cubie = state.cubies[index];
     if (!cubie) return null;
 
+    const explodeScale = 1 + view.explode * EXPLODE_SPREAD;
+    const visualCenter: Vec3 = [
+      cubie.pos[0] * explodeScale,
+      cubie.pos[1] * explodeScale,
+      cubie.pos[2] * explodeScale,
+    ];
     const localNormal =
       (nearest.object.userData.localNormal as Vec3 | undefined) ??
-      nearestSticker(cubie, [nearest.point.x, nearest.point.y, nearest.point.z], [
-        raycaster.ray.direction.x,
-        raycaster.ray.direction.y,
-        raycaster.ray.direction.z,
-      ]);
+      nearestSticker(
+        cubie,
+        [nearest.point.x, nearest.point.y, nearest.point.z],
+        [raycaster.ray.direction.x, raycaster.ray.direction.y, raycaster.ray.direction.z],
+        visualCenter,
+      );
     if (!localNormal) return null;
 
     const point = nearest.point.clone();
