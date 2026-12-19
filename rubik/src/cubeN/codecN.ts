@@ -205,12 +205,18 @@ export function applyFaceletsN<T extends { cubies: { home: Vec3; pos: Vec3; rot:
 ): T {
   const placements = decodeFaceletsN(n, input);
   const byHome = new Map(placements.map((piece) => [vecKey(piece.home), piece]));
+  if (state.cubies.length !== placements.length) {
+    throw new FaceletErrorN('UNPLACEABLE', '状态模型与阶数不匹配');
+  }
 
-  for (const cubie of state.cubies) {
+  const updates = state.cubies.map((cubie) => {
     const piece = byHome.get(vecKey(cubie.home));
     if (!piece) throw new FaceletErrorN('UNPLACEABLE', '状态模型与阶数不匹配');
-    cubie.pos = piece.pos;
-    cubie.rot = piece.rot;
+    return piece;
+  });
+  for (let i = 0; i < state.cubies.length; i++) {
+    state.cubies[i].pos = updates[i].pos;
+    state.cubies[i].rot = updates[i].rot;
   }
 
   return state;
