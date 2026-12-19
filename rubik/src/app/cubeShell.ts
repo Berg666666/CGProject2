@@ -328,8 +328,6 @@ export function createCubeApp<
   /** Ratio actually applied by `widenForCompare`, so exit can undo that ratio. */
   let compareZoom = 1;
 
-  /** Facelet string last written to the URL hash, so unchanged states do nothing. */
-  let lastHashFacelets = '';
   /** Pending throttled hash write, cancelled by an immediate publish. */
   let hashTimer: number | null = null;
 
@@ -650,14 +648,13 @@ export function createCubeApp<
     }
 
     const facelets = state.toFacelets();
-    if (facelets === lastHashFacelets) return;
-    lastHashFacelets = facelets;
     const base = `${location.pathname}${location.search}`;
-    window.history.replaceState(
-      null,
-      '',
-      facelets === config.solvedFacelets ? base : `${base}#state=${facelets}`,
-    );
+    const target = facelets === config.solvedFacelets ? base : `${base}#state=${facelets}`;
+    // Compare with the address bar rather than a cached copy: an invalid hash
+    // that was rejected at boot (or edited by hand) must still be cleared by
+    // the next publish, even when the cube itself did not change.
+    if (`${base}${location.hash}` === target) return;
+    window.history.replaceState(null, '', target);
   }
 
   /** Coalesces hash writes during playback to a few per second instead of one per move. */
@@ -740,15 +737,11 @@ export function createCubeApp<
    */
   function restoreFromHash(): void {
     const value = hashState();
-    if (value === null) {
-      lastHashFacelets = state.toFacelets();
-      return;
-    }
+    if (value === null) return;
 
     try {
       loadState(config.decodeFacelets(value), '已从链接恢复状态');
     } catch (error) {
-      lastHashFacelets = state.toFacelets();
       panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
     }
   }
@@ -759,14 +752,17 @@ export function createCubeApp<
     const value = hashState();
     if (value === null) {
       // Removing the hash in the same tab means "no shared state": go back to
-      // the solved cube so the address and the picture stay in sync.
+      // the solved cube so the address and the picture stay in sync. Any other
+      // hash payload is not a shared state either, so drop it as well.
       if (!state.isSolved()) loadState(config.createState(), '已还原');
+      else publishHash();
       return;
     }
 
     try {
       const next = config.decodeFacelets(value);
       if (next.toFacelets() !== state.toFacelets()) loadState(next, '已从链接恢复状态');
+      else publishHash();
     } catch (error) {
       panel.setStatus(`链接中的状态非法：${(error as Error).message}`, 'busy');
     }

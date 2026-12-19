@@ -109,12 +109,15 @@ export function nearestSticker(
   cubie: CubieState,
   hitPoint: Vec3,
   rayDir: Vec3,
+  center: Vec3 = cubie.pos,
 ): Vec3 | null {
   // World -> piece frame; `rot` is orthonormal, so the inverse is its transpose.
+  // `center` is where the piece is drawn (the exploded view moves it away from
+  // its logical slot), so the offset must be measured from the visual centre.
   const rel: Vec3 = [
-    hitPoint[0] - cubie.pos[0],
-    hitPoint[1] - cubie.pos[1],
-    hitPoint[2] - cubie.pos[2],
+    hitPoint[0] - center[0],
+    hitPoint[1] - center[1],
+    hitPoint[2] - center[2],
   ];
   const local: Vec3 = [
     cubie.rot[0] * rel[0] + cubie.rot[3] * rel[1] + cubie.rot[6] * rel[2],
