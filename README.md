@@ -166,9 +166,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 │  │  ├─ worker/          三/四/五阶求解 Worker 与共用协议类型（protocol.ts）
 │  │  └─ ui/              面板、回放控制与阶段着色、剪贴板工具
 │  └─ research/           逻辑自检（verify/verify4/verify5）、渲染自检、评测与压测脚本
-├─ docs/                  截图与自检/评测实测记录
-├─ 项目方案.md             选题定位、架构、模块拆解、排期与实施记录
-└─ 项目构思.md             最初的想法
+└─ docs/                  截图与自检/评测实测记录
 ```
 
 ## 设计要点
@@ -192,7 +190,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 - **WebGL 初始化失败**：页面会在状态栏给出可读提示；请确认使用支持 WebGL2 的现代浏览器并启用硬件加速。
 - **性能与降级**：阴影贴图按需刷新（仅在 `view.sync` 与转动动画期间重绘）；静止帧绘制调用默认（HDR 后处理全开）3×3 216 / 4×4 392 / 5×5 623，`?post=off` 时 82 / 154 / 250；帧时间窗持续低于 40 fps 时先关闭后处理再降低像素比；JS 侧尊重 `prefers-reduced-motion`（视角切换与爆炸不再缓动、悬停描边不呼吸）。
 
-更多实现细节、踩坑记录与答辩要点见 [项目方案.md](项目方案.md) 和 [rubik/README.md](rubik/README.md)。
+更多实现细节、踩坑记录与答辩要点见 [rubik/README.md](rubik/README.md)。
 
 ## 许可
 
