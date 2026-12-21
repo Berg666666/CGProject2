@@ -10,15 +10,15 @@ export interface LightingRig {
   rimLight: THREE.DirectionalLight;
   bounce: THREE.DirectionalLight;
   ambient: THREE.HemisphereLight;
-  /** The PMREM environment, kept so a debug view can switch IBL off. */
+  /** PMREM 环境贴图，保留它以便调试视图关闭 IBL。 */
   environment: THREE.Texture;
-  /** Shadow technique actually in use (after any fallback). */
+  /** 实际使用的阴影技术（经过任何回退之后）。 */
   shadowBackend: ShadowBackend;
 }
 
 /**
- * Reads `?shadow=pcss|pcf|soft`; `?nopcss` is the legacy alias for `soft`.
- * Unknown values fall back to the default raw-depth PCSS path.
+ * 解析 `?shadow=pcss|pcf|soft`；`?nopcss` 是 `soft` 的旧版别名。
+ * 未知值回退到默认的原始深度 PCSS 路径。
  */
 export function parseShadowMode(search: string): ShadowMode {
   const params = new URLSearchParams(search);
@@ -29,20 +29,19 @@ export function parseShadowMode(search: string): ShadowMode {
 }
 
 /**
- * Selects the shadow technique and installs the matching shader patch.
+ * 选择阴影技术并安装对应的 shader 补丁。
  *
- *   pcss  raw-depth PCSS on BasicShadowMap: the depth texture is bound as a
- *         plain sampler2D, so the injected getShadow reads blocker depth
- *         directly (no binary search).
- *   pcf   legacy compare-based PCSS on PCFShadowMap: binary search over the
- *         sampler2DShadow comparison, kept for A/B comparison.
- *   soft  three's stock PCF shadow (also what ?nopcss selects).
+ *   pcss  在 BasicShadowMap 上使用原始深度 PCSS：深度纹理以普通 sampler2D
+ *         绑定，因此注入的 getShadow 直接读取遮挡物深度（无需二分查找）。
+ *   pcf   在 PCFShadowMap 上使用旧版基于比较的 PCSS：在 sampler2DShadow 比较
+ *         结果上做二分查找，保留用于 A/B 对比。
+ *   soft  three 内置的 PCF 阴影（?nopcss 也选择此模式）。
  *
- * A failed patch falls back to stock PCFShadowMap through the same path as
- * `?nopcss`, logging one warning that points at the affected file.
+ * 补丁失败时会走与 `?nopcss` 相同的路径回退到内置 PCFShadowMap，并输出一条
+ * 指向受影响文件的警告。
  *
- * Note: three r187 removed PCFSoftShadowMap (it warns and maps to
- * PCFShadowMap), so PCFShadowMap is the stock fallback.
+ * 注意：three r187 已移除 PCFSoftShadowMap（会发出警告并映射到
+ * PCFShadowMap），因此 PCFShadowMap 是内置回退方案。
  */
 export function configureShadows(
   renderer: THREE.WebGLRenderer,
@@ -91,10 +90,8 @@ interface LightingPreset {
 }
 
 /**
- * Three lighting moods. The studio entry is the tuned default; the other two
- * rotate the PMREM environment and rebalance the directional lights, which is
- * cheap because the environment is prefiltered once and only the rotation and
- * light colours change.
+ * 三套光照氛围。studio 是调好的默认预设；另外两套旋转 PMREM 环境并重新平衡
+ * 各方向光，开销很小，因为环境贴图只预过滤一次，改变的只是旋转和灯光颜色。
  */
 export const LIGHTING_PRESETS: Record<LightingPresetId, LightingPreset> = {
   studio: {
@@ -163,8 +160,8 @@ export function applyLightingPreset(
 }
 
 /**
- * Wires the tools-card select to the lighting presets. `?light=warm|cool`
- * seeds the initial choice so a screenshot link can pin the mood.
+ * 将工具卡片里的下拉框接入光照预设。`?light=warm|cool` 设定初始选择，以便
+ * 截图链接能固定氛围。
  */
 export function mountLightingPreset(
   scene: THREE.Scene,
@@ -183,8 +180,8 @@ export function mountLightingPreset(
     const value = select.value;
     if (value === 'studio' || value === 'warm' || value === 'cool') {
       applyLightingPreset(scene, rig, renderer, value);
-      // Keep the address in sync so switching cube size (which carries
-      // `?light=` across the reload) keeps the chosen mood.
+      // 同步地址栏，这样切换魔方尺寸（重载时会带上 `?light=`）时仍能保留所选
+      // 氛围。
       const url = new URL(location.href);
       if (value === 'studio') url.searchParams.delete('light');
       else url.searchParams.set('light', value);
@@ -195,11 +192,10 @@ export function mountLightingPreset(
 }
 
 /**
- * Image based lighting plus one shadow-casting key light.
+ * 基于图像的光照（IBL）加一盏投射阴影的主光源。
  *
- * The environment map does most of the work: it gives the clearcoat on the
- * plastic something to reflect, which is what sells the material. The
- * directional light only adds directionality and the soft contact shadow.
+ * 环境贴图承担了大部分工作：它让塑料表面的清漆层有东西可反射，正是这一点
+ * 让材质显得真实。方向光只负责提供方向和柔和的接触阴影。
  */
 export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer): LightingRig {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -211,19 +207,16 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
 
   pmrem.dispose();
 
-  // Key light. Deliberately placed behind and to the right of the cube
-  // (azimuth ~120 deg, i.e. opposite the camera in z) so the shadow it throws
-  // lands *in front of* the cube where the camera can see it. A light on the
-  // camera's side lights R/F nicely but hides the shadow completely behind the
-  // cube — which is what the previous position did.
+  // 主光源。故意放在立方体的右后方（方位角约 120 度，即在 z 方向与相机相反），
+  // 这样它投出的阴影会落在立方体*前方*，相机能看到。放在相机一侧的光虽然能很好地
+  // 照亮 R/F 面，却会把阴影完全藏在立方体后面 —— 之前的位置正是如此。
   const keyLight = new THREE.DirectionalLight(0xfff3e0, 1.45);
   keyLight.position.set(6.1, 7.1, -3.5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1;
-  // The desk now sits far below the cube, so the shadow is projected well past
-  // the orbit centre; the frustum has to cover that offset or the shadow gets
-  // clipped into a hard-edged rectangle.
+  // 桌面现在位于立方体下方较远处，因此阴影会投影到远远超出轨道中心的位置；
+  // 视锥必须覆盖这段偏移，否则阴影会被裁切成硬边矩形。
   keyLight.shadow.camera.far = 44;
   keyLight.shadow.camera.left = -9;
   keyLight.shadow.camera.right = 9;
@@ -231,16 +224,14 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   keyLight.shadow.camera.bottom = -9;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.02;
-  // With the PCSS patch below, softness comes from the modelled light radius
-  // rather than from a fixed PCF kernel; this stays as a plain value for the
-  // non-patched fallback path.
+  // 使用下方的 PCSS 补丁时，柔和程度来自建模的光源半径而非固定的 PCF 核；
+  // 此值仅作为未打补丁时的回退路径使用。
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
 
-  // Contact-hardening shadows: the penumbra is derived from the distance
-  // between blocker and receiver, so the shadow gets sharper towards the cube.
-  // The frustum/map values are shared with the shader patch so the linearised
-  // depth used for the penumbra estimate matches what the shadow camera stores.
+  // 接触硬化的阴影：半影由遮挡物与接收面之间的距离推导，因此阴影越靠近立方体
+  // 越锐利。视锥/贴图参数与 shader 补丁共享，这样用于半影估计的线性化深度与
+  // 阴影相机存储的深度保持一致。
   const shadowBackend = configureShadows(renderer, parseShadowMode(location.search), {
     ...DEFAULT_PCSS,
     mapSize: keyLight.shadow.mapSize.x,
@@ -253,8 +244,7 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   rimLight.position.set(-7, 3.5, -8);
   scene.add(rimLight);
 
-  // Floor bounce: without it the bottom face turns almost black when the user
-  // orbits underneath, and its yellow drifts towards orange.
+  // 地面反弹光：没有它，用户绕到下方观察时底面会变得几乎全黑，且黄色会偏橙。
   const bounce = new THREE.DirectionalLight(0xfff0dd, 0.85);
   bounce.position.set(2.5, -7, 5);
   scene.add(bounce);

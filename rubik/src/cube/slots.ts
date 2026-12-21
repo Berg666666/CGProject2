@@ -1,9 +1,9 @@
 /**
- * Geometry of the 20 movable pieces, in Kociemba's slot order.
+ * 20 个可移动小块在 Kociemba 槽位顺序下的几何。
  *
- * The tables live here rather than inside the solver because they describe the
- * cube, not the algorithm: the compact search state, the facelet codec and the
- * legality check all have to agree on which stickers belong to which slot.
+ * 这些表放在这里而不是求解器内部，因为它们描述的是魔方本身，而不是算法：
+ * 紧凑搜索状态、面片编解码器和合法性检查都必须对每个贴纸属于哪个槽位
+ * 达成一致。
  */
 import type { Vec3 } from './math.ts';
 
@@ -18,7 +18,7 @@ export const CORNER_SLOTS: readonly Vec3[] = [
   [1, -1, -1], // DRB
 ];
 
-/** Facelet directions of each corner slot, in the order used for orientation. */
+/** 每个角槽的面片方向，按朝向判定使用的顺序排列。 */
 export const CORNER_DIRS: readonly Vec3[][] = [
   [[0, 1, 0], [1, 0, 0], [0, 0, 1]], // URF: U R F
   [[0, 1, 0], [0, 0, 1], [-1, 0, 0]], // UFL: U F L

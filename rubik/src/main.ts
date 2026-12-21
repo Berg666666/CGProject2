@@ -30,8 +30,7 @@ twoPhase.onProgress = (label, fraction) => {
   app.setStatus(`构建剪枝表 ${label} ${Math.round(fraction * 100)}%`, 'busy');
 };
 twoPhase.onReady = (stats) => {
-  // Handy during development and when writing the report: the numbers come
-  // from the same build the search will use.
+  // 开发时和撰写报告时都很方便：这些数字来自搜索实际使用的同一份构建结果。
   if (import.meta.env.DEV) {
     console.info(
       `[two-phase] ${(stats.bytes / 1e6).toFixed(1)} MB, ${stats.buildMs.toFixed(0)} ms`,
@@ -40,14 +39,14 @@ twoPhase.onReady = (stats) => {
   }
 };
 
-/** Stage boundaries of the layer method, one entry per non-empty stage. */
+/** 层先法各阶段的边界，每个非空阶段对应一项。 */
 function stagesOf(solution: { stages: { name: string; moves: number }[] }): PlanPhase[] {
   return solution.stages
     .filter((stage) => stage.moves > 0)
     .map((stage) => ({ label: stage.name, length: stage.moves }));
 }
 
-/** Phase 1 drives the cube into G1; phase 2 finishes inside it. */
+/** 阶段 1 将魔方推入 G1；阶段 2 在 G1 内完成还原。 */
 function twoPhasePhases(split: number, total: number): PlanPhase[] {
   const boundary = Math.max(0, Math.min(split, total));
   const phases: PlanPhase[] = [];
@@ -106,7 +105,7 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         const result = await twoPhase.solve(snapshot);
         if (ctx.cancelled()) return null;
 
-        // Report post-merge counts so the two numbers add up to the total.
+        // 报告合并后的步数，使两个数字相加正好等于总步数。
         const split = result.split;
         const detail = result.truncated ? ' · 预算耗尽' : '';
         return {
@@ -189,23 +188,21 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
 
       comparison.start(plans[0], plans[1], 500);
 
-      // Both halves must survive the post-processing path with shadows
-      // refreshing: rendering into the HDR target can otherwise lose the
-      // first half while the compare state still looks correct.
+      // 两半画面都必须在刷新阴影的同时完整通过后处理路径：否则渲染到 HDR
+      // 目标时可能丢失前半部分，而对比状态看起来仍然正常。
       const { checkCompareSplit } = await loadCheck();
       const split = checkCompareSplit(app.renderer, app.postfx, (r, cam, w, h) =>
         comparison.render(r, cam, w, h),
       );
 
-      // Drive the animators directly instead of waiting on frames: the result
-      // must not depend on the tab's frame rate.
+      // 直接驱动动画器，而不是等待逐帧推进：结果不能依赖标签页的帧率。
       let guard = 0;
       while (!comparison.finished && guard++ < 20_000) comparison.update(0.1);
 
       const progress = comparison.progress;
       comparison.stop();
 
-      // Jump-to-end must also work from the middle of an active turn.
+      // 从正在进行的一次转动中途跳到结尾也必须有效。
       comparison.start(plans[0], plans[1], 1);
       comparison.update(0.05);
       comparison.skipToEnd();
@@ -224,9 +221,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
     }
 
     /**
-     * Cancels an in-flight two-phase solve the same way Escape does, then starts
-     * a fresh solve and requires it to finish. This covers the worker teardown /
-     * table rebuild path without relying on wall-clock timing.
+     * 用与 Escape 相同的方式取消正在进行的两阶段求解，然后重新发起一次求解并要求它
+     * 完成。这样无需依赖实际耗时，就能覆盖 Worker 终止与剪枝表重建的路径。
      */
     async function checkSolveCancel(): Promise<{ ok: boolean; cancelledStatus: string; reSolveStatus: string }> {
       state.reset();
@@ -235,7 +231,7 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       const before = state.toFacelets();
 
       const first = app.requestSolve('kociemba');
-      // `requestSolve` registers its canceller before its first await.
+      // `requestSolve` 会在第一次 await 之前注册取消函数。
       app.handleEscape();
       await first;
 
@@ -244,8 +240,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         cancelledStatus.includes('已取消求解') && app.canTurn() && state.toFacelets() === before;
       if (!cancelledOk) return { ok: false, cancelledStatus, reSolveStatus: '' };
 
-      // The cancelled worker was terminated; this call must create a new one,
-      // rebuild the tables and still produce a solution.
+      // 被取消的 Worker 已经终止；这次调用必须创建一个新的 Worker，
+      // 重建剪枝表，并仍然给出解法。
       await app.requestSolve('kociemba');
       const reSolveStatus = document.querySelector('#status')?.textContent ?? '';
       const resolvedOk = reSolveStatus.includes('步') && app.canTurn() && /^\d+$/.test(reSolveStatus.trim()[0] ?? '');
@@ -274,7 +270,7 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       exitCompare: () => app.exitCompare(),
       finishCompare: () => app.finishCompare(),
       seek: (index: number) => app.seek(index),
-      /** Hover cue, exposed so a headless check can assert the layer it lights. */
+      /** 悬停提示，暴露出来以便无头检查断言它点亮的是哪一层。 */
       highlightLayer: (layer: { axis: 0 | 1 | 2; layer: 1 | -1 } | null) => view.highlightLayer(layer),
       applyMovesNow: (text: string) => app.applyMovesNow(parseMoves(text)),
       checkRender: async () => (await loadCheck()).checkRenderedFaces(app.renderer, app.scene, state),
@@ -282,8 +278,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
       checkSolveCancel: () => checkSolveCancel(),
     };
 
-    // Open the page with ?check to assert that what is drawn always matches the
-    // logical state, over the solved cube and a batch of random scrambles.
+    // 在页面地址后加上 ?check 打开页面，可在已还原魔方和一批随机打乱上断言
+    // 渲染结果始终与逻辑状态一致。
     if (new URLSearchParams(location.search).has('check')) {
       void (async () => {
         const { checkRenderedFaces, checkDesktopShadow, checkHighlightVisible, checkBakedAo, checkPostFx } =
@@ -291,8 +287,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         const results: string[] = [];
         let total = 0;
 
-        // The colour check compares pixel hues against the logical state, so a
-        // rim left over from a hover would read as a wrong sticker colour.
+        // 颜色检查会将像素色相与逻辑状态比较，因此悬停残留的高亮边缘
+        // 会被误判为贴纸颜色错误。
         view.clearHighlight();
 
         for (let i = 0; i < 6; i++) {
@@ -312,9 +308,9 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         view.sync();
         results.forEach((line) => console.log(line));
 
-        // The hover rim lives in injected GLSL: it can fail to compile (three
-        // logs and drops it) or compile but never leave zero. Both are invisible
-        // in code review, so the check renders the same frame twice.
+        // 悬停高亮边缘位于注入的 GLSL 中：它可能编译失败（three 会记录日志并
+        // 丢弃该代码），也可能编译成功却始终不归零。这两种问题在代码审查中都看
+        // 不出来，因此检查会把同一帧渲染两次。
         const highlight = checkHighlightVisible(app.renderer, app.scene, view, () =>
           view.highlightLayer({ axis: 0, layer: 1 }),
         );
@@ -324,9 +320,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         );
         console.log(results[results.length - 1]);
 
-        // Baked AO is read in injected GLSL too: flattening the attribute to 1
-        // must make the frame measurably lighter, or the bake never reaches the
-        // lighting model.
+        // 烘焙 AO 同样在注入的 GLSL 中读取：把该属性强制设为 1 后，画面必须
+        // 明显变亮，否则说明烘焙数据根本没有进入光照模型。
         const ao = checkBakedAo(app.renderer, app.scene);
         if (!ao.ok) total++;
         results.push(
@@ -334,7 +329,7 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         );
         console.log(results[results.length - 1]);
 
-        // Comparison mode: both sides must reach the solved state.
+        // 对比模式：左右两侧都必须到达已还原状态。
         state.applyMoves(randomScramble());
         view.sync();
         const compared = await checkCompare();
@@ -351,8 +346,8 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         );
         console.log(results[results.length - 1]);
 
-        // Escape-cancel must terminate the worker and leave the app usable; the
-        // next solve has to rebuild the pruning tables and finish normally.
+        // 按 Escape 取消必须终止 Worker 并让应用保持可用；下一次求解必须
+        // 重建剪枝表并正常完成。
         const cancelCheck = await checkSolveCancel();
         if (!cancelCheck.ok) total++;
         results.push(
@@ -360,11 +355,10 @@ const app = createCubeApp<CubeState, Move, Turn, CubeView, TurnAnimator>({
         );
         console.log(results[results.length - 1]);
 
-        // The floating cube must actually leave a shadow on the desk, and the
-        // shadow must be contact-hardened (a measurable penumbra band). This is
-        // the only check that would catch a light moved onto the camera's side
-        // (the shadow hides behind the cube) or a PCSS patch that stopped
-        // compiling and silently fell back to a hard edge.
+        // 悬浮的魔方必须确实在桌面上留下阴影，而且阴影必须在接触处更硬
+        // （存在可测量的半影带）。只有这项检查能发现以下两类问题：灯光被移到
+        // 相机一侧（阴影藏在魔方后面），或者 PCSS 补丁停止编译后悄无声息地
+        // 退回硬边缘。
         const shadow = checkDesktopShadow(app.renderer, app.scene);
         if (!shadow.ok) total++;
         results.push(

@@ -1,10 +1,9 @@
 /**
- * Small deterministic PRNG for the research scripts.
+ * 供 research 脚本使用的小型确定性 PRNG。
  *
- * `Math.random` cannot be replayed, so a benchmark that quotes "800 samples"
- * is not reproducible by anyone else. mulberry32 is a 32-bit generator with a
- * good enough distribution for shuffling scrambles, is four lines long, and
- * needs no dependency.
+ * `Math.random` 无法重放，因此一个声称“800 个样本”的基准测试别人无法复现。
+ * mulberry32 是一个 32 位生成器，其分布对于打乱序列来说足够好，只有四行代码，
+ * 也不需要任何依赖。
  */
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;

@@ -1,17 +1,17 @@
 /**
- * Benchmark harness for the report.
+ * 报告用的基准测试框架。
  *
- * Runs both solvers over a batch of random scrambles and prints a markdown
- * table plus the raw numbers. Everything here is reproducible:
+ * 在一批随机打乱上运行两个求解器，输出 Markdown 表格以及原始数据。
+ * 这里的一切都可复现：
  *
- *   npm run evaluate            # 200 scrambles
- *   npm run evaluate -- 1000    # 1000 scrambles
+ *   npm run evaluate            # 200 个打乱
+ *   npm run evaluate -- 1000    # 1000 个打乱
  *
- * Results go to research/out/evaluation.json so the report's charts can be
- * regenerated without re-running the benchmark by hand.
+ * 结果写入 research/out/evaluation.json，这样无需手动重跑基准测试，
+ * 也能重新生成报告中的图表。
  *
- * The scrambles come from a seeded generator, so the exact numbers in the
- * report can be reproduced: `npm run evaluate -- 800 --seed 539365921`.
+ * 打乱序列来自带种子的生成器，因此报告中的确切数字可以复现：
+ * `npm run evaluate -- 800 --seed 539365921`。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';
@@ -39,7 +39,7 @@ interface Sample {
   twoPhaseNodes: number;
   phase1: number;
   phase2: number;
-  /** True when the target-driven pass missed and a looser rung answered. */
+  /** 当目标驱动的搜索没有命中、由更宽松的一级阶梯给出答案时为 true。 */
   fallback: boolean;
 }
 
@@ -57,9 +57,9 @@ function bar(count: number, total: number, width = 32): string {
 console.log(`\n三阶魔方求解器评测 · ${TRIALS} 个随机 20 步打乱 · 种子 ${SEED}\n`);
 
 /**
- * Timings are machine-dependent, so the report needs to know where a number
- * came from. Recording the environment here means the JSON a chart is built
- * from also states the hardware it was produced on.
+ * 耗时会随机器而变，因此报告需要知道某个数字是从哪里得来的。
+ * 在这里记录运行环境，意味着生成图表所用的 JSON 本身也标明了
+ * 这些数据是在什么硬件上产生的。
  */
 const environment = {
   node: process.version,
@@ -71,7 +71,7 @@ const environment = {
 
 console.log(`运行环境 ${environment.node} · ${environment.platform} · ${environment.cpu} · ${environment.cores} 线程\n`);
 
-// ------------------------------------------------------------------ tables
+// ------------------------------------------------------------------ 表格
 
 const buildStart = performance.now();
 const tables = prepareKociemba();
@@ -85,12 +85,12 @@ const diameters = Object.entries(tables.stats.diameters)
   .join(' ');
 console.log(`  各表直径 ${diameters}\n`);
 
-// ----------------------------------------------------------------- samples
+// ----------------------------------------------------------------- 样本
 
 const samples: Sample[] = [];
 let failures = 0;
 let replayFailures = 0;
-/** Solutions whose length contradicts the rung that produced them. */
+/** 解的步数与给出该解的那一级阶梯相矛盾的次数。 */
 let ladderViolations = 0;
 const TARGET = 20;
 
@@ -119,8 +119,8 @@ for (let i = 0; i < TRIALS; i++) {
     continue;
   }
 
-  // Both answers must actually solve the cube. A length statistic on a wrong
-  // answer would be worse than useless.
+  // 两个答案都必须真的能还原魔方。基于错误答案得到的步数统计
+  // 比毫无用处还要糟糕。
   for (const solution of [layer.moves, twoPhase.moves]) {
     const replay = new CubeState();
     replay.applyMoves(scramble);
@@ -128,9 +128,8 @@ for (let i = 0; i < TRIALS; i++) {
     if (!replay.isSolved()) replayFailures++;
   }
 
-  // The solver reports which rung answered. A target-driven answer that is
-  // longer than the target would mean the ladder's bookkeeping is wrong, which
-  // no statistic in the report would otherwise reveal.
+  // 求解器会报告是哪一级阶梯给出的答案。目标驱动的解若比目标还长，
+  // 就说明阶梯本身的记录有误，而报告中的其他任何统计都无法揭示这个问题。
   if (!twoPhase.fallback && twoPhase.length > TARGET) ladderViolations++;
 
   samples.push({
@@ -149,7 +148,7 @@ for (let i = 0; i < TRIALS; i++) {
   if ((i + 1) % 25 === 0) process.stdout.write(`  已完成 ${i + 1}/${TRIALS}\n`);
 }
 
-// ------------------------------------------------------------------ report
+// ------------------------------------------------------------------ 报告
 
 const layerMoves = samples.map((s) => s.layerMoves);
 const layerTimes = samples.map((s) => s.layerMs);
@@ -281,7 +280,7 @@ const payload = {
 writeFileSync(new URL('evaluation.json', OUT_DIR), JSON.stringify(payload, null, 1), 'utf8');
 console.log(`\n原始数据已写入 research/out/evaluation.json（复现：npm run evaluate -- ${TRIALS} --seed ${SEED}）`);
 
-// A solved cube must not produce moves; a tiny sanity check against regressions.
+// 已还原的魔方不应产生任何步骤；这是一个针对回归的微型健全性检查。
 const identity = new CubeState();
 let identityFailures = 0;
 if (solveLayerByLayer(identity).moves.length !== 0) {
@@ -300,9 +299,9 @@ if (failures + replayFailures + ladderViolations + identityFailures > 0) {
   process.exit(1);
 }
 
-// Regression guard rails: deterministic move counts sit well below these
-// ceilings for any normal seed, while a broken solver stage would blow past
-// them. Timing is excluded on purpose: it varies with machine load.
+// 回归防线：对任何正常种子，确定性的步数都远低于这些上限，
+// 而一旦求解器的某个阶段损坏，步数就会远远突破它们。
+// 特意不把耗时纳入其中：耗时会随机器负载变化。
 const MAX_LAYER_MEAN = 160;
 const MAX_LAYER_WORST = 220;
 const MAX_TWO_PHASE_MEAN = 25;

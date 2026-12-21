@@ -1,5 +1,5 @@
 /**
- * Self-check for the 5x5 cube model, geometry, solver and worker client.
+ * 五阶魔方模型、几何、求解器与 Worker 客户端的自检。
  */
 import {
   Cube5State,
@@ -471,7 +471,7 @@ console.log('\n[8b] 5x5 facelet decode');
     }
     check(label, code === expected, `got ${String(code)}, expected ${expected}`);
   };
-  // A model/order mismatch must fail before any cubie is overwritten.
+  // 模型/顺序不匹配时，必须在覆盖任何块之前失败。
   const broken = new Cube5State();
   const scrambled = new Cube5State();
   scrambled.applyMoves(randomScramble5(20));

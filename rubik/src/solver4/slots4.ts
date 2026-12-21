@@ -1,8 +1,8 @@
 /**
- * Slot tables for the 4x4 solvers.
+ * 供 4x4 求解器使用的槽位表。
  *
- * Every slot list is built by the same coordinate sweep as `Cube4State`, so
- * slot index i always refers to the same physical position the view uses.
+ * 每个槽位列表都采用与 `Cube4State` 相同的坐标扫描顺序构建，因此槽位索引 i
+ * 始终对应视图所使用的同一物理位置。
  */
 import {
   Cube4State,
@@ -61,12 +61,12 @@ const SLOT_INDEX: Record<1 | 2 | 3, Map<string, number>> = {
 };
 
 export interface EdgeGroup {
-  /** The two wing slots of this edge, in ascending slot index order. */
+  /** 这条棱的两个翼棱槽，按槽位索引升序排列。 */
   readonly slots: readonly [number, number];
   readonly faces: readonly [Face, Face];
 }
 
-/** The 12 edges, each described by the pair of wing slots it occupies. */
+/** 12 条棱，每条用它所占据的那对翼棱槽来描述。 */
 export const EDGE_GROUPS: readonly EdgeGroup[] = (() => {
   const groups: EdgeGroup[] = [];
   for (let a = 0; a < FACES.length; a++) {
@@ -91,7 +91,7 @@ export const EDGE_GROUPS: readonly EdgeGroup[] = (() => {
   return groups;
 })();
 
-/** All 54 moves: 6 faces × outer/inner/wide × 1/2/3 turns. */
+/** 全部 54 种转动：6 个面 × outer/inner/wide × 1/2/3 圈。 */
 export const ALL_MOVES4: readonly Move4[] = (() => {
   const slices: Slice4[] = ['outer', 'inner', 'wide'];
   const turns = [1, 2, 3] as const;
@@ -117,9 +117,9 @@ function sameVec(a: Vec3, b: Vec3): boolean {
 }
 
 /**
- * Maps each slot of `kind` to the slot its piece occupies after `move`.
- * The move tables used by the setup searches are derived from `Cube4State`
- * itself, so the solvers cannot disagree with the renderer about a turn.
+ * 将 `kind` 类的每个槽位映射到执行 `move` 之后其上的小块所处的槽位。
+ * setup 搜索使用的转动表直接由 `Cube4State` 推导得到，因此求解器在转动的
+ * 理解上不可能与渲染器产生分歧。
  */
 export function movePermutation(move: Move4, kind: 1 | 2 | 3): Int32Array {
   const slots = SLOTS_BY_KIND[kind];
@@ -137,8 +137,8 @@ export function movePermutation(move: Move4, kind: 1 | 2 | 3): Int32Array {
 }
 
 /**
- * `pieceAt[slot] = home slot index` of the piece currently sitting in `slot`,
- * for pieces of the requested kind.
+ * 对于指定类型的小块，`pieceAt[slot]` 表示当前位于 `slot` 中的小块的
+ * 归位槽索引。
  */
 export function pieceAtSlots(state: Cube4State, kind: 1 | 2 | 3): Int32Array {
   const slots = SLOTS_BY_KIND[kind];
@@ -154,7 +154,7 @@ export function pieceAtSlots(state: Cube4State, kind: 1 | 2 | 3): Int32Array {
   return out;
 }
 
-/** Face a centre slot belongs to. */
+/** 中心槽所属的面。 */
 export function centerFaceOfSlot(slotIndex: number): Face {
   const p = CENTER_SLOTS[slotIndex];
   const normal = p.map((v) => (Math.abs(v) === MAX_COORD ? Math.sign(v) : 0));
@@ -165,7 +165,7 @@ export function centerFaceOfSlot(slotIndex: number): Face {
   throw new Error('center slot has no face');
 }
 
-/** Colour shown on `face` at the slab position `p`. */
+/** 在位置 `p` 的 `face` 面上显示的颜色。 */
 export function colorOnFace(state: Cube4State, face: Face, p: Vec3): Face {
   const outward = FACE_NORMAL[face];
   for (const cubie of state.cubies) {
@@ -181,12 +181,12 @@ export function colorOnFace(state: Cube4State, face: Face, p: Vec3): Face {
   throw new Error(`no sticker on ${face} at ${p.join(',')}`);
 }
 
-/** Centre colour currently shown at each centre slot. */
+/** 每个中心槽当前显示的中心颜色。 */
 export function centerColorsAt(state: Cube4State): Face[] {
   return CENTER_SLOTS.map((p, i) => colorOnFace(state, centerFaceOfSlot(i), p));
 }
 
-/** Validate that a move sequence keeps every centre colour on its own face. */
+/** 校验一个转动序列是否能让每个中心颜色都留在它自己的面上。 */
 export function centerColorsPreserved(moves: readonly Move4[]): boolean {
   const state = new Cube4State();
   state.applyMoves(moves);
@@ -197,7 +197,7 @@ export function centerColorsPreserved(moves: readonly Move4[]): boolean {
   return true;
 }
 
-/** True when a move sequence fixes every centre position pointwise. */
+/** 当转动序列逐一固定每个中心位置时返回 true。 */
 export function centerPointwiseIdentity(moves: readonly Move4[]): boolean {
   const state = new Cube4State();
   state.applyMoves(moves);

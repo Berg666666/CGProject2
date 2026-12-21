@@ -1,16 +1,15 @@
 /**
- * Shared PBR materials for the 3x3 and 4x4 cubies.
+ * 3x3 和 4x4 小块共用的 PBR 材质。
  *
- * Keeping the colours, plastic body and sticker parameters in one place means
- * both cube sizes stay visually identical and fixes to the lighting model only
- * need to be made once.
+ * 将颜色、塑料本体和贴纸参数集中放在一处，可以让两种尺寸的魔方保持外观
+ * 一致，并且对光照模型的修正只需做一次。
  */
 import * as THREE from 'three';
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { injectBakedAo } from './bakeAo.ts';
 import { injectScreenAo } from './screenAo.ts';
 
-/** Sticker colours, chosen so they survive ACES tone mapping unwashed. */
+/** 贴纸颜色，经过挑选，在 ACES 色调映射后仍不会显得发灰。 */
 export const STICKER_COLORS: Record<Face, number> = {
   U: 0xeef1f6,
   D: 0xf2c200,
@@ -21,11 +20,10 @@ export const STICKER_COLORS: Record<Face, number> = {
 };
 
 /**
- * Black plastic body with the baked-AO shader hook installed.
+ * 黑色塑料本体，并装入了烘焙 AO 的着色器钩子。
  *
- * The baked field describes the assembled cube; `bakeAoAmount` lets the view
- * fade the occlusion out as the cube explodes, because once pieces separate
- * the seams they were baked against no longer exist.
+ * 烘焙场描述的是组装好的魔方；`bakeAoAmount` 让视图可以在魔方拆解时逐渐
+ * 淡出遮蔽，因为小块一旦分离，烘焙时所依赖的接缝就不复存在了。
  */
 export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial {
   const bakeAoAmount = { value: 1 };
@@ -46,7 +44,7 @@ export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial
   return material;
 }
 
-/** 1 = assembled cube (baked occlusion), 0 = separated pieces (no occlusion). */
+/** 1 = 组装好的魔方（应用烘焙遮蔽），0 = 分离的小块（无遮蔽）。 */
 export function setBakedAoAmount(material: THREE.Material, amount: number): void {
   const uniform = material.userData.bakeAoAmount as { value: number } | undefined;
   if (uniform) uniform.value = Math.min(1, Math.max(0, amount));
@@ -55,10 +53,10 @@ export function setBakedAoAmount(material: THREE.Material, amount: number): void
 const stickerMaterials = new Map<Face, THREE.MeshPhysicalMaterial>();
 
 /**
- * Cached base sticker material for a face.
+ * 某一面的缓存基础贴纸材质。
  *
- * Every cube size clones it per sticker so each can carry its own
- * hover-highlight uniform; the six base materials stay shared.
+ * 每种尺寸的魔方都会为每张贴纸克隆一份，以便各自携带悬停高亮 uniform；
+ * 六个基础材质则保持共用。
  */
 export function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
   let material = stickerMaterials.get(face);
@@ -70,8 +68,8 @@ export function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
       clearcoat: 0.85,
       clearcoatRoughness: 0.2,
       envMapIntensity: 0.5,
-      // Brushed-film anisotropy: the gloss highlight stretches along one
-      // direction of the sticker instead of staying a round dot.
+      // 拉丝薄膜各向异性：光泽高光沿贴纸的某一个方向拉伸，
+      // 而不是保持为一个圆点。
       anisotropy: 0.6,
       anisotropyRotation: Math.PI / 4,
     });
@@ -82,7 +80,7 @@ export function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
 
 const FACE_QUATERNION = new Map<Face, THREE.Quaternion>();
 
-/** Rotation that maps the sticker's local +Z axis onto the face normal. */
+/** 将贴纸本地 +Z 轴映射到面法线的旋转。 */
 export function stickerFaceQuaternion(face: Face): THREE.Quaternion {
   let quaternion = FACE_QUATERNION.get(face);
   if (!quaternion) {

@@ -7,21 +7,21 @@ export interface PanelHandlers {
   explode(): void;
   setView(preset: string): void;
   setSpeed(speed: number): void;
-  /** Jump the replay cursor to `index` without animating. */
+  /** 将回放游标直接跳到 `index`，不播放动画。 */
   seek(index: number): void;
-  /** Play or pause the active plan. */
+  /** 播放或暂停当前方案。 */
   playPause(): void;
-  /** Move the cursor by `delta` steps without animating. */
+  /** 将游标移动 `delta` 步，不播放动画。 */
   step(delta: number): void;
-  /** Switch the debug rendering mode. */
+  /** 切换调试渲染模式。 */
   setInspect(mode: string): void;
-  /** Ask the user for a facelet string and load that state. */
+  /** 请用户输入贴纸字符串并加载对应状态。 */
   importState(): void;
-  /** Copy a link that reopens the page with the current state. */
+  /** 复制一个能以当前状态重新打开页面的链接。 */
   share(): void;
 }
 
-/** One contiguous run of moves, used to colour the timeline. */
+/** 一段连续的转动序列，用于给时间轴着色。 */
 export interface PlanPhase {
   label: string;
   length: number;
@@ -30,7 +30,7 @@ export interface PlanPhase {
 export interface PlanView {
   moves: readonly string[];
   cursor: number;
-  /** Optional stage boundaries; omitted for a plain move list. */
+  /** 可选的阶段边界；普通转动列表可省略。 */
   phases?: readonly PlanPhase[];
 }
 
@@ -52,23 +52,23 @@ export interface CompareView {
 
 export interface Panel {
   setStatus(text: string, tone?: StatusTone): void;
-  /** Monotonic counter bumped by every `setStatus`, for stale async writers. */
+  /** 每次调用 `setStatus` 都会递增的单调计数器，供过期的异步写入判断。 */
   statusVersion(): number;
   setMoves(moves: readonly string[]): void;
-  /** Shows the solution with `cursor` marking the move about to play. */
+  /** 显示解法，`cursor` 标记即将播放的那一步。 */
   setPlan(plan: PlanView | null): void;
-  /** Reflects playback state on the play/pause button. */
+  /** 在播放/暂停按钮上反映当前播放状态。 */
   setPlaying(playing: boolean): void;
   getSolver(): SolverKind;
-  /** Pass null to leave comparison mode. */
+  /** 传入 null 退出对比模式。 */
   setCompare(view: CompareView | null): void;
   setExploded(on: boolean): void;
-  /** Steps the speed slider one notch and applies it. */
+  /** 将速度滑块移动一格并应用。 */
   nudgeSpeed(direction: 1 | -1): void;
-  /** Currently selected view preset, for cycling with the keyboard. */
+  /** 当前选中的视角预设，供键盘循环切换使用。 */
   getView(): string;
   setView(preset: string): void;
-  /** Toggles the shortcut card; returns true when it becomes visible. */
+  /** 切换快捷键卡片；变为可见时返回 true。 */
   toggleHelp(): boolean;
 }
 const MAX_VISIBLE_MOVES = 16;
@@ -134,15 +134,15 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   });
   inspectSelect.addEventListener('change', () => {
     handlers.setInspect(inspectSelect.value);
-    // Hand the keyboard back: shortcuts are ignored while a form control has
-    // focus, and a select would otherwise keep swallowing arrows and Space.
+    // 把键盘交还给页面：表单控件获得焦点时快捷键会被忽略，
+    // 否则下拉框会一直吞掉方向键和空格键。
     inspectSelect.blur();
   });
   importButton.addEventListener('click', () => handlers.importState());
   shareButton.addEventListener('click', () => handlers.share());
   solverSelect.addEventListener('change', () => solverSelect.blur());
-  // Timeline transport. `planRef` is kept in sync in `setPlan`, so the "last"
-  // button always knows how many moves the current solution has.
+  // 时间轴控制。`planRef` 会在 `setPlan` 中保持同步，因此“末尾”按钮
+  // 总能知道当前解法有多少步。
   planFirst.addEventListener('click', () => handlers.seek(0));
   planPrev.addEventListener('click', () => handlers.step(-1));
   planPlay.addEventListener('click', () => handlers.playPause());
@@ -156,22 +156,21 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   };
   speedInput.addEventListener('input', applySpeed);
   speedInput.addEventListener('change', () => speedInput.blur());
-  // A slider has no use for focus once the drag ends, and keeping it would
-  // swallow Space and the arrow keys for the rest of the session.
+  // 拖动结束后滑块不再需要焦点，否则它会在本次会话余下的时间里
+  // 一直吞掉空格键和方向键。
   speedInput.addEventListener('pointerup', () => speedInput.blur());
   applySpeed();
 
-  // Pointer clicks must not leave focus on a button: a focused button owns
-  // Enter / Space (so Tab + Enter can activate it), and a mouse click on
-  // "打乱" would otherwise make the next Enter re-click it instead of solving.
-  // Keyboard activation reports detail === 0 and keeps its focus.
+  // 鼠标点击不能让按钮保留焦点：获得焦点的按钮会接管 Enter / Space
+  // （这样 Tab + Enter 可以激活它），否则用鼠标点击“打乱”后，下一次按 Enter
+  // 会再次点击它，而不是执行求解。键盘触发的点击其 detail === 0，会保留焦点。
   document.addEventListener('click', (event) => {
     if (event.detail === 0) return;
     const button = (event.target as Element | null)?.closest?.('button');
     if (button) button.blur();
   });
 
-  /** Slider bounds, read from the markup so they can only be defined once. */
+  /** 滑块边界，从页面标记中读取，确保只定义一次。 */
   const speedMin = Number(speedInput.min) || 0.25;
   const speedMax = Number(speedInput.max) || 4;
   const speedStep = Number(speedInput.step) || 0.25;
@@ -184,17 +183,17 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     row.bar.style.width = `${(fraction * 100).toFixed(1)}%`;
   };
 
-  // Plan strip state, rebuilt only when the plan identity changes.
+  // 方案条的渲染状态，仅在方案本身发生变化时重建。
   let planRef: readonly string[] | null = null;
   let chips: HTMLSpanElement[] = [];
 
-  /** Hues for stage tinting; seven stages of the layer method need seven. */
+  /** 用于阶段着色的色相；层先法有七个阶段，因此需要七种色相。 */
   const PHASE_HUES = [212, 244, 276, 308, 340, 20, 52];
 
   /**
-   * Tints each chip by the stage it belongs to and marks the first chip of a
-   * stage, so "phase 1 then phase 2" is visible at a glance. Chips past the
-   * last phase (when the solver's counts do not add up) stay untinted.
+   * 按所属阶段为每个步数块着色，并标出每个阶段的第一个块，
+   * 让人一眼看出“先阶段 1、再阶段 2”。超出最后一个阶段的块
+   * （当求解器给出的步数对不上时）保持不着色。
    */
   const paintPhases = (labels: readonly string[], phases: readonly PlanPhase[]) => {
     let index = 0;
@@ -210,7 +209,7 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     });
   };
 
-  /** Scrolls just enough to keep the active chip inside the track. */
+  /** 做最小幅度的滚动，使当前激活的块保持在轨道可见范围内。 */
   const revealChip = (chip: HTMLElement) => {
     const left = chip.offsetLeft;
     const right = left + chip.offsetWidth;
@@ -222,12 +221,12 @@ export function mountPanel(handlers: PanelHandlers): Panel {
   };
 
   /**
-   * One step chip on the timeline.
+   * 时间轴上的一个步数块。
    *
-   * Kept a <span> so the existing stylesheet applies, but exposed as a button:
-   * Tab reaches every step and Enter/Space seek to it. `stopPropagation` is
-   * essential — the window keydown listener reads Enter as "solve" and Space as
-   * "play/pause", and a focused chip must own those keys while it has them.
+   * 仍使用 <span>，以便现有样式表生效，但以按钮的语义暴露给辅助技术：
+   * Tab 可以到达每一步，Enter/Space 可以跳到该步。`stopPropagation` 必不
+   * 可少——window 上的 keydown 监听器会把 Enter 当作“求解”、把 Space 当作
+   * “播放/暂停”，而已获得焦点的块必须优先接管这些按键。
    */
   const createChip = (label: string, target: number, title: string): HTMLSpanElement => {
     const chip = document.createElement('span');
@@ -283,15 +282,15 @@ export function mountPanel(handlers: PanelHandlers): Panel {
         return;
       }
 
-      // Rebuild only when the plan itself changes; otherwise playback would
-      // recreate the nodes every move, which makes them impossible to click.
+      // 仅在方案本身变化时重建；否则每次播放一步都会重新创建节点，
+      // 导致这些节点根本无法点击。
       if (plan.moves !== planRef) {
         planRef = plan.moves;
         chips = plan.moves.map((label, index) =>
           createChip(label, index, `回放到第 ${index} 步`),
         );
 
-        // A trailing marker for "everything applied", so the end is reachable.
+        // 末尾加一个表示“全部应用完毕”的标记，让结尾也能直接跳到。
         chips.push(createChip('✓', plan.moves.length, '跳到还原状态'));
 
         if (plan.phases && plan.phases.length > 0) paintPhases(plan.moves, plan.phases);
@@ -309,8 +308,8 @@ export function mountPanel(handlers: PanelHandlers): Panel {
           chip.dataset.state = state;
         }
 
-        // The cursor marks the next move to play; expose that to assistive
-        // tech without making the other chips change role.
+        // 游标标记下一步将要播放的转动；把这一信息暴露给辅助技术，
+        // 同时不让其他块改变角色。
         if (state === 'current') chip.setAttribute('aria-current', 'step');
         else if (chip.hasAttribute('aria-current')) chip.removeAttribute('aria-current');
       }
@@ -357,8 +356,8 @@ export function mountPanel(handlers: PanelHandlers): Panel {
     },
 
     toggleHelp() {
-      // Read the effective visibility instead of toggling a class blindly: on
-      // narrow viewports the card is hidden by CSS until explicitly opened.
+      // 读取实际可见性，而不是盲目切换类名：在窄视口中，
+      // 卡片在被明确打开之前由 CSS 隐藏。
       const visible = getComputedStyle(helpCard).display !== 'none';
       document.body.classList.toggle('is-help-hidden', visible);
       document.body.classList.toggle('is-help-shown', !visible);

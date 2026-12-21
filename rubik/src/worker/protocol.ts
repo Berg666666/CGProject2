@@ -1,9 +1,9 @@
 /**
- * Shared worker message protocol for the three solver workers.
+ * 三个求解器 Worker 共用的消息协议。
  *
- * Both sides import these types, so a field added to a request or response is
- * checked in the client and the worker instead of drifting between two local
- * copies.
+ * 两端都导入这些类型，因此给请求或响应新增字段时，
+ * 客户端和 Worker 都会同时接受类型检查，
+ * 而不会在两个本地副本之间产生分歧。
  */
 import type { Finish4 } from '../solver4/solve4.ts';
 import type { Finish5 } from '../solverN/solve5.ts';
@@ -23,7 +23,7 @@ export interface StageRecord {
   moves: number;
 }
 
-/* ---------- 3x3 two-phase ---------- */
+/* ---------- 3x3 二阶段求解 ---------- */
 
 export interface TwoPhaseSolveRequest {
   type: 'solve';
@@ -69,7 +69,7 @@ export type TwoPhaseResponse =
   | TwoPhaseSolvedMessage
   | ErrorMessage;
 
-/* ---------- 4x4 reduction ---------- */
+/* ---------- 4x4 降阶求解 ---------- */
 
 export interface SnapshotMessage {
   pos: number[];
@@ -104,7 +104,7 @@ export interface Solved4Message {
 
 export type Solver4Response = ReadyMessage | Solved4Message | ErrorMessage;
 
-/* ---------- 5x5 reduction ---------- */
+/* ---------- 5x5 降阶求解 ---------- */
 
 export interface Solve5Request {
   type: 'solve';

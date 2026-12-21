@@ -1,9 +1,9 @@
 /**
- * Render-versus-state consistency check for an N x N cube.
+ * N x N 魔方的渲染与状态一致性检查。
  *
- * Mirrors `checkRenderedFaces4`: each face is rendered offscreen with neutral
- * lighting and every sticker sampled by projecting its logical grid point into
- * the face camera, then classified by hue and compared with `toFacelets()`.
+ * 与 `checkRenderedFaces4` 对应：每个面都在中性光照下渲染到离屏目标，
+ * 将每个贴纸的逻辑网格点投影到该面的相机中采样，再按色相分类并与
+ * `toFacelets()` 的结果比较。
  */
 import * as THREE from 'three';
 import { faceLayoutN, type CubeNState } from '../src/cubeN/CubeNState.ts';

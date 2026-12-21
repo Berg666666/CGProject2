@@ -1,5 +1,5 @@
 /**
- * Self-check for the 4x4 cube model, geometry, solver and worker client.
+ * 四阶魔方模型、几何、求解器与 Worker 客户端的自检。
  */
 import {
   Cube4State,
@@ -387,8 +387,8 @@ console.log('\n[7c] baked AO field for the 4x4');
     const toCanonical = canonicalTransform4(home);
     const canonical = CANONICAL_HOME4[pieceKindOf4(home)];
     const mapped = toCanonical(home);
-    // Homes are logical (±3/±1); canonical homes are in pitch units, so the
-    // image of the logical home is twice the canonical slot.
+    // 家坐标是逻辑坐标（±3/±1）；规范家坐标以 pitch 为单位，
+    // 因此逻辑家坐标的像恰好是规范槽位的两倍。
     const expected: Vec3 = [canonical[0] * 2, canonical[1] * 2, canonical[2] * 2];
     if (Math.abs(mapped[0] - expected[0]) > 1e-12 ||
         Math.abs(mapped[1] - expected[1]) > 1e-12 ||
@@ -423,8 +423,7 @@ console.log('\n[7c] baked AO field for the 4x4');
         if (isExterior) {
           exteriorMin = Math.min(exteriorMin, value);
         } else {
-          // Only directions with an adjacent piece are seams; the inward face
-          // of a centre piece looks into the hollow core.
+          // 只有存在相邻块的方向才算缝隙；中心块朝内的面则对着中空的核心。
           const neighbor: Vec3 = [
             home[0] + (axis === 0 ? dir * 2 : 0),
             home[1] + (axis === 1 ? dir * 2 : 0),

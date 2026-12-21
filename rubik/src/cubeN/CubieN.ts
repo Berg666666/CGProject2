@@ -1,6 +1,6 @@
 /**
- * Visual pieces of an N x N cube: rounded plastic body plus one rounded sticker
- * per exposed face. Reuses the shared PBR materials and hover-highlight shader.
+ * N x N 魔方的视觉小块：圆角塑料主体，每个外露面各有一张圆角贴纸。
+ * 复用共享的 PBR 材质与悬停高亮着色器。
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -17,9 +17,9 @@ import {
 import { homeNormalsN, type CubieStateN } from './CubeNState.ts';
 import { createAoFieldN, type AoFieldN } from './aoFieldN.ts';
 
-/** Half extent of the whole cube in view units, matching the 3x3 model. */
+/** 整个魔方在视图单位下的半边长，与 3x3 模型一致。 */
 const VIEW_HALF = 1.48;
-/** Spacing between neighbouring cubie centres in view units. */
+/** 相邻小块中心在视图单位下的间距。 */
 export function pitchForN(n: number): number {
   return (2 * VIEW_HALF) / (n - 1 + 0.96);
 }
@@ -55,12 +55,12 @@ function cacheFor(n: number): GeometryCache {
   return cache;
 }
 
-/** Scales the baked seam occlusion as the cube explodes (1 = assembled). */
+/** 随魔方爆炸展开缩放烘焙好的接缝遮蔽（1 = 拼合状态）。 */
 export function setBodyAoAmountN(n: number, amount: number): void {
   setBakedAoAmount(cacheFor(n).bodyMaterial, amount);
 }
 
-/** Converts a logical cubie coordinate to view space. */
+/** 将小块的逻辑坐标转换到视图空间。 */
 export function viewPositionN(
   pos: readonly [number, number, number],
   n: number,
@@ -70,12 +70,12 @@ export function viewPositionN(
   return new THREE.Vector3(pos[0] * scale, pos[1] * scale, pos[2] * scale);
 }
 
-/** Half extent of one cubie body in view units. */
+/** 单个小块主体在视图单位下的半边长。 */
 export function cubieHalfForN(n: number): number {
   return cacheFor(n).cubieHalf;
 }
 
-/** Outer sticker surface distance from a cubie centre in view units. */
+/** 贴纸外表面到小块中心的距离（视图单位）。 */
 export function stickerSurfaceForN(n: number): number {
   const cache = cacheFor(n);
   return cache.stickerOffset + 0.03 * cache.pitch;

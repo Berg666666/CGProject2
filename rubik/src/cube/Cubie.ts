@@ -22,16 +22,16 @@ const stickerGeometry = new RoundedBoxGeometry(STICKER_SIZE, STICKER_SIZE, STICK
 
 const bodyMaterial = createBodyMaterial('cubie-body-ao');
 
-/** Scales the baked seam occlusion as the cube explodes (1 = assembled). */
+/** 随魔方爆炸展开缩放烘焙好的接缝遮蔽（1 = 拼合状态）。 */
 export function setBodyAoAmount(amount: number): void {
   setBakedAoAmount(bodyMaterial, amount);
 }
 
 /**
- * One material per sticker, so each can carry its own highlight amount.
+ * 每个贴纸一个材质，以便各自携带独立的高亮程度。
  *
- * The clone is cheap (the geometry and the six base materials stay shared) and
- * all 54 clones compile into a single program; see `withHighlight`.
+ * 克隆开销很小（几何体和六种基础材质保持共享），而且全部 54 个克隆
+ * 只会编译成一个着色器程序；参见 `withHighlight`。
  */
 function createStickerMaterial(face: Face): {
   material: THREE.MeshPhysicalMaterial;
@@ -42,12 +42,12 @@ function createStickerMaterial(face: Face): {
   return { material, highlight };
 }
 
-/** Builds the visual object for one cubie, positioned at its current state. */
+/** 构建单个小块的视觉对象，并按当前状态设置其位置。 */
 export function createCubie(cubie: CubieState): THREE.Group {
   const group = new THREE.Group();
   group.name = `cubie:${cubie.home.join(',')}`;
 
-  // The body geometry is cloned per cubie to carry that piece's baked AO.
+  // 每个小块克隆一份主体几何体，用于携带该块自身烘焙的 AO。
   const body = new THREE.Mesh(withBakedAo(bodyGeometry, cubie.home), bodyMaterial);
   body.castShadow = true;
   body.receiveShadow = true;
@@ -55,7 +55,7 @@ export function createCubie(cubie: CubieState): THREE.Group {
 
   for (const face of FACES) {
     const normal = FACE_NORMAL[face];
-    // A sticker only exists if the piece touches that face in its home slot.
+    // 只有当该小块在初始槽位中接触这一面时，才存在对应的贴纸。
     if (normal[0] * cubie.home[0] + normal[1] * cubie.home[1] + normal[2] * cubie.home[2] !== 1) continue;
 
     const { material, highlight } = createStickerMaterial(face);
@@ -63,9 +63,9 @@ export function createCubie(cubie: CubieState): THREE.Group {
     sticker.position.set(normal[0] * STICKER_OFFSET, normal[1] * STICKER_OFFSET, normal[2] * STICKER_OFFSET);
     sticker.quaternion.copy(stickerFaceQuaternion(face));
     sticker.receiveShadow = true;
-    // Picking needs the sticker's outward direction in the piece's own frame.
+    // 拾取需要贴纸在小块自身坐标系下的朝外方向。
     sticker.userData.localNormal = normal;
-    // The view eases this per sticker; see `CubeView.update`.
+    // 视图会逐贴纸缓动该值；参见 `CubeView.update`。
     sticker.userData.highlight = highlight;
     group.add(sticker);
   }

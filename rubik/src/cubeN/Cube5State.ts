@@ -13,7 +13,7 @@ export const formatMoves5 = formatMovesN;
 export const parseMove5 = parseMoveN;
 export const parseMoves5 = parseMovesN;
 
-/** Logical state of a 5x5 cube (fixed centre caps never move). */
+/** 5x5 魔方的逻辑状态（固定中心盖永不移动）。 */
 export class Cube5State extends CubeNState {
   constructor() {
     super(5);

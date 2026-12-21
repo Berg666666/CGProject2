@@ -1,12 +1,11 @@
 /**
- * Headless interaction smoke test for all three cube sizes.
+ * 针对三种魔方尺寸的无头交互冒烟测试。
  *
- * The render checks prove pixels match the logical state; this script drives
- * the real UI in a browser: scramble/import, solve → seek to end, compare mode
- * + Escape, layer keys, lighting preset, URL hash restore, a slow viewport and
- * WebGL context loss/restore. It uses the dev hooks exposed on `window` to
- * seed states and jump playback deterministically, so the test stays fast even
- * under software WebGL.
+ * 渲染检查证明像素与逻辑状态一致；本脚本则在浏览器中驱动真实的 UI：
+ * 打乱/导入、求解 → 跳到末尾、对比模式 + Escape、层切换按键、光照预设、
+ * URL hash 恢复、窄视口，以及 WebGL 上下文的丢失/恢复。它利用暴露在 `window`
+ * 上的开发钩子来注入状态并确定性地跳转播放位置，因此即使在软件 WebGL 下
+ * 测试也依然很快。
  *
  *   npm run check:interactions
  */
@@ -88,7 +87,7 @@ async function main(): Promise<void> {
         if ((await page.title()).startsWith(mode.title)) ok('title matches mode');
         else fail('title matches mode', await page.title());
 
-        // Seed a scrambled state through the dev hook, then check hash restore.
+        // 通过开发钩子注入一个已打乱的状态，然后检查 hash 恢复。
         await page.evaluate(
           ({ name, scramble }) => {
             (window as unknown as Record<string, { applyMovesNow(text: string): void }>)[name]?.applyMovesNow(scramble);
@@ -103,8 +102,8 @@ async function main(): Promise<void> {
             (window as unknown as Record<string, { state: { toFacelets(): string } }>)[name]?.state.toFacelets() ?? '',
           hook,
         );
-        // Reset first so the hash carries a different state; restoring the
-        // identical state on purpose is a no-op by design.
+        // 先重置，让 hash 携带一个不同的状态；按设计，恢复完全相同的状态
+        // 本来就是一个空操作。
         await page.click('#btn-reset');
         await waitStatus('已还原', 10_000);
         await page.evaluate((facelets) => {
@@ -119,7 +118,7 @@ async function main(): Promise<void> {
         if (restoredFacelets === scrambledFacelets) ok('hash restore keeps state');
         else fail('hash restore keeps state');
 
-        // Solve through the real button, then jump the replay to the end.
+        // 通过真实按钮求解，然后把回放直接跳到末尾。
         await page.click('#btn-solve');
         await page.waitForFunction(
           () => {
@@ -143,12 +142,12 @@ async function main(): Promise<void> {
         if (solved) ok('solve → seek to end is solved');
         else fail('solve → seek to end is solved', await status());
 
-        // Reset button.
+        // 重置按钮。
         await page.click('#btn-reset');
         await waitStatus('已还原', 10_000);
         ok('reset');
 
-        // Compare mode on a fresh scramble, finish instantly, leave with Esc.
+        // 在新的一次打乱上进入对比模式，立即完成，再用 Esc 退出。
         await page.evaluate(
           ({ name, scramble }) => {
             (window as unknown as Record<string, { applyMovesNow(text: string): void }>)[name]?.applyMovesNow(scramble);
@@ -178,7 +177,7 @@ async function main(): Promise<void> {
         );
         ok('Escape exits compare');
 
-        // Import dialog rejects garbage and accepts the current facelets.
+        // 导入对话框应拒绝非法输入，并接受当前的 facelets。
         await page.click('#btn-state');
         await page.waitForFunction(
           () => Boolean((document.querySelector('#state-dialog') as HTMLDialogElement | null)?.open),
@@ -236,7 +235,7 @@ async function main(): Promise<void> {
         else fail('lighting preset applies', String(rotation));
         await page.selectOption('#light-preset', 'studio');
 
-        // Narrow phone-ish viewport: no horizontal overflow, tools reachable.
+        // 类似手机的窄视口：不能出现横向溢出，工具按钮都能触达。
         await page.setViewportSize({ width: 390, height: 844 });
         await page.waitForTimeout(300);
         const layout = await page.evaluate(() => {
@@ -282,7 +281,7 @@ async function main(): Promise<void> {
       }
     }
 
-    // Switching cube size must carry presentation settings (post / shadow / light).
+    // 切换魔方尺寸时必须保留展示设置（post / shadow / light）。
     console.log('\n[mode switch] presentation parameters');
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -314,7 +313,7 @@ async function main(): Promise<void> {
       }
     }
 
-    // A rejected or redundant #state hash must not survive the next publish.
+    // 被拒绝或多余的 #state hash 不能在下次发布时继续残留。
     console.log('\n[hash] stale hash cleanup');
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

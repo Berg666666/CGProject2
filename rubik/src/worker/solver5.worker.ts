@@ -1,8 +1,8 @@
 /**
- * Runs the 5x5 reduction solver on a worker thread.
+ * 在 Worker 线程中运行 5x5 降阶求解器。
  *
- * Centre/wing setup tables and the 3x3 pruning tables are built on `prepare`
- * (or lazily on first solve), so the render thread stays responsive.
+ * 中心块/棱块准备表以及 3x3 剪枝表都在 `prepare` 时构建（或在首次求解时
+ * 惰性构建），从而让渲染线程保持响应。
  */
 import { Cube5State, formatMoves5 } from '../cubeN/Cube5State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';

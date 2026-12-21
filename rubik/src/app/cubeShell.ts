@@ -1,11 +1,10 @@
 /**
- * Shared application shell for every cube size (3x3, 4x4, 5x5).
+ * 所有魔方尺寸（3x3、4x4、5x5）共用的应用外壳。
  *
- * The scene, panel, playback state machine (plan / cursor / pause / seek /
- * speed), URL-hash sharing, facelet import dialog, comparison-mode camera
- * handling, keyboard binding and render loop are identical across sizes. Only
- * the cube model, the solver and the size-specific UI copy differ, so they are
- * injected through `CubeAppConfig` and this module owns everything else.
+ * 场景、面板、回放状态机（plan / cursor / pause / seek / speed）、URL hash
+ * 分享、面片导入对话框、对比模式相机处理、键盘绑定和渲染循环在各种尺寸下
+ * 都相同。只有魔方模型、求解器和尺寸专属 UI 文案不同，因此它们通过
+ * `CubeAppConfig` 注入，其余一切由本模块负责。
  */
 import * as THREE from 'three';
 import type { Face } from '../cube/CubeState.ts';
@@ -130,7 +129,7 @@ export interface CompareOutcome<S, M> {
 }
 
 export interface SolverHooks<S, M> {
-  /** Busy text shown before the solve starts, or null when it is synchronous. */
+  /** 求解开始前显示的忙碌文案；同步求解时为 null。 */
   busyStatus(solver: SolverKind): string | null;
   solve(
     state: S,
@@ -151,7 +150,7 @@ export interface CubeAppConfig<
   V extends ShellView,
   A extends ShellAnimator<M, T>,
 > {
-  /** Solution playback is faster than manual turning, in proportion to length. */
+  /** 解法回放比手动转动更快，加速倍数与步骤长度成比例。 */
   solutionSpeedBoost: number;
   solvedFacelets: string;
   createState(): S;
@@ -170,11 +169,11 @@ export interface CubeAppConfig<
     app: CubeApp<S, M, T, V, A>,
     onHover: (pick: HoverPick | null) => void,
   ): void;
-  /** Customises titles, labels and size-specific key handlers after the panel exists. */
+  /** 面板创建后自定义标题、标签和尺寸专属按键处理器。 */
   setupUi?(app: CubeApp<S, M, T, V, A>): void;
   solver: SolverHooks<S, M>;
   warmUpDelay?: number;
-  /** Runs after the initial hash restore; used for dev hooks and render checks. */
+  /** 在初始 hash 恢复后运行；用于开发钩子和渲染检查。 */
   afterInit?(app: CubeApp<S, M, T, V, A>): void;
 }
 
@@ -253,14 +252,12 @@ export function createCubeApp<
   const inspector = createInspector(scene, rig, desktop.group);
   const frameStats = mountStats('#stats');
 
-  // Comparison mode renders the scene twice per frame and the shadow pass
-  // renders it again; with the default auto-reset `info.render.calls` would
-  // only describe the last of those passes. Reset by hand once per frame.
+  // 对比模式每帧渲染场景两次，阴影通道还会再渲染一次；使用默认的自动重置时，
+  // `info.render.calls` 只会描述最后一次通道。每帧手动重置一次。
   renderer.info.autoReset = false;
-  // The shadow map only depends on geometry and the light, not on the camera,
-  // so re-rendering it every idle frame wastes a full pass over every caster.
-  // It is refreshed whenever the cube syncs, during animations and while the
-  // comparison is running instead.
+  // 阴影贴图只依赖几何体和光源，不依赖相机，因此每个空闲帧都重新渲染会
+  // 白白对所有投射者多跑一整遍。改为在魔方同步、动画期间以及对比运行期间
+  // 按需刷新。
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const params = new URLSearchParams(location.search);
@@ -273,8 +270,8 @@ export function createCubeApp<
   const state = config.createState();
   const view = config.createView(state);
   scene.add(view.group);
-  // Every view mutation goes through `sync`; marking the shadow map dirty here
-  // covers turns, seeks, imports, resets and the dev render checks alike.
+  // 所有视图变更都经过 `sync`；在这里将阴影贴图标记为脏，
+  // 可同时覆盖转动、跳转、导入、重置和开发用渲染检查。
   const syncView = view.sync.bind(view);
   view.sync = () => {
     syncView();
@@ -288,50 +285,49 @@ export function createCubeApp<
     moves: M[];
     labels: string[];
     cursor: number;
-    /** State the plan starts from, so the cursor can be moved backwards. */
+    /** 回放计划开始时的状态，以便游标向后移动。 */
     base: S;
-    /** Stage boundaries, used to colour and label the timeline. */
+    /** 阶段边界，用于给时间线着色和加标签。 */
     phases: PlanPhase[];
   }
 
   let plan: PlaybackPlan | null = null;
-  /** True while the animator is playing `plan` on its own. */
+  /** 动画器正在自行播放 `plan` 时为 true。 */
   let playing = false;
   let baseSpeed = 2;
-  /** Set while a worker solve is in flight, so input cannot race it. */
+  /** Worker 求解进行中时设置，防止输入与求解产生竞争。 */
   let solving = false;
-  /** Clears the solver request in flight; set while solving so Esc can cancel it. */
+  /** 取消进行中的求解请求；求解时设置，使 Esc 可以取消。 */
   let cancelPendingSolve: (() => void) | null = null;
 
   const comparison = config.createComparison(scene, view.group);
   const cameraTween = new CameraTween();
 
-  // A preset tween must yield the moment the user grabs the camera, otherwise
-  // the next frame would overwrite their drag with the interpolated position.
+  // 用户抓住相机时，预设补间必须立即让出，否则下一帧会用插值位置
+  // 覆盖用户的拖动。
   controls.addEventListener('start', () => cameraTween.cancel(camera, false));
 
-  /** 0 = closed, 1 = separated; the loop eases the view towards this. */
+  /** 0 = 合拢，1 = 分离；渲染循环会让视图朝此目标缓动。 */
   let explodeTarget = 0;
 
-  /** Last cursor pair pushed to the overlay, so the DOM is only touched on change. */
+  /** 上次推送给覆盖层的游标对，仅在变化时操作 DOM。 */
   let compareKey = '';
-  /** Set once the comparison has been reported, so the status is not rewritten every frame. */
+  /** 对比结果上报后设置，避免每帧重写状态。 */
   let compareReported = false;
 
   /**
-   * How far comparison pulls the camera back. Splitting the screen halves the
-   * horizontal field of view, so the same camera distance makes each cube look
-   * twice as large.
+   * 对比模式将相机拉远多少。分屏使水平视野减半，因此相同的相机距离
+   * 会让每个魔方看起来放大一倍。
    */
   const COMPARE_ZOOM_OUT = 1.5;
 
-  /** Ratio actually applied by `widenForCompare`, so exit can undo that ratio. */
+  /** `widenForCompare` 实际应用的倍率，退出时可据此反向恢复。 */
   let compareZoom = 1;
 
-  /** Pending throttled hash write, cancelled by an immediate publish. */
+  /** 待执行的节流 hash 写入；立即发布时会取消。 */
   let hashTimer: number | null = null;
 
-  /** Set while a double press is being completed by its second quarter turn. */
+  /** 双击由第二个四分之一转完成期间设置。 */
   let mergingTap = false;
 
   function solutionSpeed(): number {
@@ -340,8 +336,8 @@ export function createCubeApp<
 
   function applySpeed(): void {
     animator.speed = playing ? solutionSpeed() : baseSpeed;
-    // Comparison mode owns its own animators, so the slider has to reach them
-    // too — otherwise moving it mid-comparison changes nothing.
+    // 对比模式拥有自己的动画器，因此滑块也必须作用于它们——
+    // 否则在对比过程中移动滑块不会有任何效果。
     comparison.setSpeed(solutionSpeed());
   }
 
@@ -353,13 +349,13 @@ export function createCubeApp<
     applySpeed();
   }
 
-  /** Pushes the current cursor to the timeline without rebuilding the chips. */
+  /** 将当前游标推送到时间线，而不重建步骤标签。 */
   function publishPlan(): void {
     if (!plan) return;
     panel.setPlan({ moves: plan.labels, cursor: plan.cursor, phases: plan.phases });
   }
 
-  /** Continues the plan from its cursor, restarting from the top at the end. */
+  /** 从游标继续播放计划，到达末尾时从头开始。 */
   function resumePlan(): void {
     if (!plan) return;
 
@@ -378,7 +374,7 @@ export function createCubeApp<
     animator.enqueueMoves(remaining);
   }
 
-  /** Stops after the quarter turn in flight, so the cursor stays exact. */
+  /** 在当前四分之一转结束后停止，使游标保持精确。 */
   function pausePlan(): void {
     if (!playing) return;
     playing = false;
@@ -389,10 +385,9 @@ export function createCubeApp<
   }
 
   /**
-   * Space: play / pause only. Scrambling moved to `R` so the most-used key is a
-   * single deliberate press rather than a side effect of "nothing to play yet".
-   * Comparison mode owns playback while it runs, so Space is left alone there and
-   * Escape is the single way out.
+   * 空格：仅播放 / 暂停。打乱移至 `R`，使最常用的按键是一次明确的主动按键，
+   * 而不是“暂时没有可播放内容”的副产品。对比模式运行期间由其自行管理播放，
+   * 因此那里不响应空格，Esc 是唯一退出方式。
    */
   function togglePlay(): void {
     if (solving || comparison.active) return;
@@ -406,15 +401,15 @@ export function createCubeApp<
     else resumePlan();
   }
 
-  /** Escape: the one "back out" key. Never destructive. */
+  /** Esc：唯一的“退出/返回”键，绝不执行破坏性操作。 */
   function handleEscape(): void {
     if (stateDialog.open) {
       stateDialog.close();
       return;
     }
 
-    // A worker solve is the one state with no visible "pause": cancel it so the
-    // cube is usable again instead of being locked until the search finishes.
+    // Worker 求解是唯一没有可见“暂停”的状态：取消它，让魔方重新可用，
+    // 而不是一直锁定到搜索结束。
     if (solving) {
       cancelPendingSolve?.();
       return;
@@ -440,7 +435,7 @@ export function createCubeApp<
     seek(edge === 'start' ? 0 : plan.moves.length);
   }
 
-  /** Cycles iso -> front -> top, so the camera can be driven without the mouse. */
+  /** 在 iso -> front -> top 之间循环，无需鼠标即可切换相机。 */
   function cycleView(): void {
     if (comparison.active) return;
 
@@ -450,8 +445,8 @@ export function createCubeApp<
   }
 
   function toggleHelp(): void {
-    // Comparison mode hides the card with CSS, so toggling there would look like
-    // a dead key and would leave the card hidden after the comparison ends.
+    // 对比模式用 CSS 隐藏该卡片，所以此时切换看起来会像死键，
+    // 而且对比结束后卡片还会保持隐藏。
     if (comparison.active) return;
 
     const visible = panel.toggleHelp();
@@ -463,9 +458,8 @@ export function createCubeApp<
     if (plan) {
       plan.cursor++;
       publishPlan();
-      // A running solution would call replaceState on every step; throttle it
-      // while playing and publish the exact state as soon as playback pauses or
-      // ends (seek and manual turns already publish synchronously).
+      // 正在播放的解法若每步都调用 replaceState 会过于频繁；播放时节流，
+      // 并在暂停或结束时立即发布精确状态（跳转和手动转动已经同步发布）。
       if (wasPlaying) scheduleHash();
       else publishHash();
       return;
@@ -477,10 +471,9 @@ export function createCubeApp<
     const label = config.formatMove(move);
     const last = history[history.length - 1];
 
-    // Two presses of one face within the double-press window are one 180° turn.
-    // The animator merges them when the first is still running; when it has
-    // already finished the result is identical either way, so the history still
-    // shows the single move the user asked for.
+    // 在双击时间窗内对同一面按两次视为一次 180° 转动。
+    // 若第一次仍在播放，动画器会合并；若已结束，结果无论如何都相同，
+    // 因此历史仍显示用户请求的单次转动。
     if (mergingTap && move.turns === 1 && last === label) {
       history[history.length - 1] = config.formatMove(config.withTurns(move, 2));
     } else {
@@ -498,18 +491,18 @@ export function createCubeApp<
 
     const solved = state.isSolved();
     if (solved) {
-      // Keep the step count on screen: the solution summary is otherwise lost
-      // the moment playback ends, which is exactly when it is most useful.
+      // 把步数保留在屏幕上：否则解法摘要会在回放结束的瞬间丢失，
+      // 而这恰恰是它最有用的时刻。
       panel.setStatus(plan ? `已还原 · ${plan.moves.length} 步` : '已还原', 'solved');
       return;
     }
 
-    // The plan stays on screen after it ends so the timeline can still be
-    // scrubbed; report the cursor rather than a bare "not solved".
+    // 计划结束后仍保留在屏幕上，以便继续拖动时间线；
+    // 显示游标而不是单纯的“未还原”。
     panel.setStatus(plan ? `第 ${plan.cursor} / ${plan.moves.length} 步` : '未还原', 'idle');
   }
 
-  /** Rebuilds the cube at move `index` of the active plan, without animating. */
+  /** 不播放动画，重建有效计划中第 `index` 步时的魔方。 */
   function seek(index: number): void {
     if (!plan || solving || comparison.active) return;
 
@@ -553,7 +546,7 @@ export function createCubeApp<
     animator.enqueueMoves(config.scrambleMoves());
   }
 
-  /** Shared tail of every solver: turn a move list into the replay plan. */
+  /** 所有求解器的公共收尾：把转动列表转换为回放计划。 */
   function play(moves: M[], summary: string, phases: PlanPhase[] = []): void {
     plan = {
       moves,
@@ -637,9 +630,8 @@ export function createCubeApp<
   }
 
   /**
-   * Mirrors the cube into the URL hash (`#state=<facelets>`), or clears it when
-   * the cube is solved so a plain visit keeps a clean address. `replaceState`
-   * never adds a history entry, so playback cannot flood the back button.
+   * 将魔方镜像到 URL hash（`#state=<facelets>`），还原时清空它，使普通访问
+   * 保持干净地址。`replaceState` 从不新增历史记录，因此播放不会灌满后退按钮。
    */
   function publishHash(): void {
     if (hashTimer !== null) {
@@ -650,14 +642,13 @@ export function createCubeApp<
     const facelets = state.toFacelets();
     const base = `${location.pathname}${location.search}`;
     const target = facelets === config.solvedFacelets ? base : `${base}#state=${facelets}`;
-    // Compare with the address bar rather than a cached copy: an invalid hash
-    // that was rejected at boot (or edited by hand) must still be cleared by
-    // the next publish, even when the cube itself did not change.
+    // 与地址栏而非缓存副本比较：启动时被拒绝（或被手动编辑）的非法 hash
+    // 仍必须在下次发布时被清除，即使魔方本身没有变化。
     if (`${base}${location.hash}` === target) return;
     window.history.replaceState(null, '', target);
   }
 
-  /** Coalesces hash writes during playback to a few per second instead of one per move. */
+  /** 将播放期间的 hash 写入合并为每秒几次，而不是每步一次。 */
   function scheduleHash(): void {
     if (hashTimer !== null) return;
     hashTimer = window.setTimeout(() => {
@@ -666,16 +657,16 @@ export function createCubeApp<
     }, 200);
   }
 
-  /** The facelet string carried by the URL hash, or null when there is none. */
+  /** URL hash 携带的面片字符串，没有时为 null。 */
   function hashState(): string | null {
     if (location.hash.length < 2) return null;
     return new URLSearchParams(location.hash.slice(1)).get('state');
   }
 
   /**
-   * Replaces the cube with a validated state and drops any replay or explode.
-   * Shared by the paste box, the URL hash and its `hashchange` handler, so all
-   * three reset the timeline and the history the same way.
+   * 用经过校验的状态替换魔方，并放弃所有回放或爆炸状态。
+   * 粘贴框、URL hash 及其 `hashchange` 处理器共用此逻辑，因此三者会以
+   * 相同方式重置时间线和历史。
    */
   function loadState(next: S, label: string): void {
     collapseExplode();
@@ -692,7 +683,7 @@ export function createCubeApp<
     panel.setStatus(solved ? '已还原' : label, solved ? 'solved' : 'idle');
   }
 
-  /** Opens the in-page facelet import dialog, seeded with the current state. */
+  /** 打开页面内的面片导入对话框，预填当前状态。 */
   function importFacelets(): void {
     if (!canTurn()) return;
 
@@ -718,9 +709,9 @@ export function createCubeApp<
     }
   }
 
-  // The dialog is a plain form: Enter inside the textarea inserts a newline (the
-  // global shortcut handler ignores text fields), and Import validates before
-  // closing so an illegal string keeps the user in the dialog with the reason.
+  // 对话框就是普通表单：在 textarea 中按 Enter 会插入换行（全局快捷键处理器
+  // 会忽略文本输入框），而导入会在关闭前校验，因此非法字符串会让用户留在
+  // 对话框中并看到原因。
   stateForm.addEventListener('submit', (event) => {
     event.preventDefault();
     submitImport();
@@ -731,9 +722,8 @@ export function createCubeApp<
   });
 
   /**
-   * Restores a cube shared through `#state=<facelets>`. An absent hash is
-   * normal; an invalid one leaves the cube untouched and says why instead of
-   * guessing.
+   * 恢复通过 `#state=<facelets>` 分享的魔方。没有 hash 属正常情况；
+   * 非法 hash 不会改动魔方，而是说明原因，而不是猜测。
    */
   function restoreFromHash(): void {
     const value = hashState();
@@ -746,14 +736,13 @@ export function createCubeApp<
     }
   }
 
-  /** A pasted `#state=…` in the same tab fires `hashchange` without reloading. */
+  /** 在同一标签页粘贴 `#state=…` 时会触发 `hashchange`，无需重新加载。 */
   function onHashChange(): void {
     if (!canTurn()) return;
     const value = hashState();
     if (value === null) {
-      // Removing the hash in the same tab means "no shared state": go back to
-      // the solved cube so the address and the picture stay in sync. Any other
-      // hash payload is not a shared state either, so drop it as well.
+      // 在同一标签页移除 hash 表示“没有分享状态”：回到还原状态，
+      // 使地址与画面保持同步。其他 hash 载荷也不是分享状态，因此同样丢弃。
       if (!state.isSolved()) loadState(config.createState(), '已还原');
       else publishHash();
       return;
@@ -768,20 +757,19 @@ export function createCubeApp<
     }
   }
 
-  /** Copies a link that reopens the page with the current state. */
+  /** 复制一个重新打开页面时恢复当前状态的链接。 */
   function shareState(): void {
     if (!canTurn()) return;
     publishHash();
 
-    // A solved cube is the default address, so it needs no `#state=` suffix.
+    // 还原的魔方对应默认地址，因此无需 `#state=` 后缀。
     const url = new URL(location.href);
     const facelets = state.toFacelets();
     url.hash = facelets === config.solvedFacelets ? '' : `state=${facelets}`;
 
-    // The clipboard write is async and can resolve after the user has moved on
-    // (scrambled, reset, started a solve). Reporting then would overwrite that
-    // newer status with a stale "copied" message, so only write the result if
-    // neither the status nor the cube changed while the write was in flight.
+    // 剪贴板写入是异步的，可能在用户继续操作（打乱、重置、开始求解）后才完成。
+    // 此时报告结果会用过期的“已复制”消息覆盖更新的状态，因此仅当写入期间
+    // 状态和魔方都未变化时才写入结果。
     const version = panel.statusVersion();
     void copyText(url.href).then((ok) => {
       if (panel.statusVersion() !== version || state.toFacelets() !== facelets) return;
@@ -795,8 +783,8 @@ export function createCubeApp<
   function widenForCompare(): void {
     const offset = camera.position.clone().sub(controls.target);
     const distance = offset.length();
-    // Never pull past the orbit limit: a clamped enter would otherwise leave the
-    // exit with a different distance than the user started with.
+    // 绝不拉远超过轨道限制：否则进入时被钳制会在退出后留下
+    // 与用户开始时不同的距离。
     const target = Math.min(distance * COMPARE_ZOOM_OUT, controls.maxDistance);
     compareZoom = distance > 0 ? target / distance : 1;
     camera.position.copy(controls.target).addScaledVector(offset, compareZoom);
@@ -804,8 +792,8 @@ export function createCubeApp<
   }
 
   /**
-   * Undoes the widen on the *current* view instead of snapping back to the saved
-   * position, so orbiting or zooming during the comparison survives the exit.
+   * 在*当前*视图上反向恢复拉远，而不是跳回保存的位置，
+   * 使对比期间的旋转或缩放能在退出后保留。
    */
   function restoreAfterCompare(): void {
     const offset = camera.position.clone().sub(controls.target);
@@ -831,7 +819,7 @@ export function createCubeApp<
     solving = true;
     collapseExplode();
     animator.cancel();
-    // The main cube is about to be hidden, so its hover cue has to go with it.
+    // 主魔方即将隐藏，因此其悬停提示也必须清除。
     view.clearHighlight();
     clearPlan();
     history.length = 0;
@@ -883,8 +871,8 @@ export function createCubeApp<
   function exitCompare(): void {
     if (!comparison.active) return;
     comparison.stop();
-    // The shadow map is refreshed on demand; without this the main cube
-    // would keep the map rendered for the comparison cubes.
+    // 阴影贴图按需刷新；若没有这一步，主魔方会继续保留
+    // 为对比魔方渲染的贴图。
     renderer.shadowMap.needsUpdate = true;
     view.clearHighlight();
     panel.setCompare(null);
@@ -895,7 +883,7 @@ export function createCubeApp<
     camera.updateProjectionMatrix();
   }
 
-  /** Jumps both comparison cubes to their solved state without waiting out the replay. */
+  /** 无需等待回放结束，直接将两个对比魔方跳到还原状态。 */
   function finishCompare(): void {
     if (!comparison.active) return;
     comparison.skipToEnd();
@@ -909,13 +897,13 @@ export function createCubeApp<
     );
   }
 
-  /** Shared guard for anything that turns the cube. */
+  /** 所有会转动魔方的操作的公共守卫。 */
   function canTurn(): boolean {
     return !solving && !comparison.active;
   }
 
-  /** Exploding offsets every piece radially, so a turn would rotate about the
-   *  wrong centre. Collapse first whenever the cube is about to move. */
+  /** 爆炸效果会把每块沿径向偏移，此时转动会绕错误的中心旋转。
+   *  魔方即将移动时先合拢。 */
   function collapseExplode(): void {
     if (view.explode === 0 && explodeTarget === 0) return;
     view.explode = 0;
@@ -947,18 +935,17 @@ export function createCubeApp<
   }
 
   /**
-   * @param merge true when this press is the second half of a double press on the
-   *   same face, so it should complete one 180° turn instead of adding a quarter.
+   * @param merge 当本次按键是同一面双击的后半部分时为 true，
+   *   此时应完成一次 180° 转动，而不是再追加一个四分之一转。
    */
   function turn(move: M, merge = false): void {
     if (!canTurn()) return;
     collapseExplode();
     view.clearHighlight();
 
-    // A manual turn means "I take over". Cancelling drops the rest of the queued
-    // solution; without it the remaining moves keep playing behind the input for
-    // seconds while the status sits on "转动中…". Only done when a plan exists,
-    // so two quick key presses still queue two turns.
+    // 手动转动意味着“由我接管”。取消会丢弃队列中剩余的解法；
+    // 否则剩余步骤会在输入后继续播放数秒，而状态仍停在“转动中…”。
+    // 仅在存在计划时执行，因此快速按两次键仍会排队两次转动。
     if (plan) {
       animator.cancel();
       clearPlan();
@@ -971,8 +958,8 @@ export function createCubeApp<
       return;
     }
 
-    // The merge may still apply to the history entry even when the first turn has
-    // already finished animating (see `onTurnApplied`).
+    // 即使第一次转动已经播放完毕，合并仍可能作用于历史记录项
+    // （见 `onTurnApplied`）。
     mergingTap = merge;
     panel.setStatus('转动中…', 'busy');
     animator.enqueueMove(move);
@@ -1012,11 +999,11 @@ export function createCubeApp<
     step: (delta) => stepPlan(delta),
     setInspect: (mode) => {
       inspector.apply(mode as InspectMode);
-      // The decomposition terms are exact only without post-processing; the
-      // `no-post` entry keeps the full lighting but bypasses it for comparison.
+      // 分解项仅在没有后处理时精确；`no-post` 项保留完整光照，
+      // 但为对比而绕过它。
       postfx.setBypass((mode as InspectMode) !== 'normal');
-      // Some modes change what is rendered into the shadow pass (or restore a
-      // light that casts); refresh the on-demand map so it can never be stale.
+      // 某些模式会改变渲染进阴影通道的内容（或恢复投射阴影的光源）；
+      // 刷新按需阴影贴图，确保它永远不会过期。
       renderer.shadowMap.needsUpdate = true;
     },
     importState: () => importFacelets(),
@@ -1083,9 +1070,8 @@ export function createCubeApp<
     controls.maxDistance = maxOrbitDistance(camera.aspect);
     ensureCameraFits(camera, camera.aspect);
     camera.updateProjectionMatrix();
-    // Re-read the device pixel ratio too: moving the window to another monitor
-    // or zooming the page changes it, and a stale value renders either blurry
-    // or needlessly expensive. `apply` keeps the adaptive cap intact.
+    // 同时重新读取设备像素比：把窗口移到另一个显示器或缩放页面都会改变它，
+    // 过期值会导致画面模糊或不必要地昂贵。`apply` 会保留自适应上限。
     quality.apply();
     postfx.syncSize();
   });
@@ -1097,8 +1083,8 @@ export function createCubeApp<
 
   const renderFrame = (timestamp: number) => {
     timer.update(timestamp);
-    // The raw delta feeds the stats HUD; the simulation clamps it so a long tab
-    // switch cannot teleport an animation.
+    // 原始 delta 提供给统计 HUD；模拟会钳制它，
+    // 使长时间切换标签页不能瞬移动画。
     const rawDelta = timer.getDelta();
     const delta = Math.min(rawDelta, 0.05);
     postfx.syncSize();
@@ -1106,11 +1092,11 @@ export function createCubeApp<
     if (comparison.active) {
       comparison.update(delta);
       controls.update();
-      // The comparison cubes are separate views; refresh the shadow map while
-      // they are moving so their shadows track the turns.
+      // 对比魔方是独立的视图；它们移动时刷新阴影贴图，
+      // 使阴影跟随转动。
       renderer.shadowMap.needsUpdate = true;
-      // Each half is drawn with its own cube visible, so the whole-frame AO
-      // prepass and desktop reflection do not apply here; bloom + FXAA still do.
+      // 每个半屏渲染时只显示各自的魔方，因此整帧 AO 预通道和桌面反射
+      // 不适用于这里；bloom + FXAA 仍然适用。
       postfx.render(
         camera,
         (r, cam, width, height) => comparison.render(r, cam, width, height),
@@ -1134,14 +1120,13 @@ export function createCubeApp<
       animator.update(delta);
       cameraTween.update(camera, delta);
 
-      // A hover cue only tells the truth while a gesture can act on it; playback,
-      // a solve or a comparison would leave the rim promising a turn that the
-      // next press will not perform.
+      // 悬停提示只在手势能够对其生效时才真实；回放、求解或对比会让边缘提示
+      // 承诺下一次按键不会执行的转动。
       if (solving || animator.isBusy) view.clearHighlight();
       view.update(delta);
 
-      // Explode is eased in the render loop rather than inside the view, so the
-      // view stays a pure mirror of the logical state.
+      // 爆炸在渲染循环中缓动，而不是在视图内部，
+      // 因此视图始终是逻辑状态的纯粹镜像。
       if (!animator.isBusy && view.explode !== explodeTarget) {
         if (prefersReducedMotion()) {
           view.explode = explodeTarget;
@@ -1152,8 +1137,8 @@ export function createCubeApp<
         view.sync();
       }
 
-      // TurnAnimator moves the meshes directly between sync points, so the
-      // shadow map has to refresh every frame while a turn is in flight.
+      // TurnAnimator 在同步点之间直接移动网格，
+      // 因此转动进行期间阴影贴图必须每帧刷新。
       if (animator.isBusy) renderer.shadowMap.needsUpdate = true;
 
       controls.update();
@@ -1165,8 +1150,8 @@ export function createCubeApp<
     renderer.info.reset();
     quality.sample(rawDelta);
 
-    // Reveal only after a frame has actually been rendered, so the fade-in never
-    // exposes an empty canvas or a half-populated HUD.
+    // 仅在真正渲染完一帧后显示，确保淡入不会露出空画布
+    // 或尚未填充完的 HUD。
     if (!revealed) {
       revealed = true;
       document.documentElement.classList.add('is-ready');
@@ -1175,10 +1160,9 @@ export function createCubeApp<
 
   renderer.setAnimationLoop(renderFrame);
 
-  // Losing the GPU context (driver reset, tab eviction) stops the animation
-  // loop; without these handlers the page would stay frozen on a black canvas.
-  // Three.js re-initialises its GL state on restore, and the next frame's
-  // shadow refresh brings the scene back.
+  // GPU 上下文丢失（驱动重置、标签页被回收）会停止动画循环；
+  // 没有这些处理器，页面会一直冻结在黑画布上。three.js 会在恢复时
+  // 重新初始化 GL 状态，下一帧的阴影刷新会使场景恢复。
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     renderer.setAnimationLoop(null);
@@ -1192,12 +1176,12 @@ export function createCubeApp<
   });
 
   panel.setStatus('已还原', 'solved');
-  // A `#state=<facelets>` in the address restores that cube instead of the
-  // solved one; an invalid string reports why and leaves the cube alone.
+  // 地址中的 `#state=<facelets>` 会恢复该魔方而不是还原状态；
+  // 非法字符串会说明原因并保持魔方不变。
   restoreFromHash();
   window.addEventListener('hashchange', onHashChange);
 
-  // Build solver tables in the background so the first solve feels instant.
+  // 在后台构建求解器表，使第一次求解感觉即时。
   if (config.solver.warmUp) {
     const warmUp = config.solver.warmUp;
     window.setTimeout(() => warmUp(), config.warmUpDelay ?? 800);

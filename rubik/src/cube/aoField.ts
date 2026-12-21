@@ -1,23 +1,20 @@
 /**
- * Ambient-occlusion field for a cubie in its home slot.
+ * 小块在其 home 槽位处的环境光遮蔽（AO）场。
  *
- * The cube's 26 pieces are identical rounded boxes on a unit lattice, so the
- * geometry that occludes a surface point is fully described by the piece type
- * (corner / edge / centre) and the point's position in the piece's own frame:
- * every piece always has the same neighbour pattern relative to its own stickers
- * and body faces, no matter how the cube is scrambled. That is what makes the
- * field *bakeable*: three canonical pieces (corner at (1,1,1), edge at (1,1,0),
- * centre at (0,1,0)) cover all 26 cubies through the cube's sign/permutation
- * symmetries.
+ * 魔方的 26 个小块都是单位晶格上相同的圆角方盒，因此遮挡某个表面点的
+ * 几何完全由小块类型（角块 / 棱块 / 中心块）以及该点在小块自身坐标系中的
+ * 位置决定：无论魔方如何打乱，每个小块相对于自身贴纸和主体面的邻居模式
+ * 始终相同。这正是该场可以*烘焙*的原因：三个规范小块（(1,1,1) 处的角块、
+ * (1,1,0) 处的棱块、(0,1,0) 处的中心块）即可通过魔方的符号/置换对称性
+ * 覆盖全部 26 个小块。
  *
- * The field is computed by cosine-weighted hemisphere ray casting against the
- * other 25 rounded boxes (sphere tracing an exact rounded-box SDF). Only body
- * surfaces end up meaningfully occluded — the grooves between neighbouring
- * cubies drop to ~0.1 at the bottom of the seam — while stickers sit 0.04
- * above the surrounding body top and stay at ~1.0.
+ * 该场通过对其他 25 个圆角方盒进行余弦加权半球光线投射来计算（对精确
+ * 圆角方盒 SDF 做球体追踪）。只有主体表面会明显被遮蔽——相邻小块之间的
+ * 凹槽在缝隙底部会降到约 0.1——而贴纸位于周围主体顶面上方 0.04 处，
+ * 保持在约 1.0。
  *
- * Kept free of three.js so the symmetry mapping and the numeric range can be
- * asserted in Node by `research/verify.ts`.
+ * 保持不依赖 three.js，以便 `research/verify.ts` 能在 Node 中断言对称映射
+ * 和数值范围。
  */
 import type { Vec3 } from './math.ts';
 import {
@@ -27,13 +24,13 @@ import {
   evaluateAoN,
 } from '../cubeN/aoFieldN.ts';
 
-/** Must match the body geometry in `cube/Cubie.ts`: size 0.96, radius 0.1. */
+/** 必须与 `cube/Cubie.ts` 中的主体几何一致：边长 0.96，圆角半径 0.1。 */
 export const CUBIE_HALF = CUBIE_HALFN;
 export const CUBIE_ROUND = CUBIE_ROUNDN;
 
 export type PieceKind = 'corner' | 'edge' | 'center';
 
-/** The home slot each kind of piece is canonicalised to. */
+/** 每类小块规范化到的 home 槽位。 */
 export const CANONICAL_HOME: Record<PieceKind, Vec3> = {
   corner: [1, 1, 1],
   edge: [1, 1, 0],
@@ -45,7 +42,7 @@ export function pieceKindOf(home: Vec3): PieceKind {
   return count === 3 ? 'corner' : count === 2 ? 'edge' : 'center';
 }
 
-/** Signed permutation that maps `home` onto `CANONICAL_HOME[kind]`. */
+/** 将 `home` 映射到 `CANONICAL_HOME[kind]` 的带符号置换。 */
 export function canonicalTransform(home: Vec3): (v: Vec3) => Vec3 {
   const [x, y, z] = home;
   const sx = x === 0 ? 1 : Math.sign(x);
@@ -58,25 +55,25 @@ export function canonicalTransform(home: Vec3): (v: Vec3) => Vec3 {
   }
 
   if (kind === 'edge') {
-    // Put the two non-zero axes on x and y, the zero axis on z.
+    // 把两个非零轴放到 x 和 y，零轴放到 z。
     if (x !== 0 && y !== 0) return (v) => [v[0] * sx, v[1] * sy, v[2] * sz];
     if (x !== 0 && z !== 0) return (v) => [v[0] * sx, v[2] * sz, v[1] * sy];
     return (v) => [v[1] * sy, v[2] * sz, v[0] * sx];
   }
 
-  // Centre: put the sticker axis on y.
+  // 中心块：把贴纸轴放到 y。
   if (y !== 0) return (v) => [v[0], v[1] * sy, v[2]];
   if (x !== 0) return (v) => [v[1], v[0] * sx, v[2]];
   return (v) => [v[0], v[2] * sz, v[1]];
 }
 
-/** Number of cosine-weighted hemisphere rays per sample (shared with the N x N field). */
+/** 每个采样点的余弦加权半球光线数量（与 N x N 场共用）。 */
 export const AO_RAYS = AO_RAYS_N;
 
 /**
- * Cosine-weighted hemisphere visibility at (home + local), around `normal`.
+ * 在 (home + local) 处、围绕 `normal` 的余弦加权半球可见度。
  *
- * Delegates to the generic N x N field with n = 3 (pitch 1 = the 3x3 lattice).
+ * 委托给通用 N x N 场，其中 n = 3（pitch 1 = 3×3 晶格）。
  */
 export function evaluateAoAt(home: Vec3, local: Vec3, normal: Vec3, rays: number = AO_RAYS): number {
   return evaluateAoN(3, home, local, normal, rays);
@@ -89,7 +86,7 @@ const canonicalCache: Record<PieceKind, CanonicalCache> = {
   center: new Map(),
 };
 
-/** Packs a canonical vertex position/normal into a small integer key. */
+/** 将规范坐标系中的顶点位置/法向量打包为一个小整数键。 */
 function pack3(v: Vec3, scale: number, offset: number): number {
   const x = Math.round(v[0] * scale) + offset;
   const y = Math.round(v[1] * scale) + offset;
@@ -98,11 +95,10 @@ function pack3(v: Vec3, scale: number, offset: number): number {
 }
 
 /**
- * AO for a point given in the canonical frame of `kind`, cached by position.
+ * 计算 `kind` 的规范坐标系中给定点的 AO，并按位置缓存。
  *
- * The rounded-box geometry is mirror-symmetric, so a point's AO depends only
- * on its canonical position and normal; that collapses the 26 pieces down to
- * three baked fields of a few hundred unique vertex positions each.
+ * 圆角方盒几何具有镜像对称性，因此一个点的 AO 只取决于其规范位置和法向量；
+ * 这把 26 个小块压缩成了三个烘焙场，每个场只有几百个唯一点位置。
  */
 export function sampleCanonicalAo(kind: PieceKind, local: Vec3, normal: Vec3): number {
   const cache = canonicalCache[kind];
@@ -122,7 +118,7 @@ export function sampleCanonicalAo(kind: PieceKind, local: Vec3, normal: Vec3): n
   return value;
 }
 
-/** AO of a vertex at `local` with piece-local `normal` on a piece at `home`. */
+/** 位于 `home` 的小块上、坐标为 `local` 且带有小块局部法向量 `normal` 的顶点的 AO。 */
 export function aoAt(home: Vec3, local: Vec3, normal: Vec3): number {
   const kind = pieceKindOf(home);
   const toCanonical = canonicalTransform(home);
@@ -131,7 +127,7 @@ export function aoAt(home: Vec3, local: Vec3, normal: Vec3): number {
   return sampleCanonicalAo(kind, localC, normalC);
 }
 
-/** Clears the memoised field (tests only). */
+/** 清除缓存场（仅供测试）。 */
 export function resetAoCache(): void {
   for (const kind of ['corner', 'edge', 'center'] as const) canonicalCache[kind].clear();
 }

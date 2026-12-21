@@ -1,27 +1,24 @@
 /**
- * Post-processing chain: screen-space ambient occlusion + bloom + FXAA.
+ * 后处理链：屏幕空间环境光遮蔽（SSAO）+ 泛光（bloom）+ FXAA。
  *
- * The scene is rendered once into a half-float HDR target (linear, no tone
- * mapping); every later pass works in that linear HDR space and the final
- * composite applies ACES tone mapping and the sRGB transfer function, matching
- * what three.js' own output path does when post-processing is off.
+ * 场景先渲染一次到半浮点 HDR 目标（线性空间，不做色调映射）；后续所有 pass
+ * 都在该线性 HDR 空间中工作，最终合成时应用 ACES 色调映射和 sRGB 传输函数，
+ * 与关闭后处理时 three.js 自身的输出路径保持一致。
  *
- * Pass order for a normal frame:
+ * 普通帧的 pass 顺序：
  *
- *   1. planar reflection (desktop only, optional; half-res HDR target)
- *   2. AO prepass (half-res view-space normals + depth, measured by the
- *      normal material override) → half-res AO → depth-aware blur
- *   3. main scene pass into the HDR target; materials sample the AO texture in
- *      their indirect-light terms (`screenAo.ts`) and the desktop samples its
- *      reflection (`planarReflection.ts`)
- *   4. bloom: bright pass at 1/4 res → separable blur → two mip levels
- *   5. composite: scene × exposure + bloom → ACES → sRGB
- *   6. FXAA (edge-directed anti-aliasing on the LDR result)
+ *   1. 平面反射（仅桌面，可选；半分辨率 HDR 目标）
+ *   2. AO 预渲染（半分辨率视图空间法线 + 深度，通过 normal 材质覆盖测量）
+ *      → 半分辨率 AO → 深度感知模糊
+ *   3. 主场景渲染到 HDR 目标；材质在间接光项中采样 AO 纹理
+ *      （`screenAo.ts`），桌面采样其反射（`planarReflection.ts`）
+ *   4. 泛光：1/4 分辨率亮部提取 → 可分离模糊 → 两级 mip
+ *   5. 合成：场景 × 曝光 + 泛光 → ACES → sRGB
+ *   6. FXAA（在 LDR 结果上做边缘导向抗锯齿）
  *
- * `?post=off` disables the whole chain and restores the direct-to-canvas path;
- * `?post=ao,bloom` selects a subset for A/B screenshots. Under `?check` the
- * pixel-level checks can render single frames through this class into a small
- * target (forced size) and compare each effect against itself switched off.
+ * `?post=off` 关闭整条后处理链并恢复直接渲染到画布的路径；`?post=ao,bloom`
+ * 选择子集用于 A/B 截图。在 `?check` 下，像素级检查可通过此类将单帧渲染到
+ * 一个小目标（强制尺寸），并逐一对比各特效开启与关闭的效果。
  */
 import * as THREE from 'three';
 import { PlanarReflection, reflectionUniforms } from './planarReflection.ts';
@@ -52,9 +49,9 @@ export interface PostRenderOverrides {
 }
 
 export interface PostRenderOptions {
-  /** Render the final image into this target instead of the canvas (checks). */
+  /** 将最终图像渲染到此目标而非画布（供检查使用）。 */
   outputTarget?: THREE.WebGLRenderTarget | null;
-  /** Per-call toggle/strength overrides, never written back to `settings`. */
+  /** 每次调用时的开关/强度覆盖值，绝不会写回 `settings`。 */
   overrides?: PostRenderOverrides;
 }
 
@@ -72,8 +69,8 @@ const BLOOM_THRESHOLD = 0.85;
 const BLOOM_KNEE = 0.45;
 
 /**
- * Reads `?post=off` or `?post=ao,bloom,fxaa,reflection` (any subset).
- * Unknown values fall back to the default (everything on).
+ * 解析 `?post=off` 或 `?post=ao,bloom,fxaa,reflection`（任意子集）。
+ * 未知值回退到默认设置（全部开启）。
  */
 export function parsePostSettings(search: string): PostSettings {
   const params = new URLSearchParams(search);
@@ -275,9 +272,8 @@ uniform float uExposure;
 uniform float uBloomStrength;
 varying vec2 vUv;
 
-// Same ACES filmic mapping as three.js' tonemapping_pars_fragment so the
-// post-processed image matches the direct-to-canvas path (exposure is folded
-// into the inputs before this call).
+// 与 three.js 的 tonemapping_pars_fragment 相同的 ACES 胶片映射，使后处理图像
+// 与直接渲染到画布的路径一致（曝光在调用此处之前已折算进输入）。
 const mat3 ACESInputMat = mat3(
 	vec3( 0.59719, 0.07600, 0.02840 ),
 	vec3( 0.35458, 0.90834, 0.13383 ),
@@ -315,16 +311,15 @@ void main() {
 	float coverage;
 
 	if ( uHasBackground > 0.5 ) {
-		// The studio backdrop is an sRGB canvas texture drawn by three as a
-		// tone-mapping-exempt background. It is rendered here instead of into
-		// the scene target, so the backdrop stays out of ACES even where a
-		// translucent surface (the desk's fading alphaMap) covers it.
+		// 影棚背景是一张 sRGB 画布纹理，three 将其作为免色调映射的背景绘制。
+		// 它在这里而不是在场景目标中合成，因此即使被半透明表面（桌面渐隐的
+		// alphaMap）覆盖，背景也不会进入 ACES。
 		vec2 bgUv = ( uBackgroundMatrix * vec3( vUv, 1.0 ) ).xy;
 		background = linearToSRGB( texture2D( tBackground, bgUv ).rgb * uBackgroundIntensity );
 		coverage = clamp( scene.a, 0.0, 1.0 );
 	} else {
-		// Fallback for non-texture backgrounds (none/Color), which three clears
-		// into the scene target directly: detect them by the far depth value.
+		// 非纹理背景（无背景/颜色）的回退：three 会直接清除场景目标，通过远平面
+		// 深度值来检测这类像素。
 		background = linearToSRGB( scene.rgb );
 		if ( texture2D( tSceneDepth, vUv ).x >= 0.99999 ) {
 			gl_FragColor = vec4( background, 1.0 );
@@ -338,10 +333,9 @@ void main() {
 		return;
 	}
 
-	// Transparent surfaces over the transparent clear are premultiplied by
-	// their coverage; undo that before tone mapping and blend the mapped
-	// colour over the backdrop in sRGB, matching the direct-to-canvas path
-	// (where tone mapping happens per surface before blending).
+	// 透明清除之上的半透明表面已按其覆盖率预乘；在色调映射前先还原，
+	// 然后在 sRGB 空间中把映射后的颜色混合到背景上，与直接渲染到画布的路径
+	// 一致（那条路径中每个表面先做色调映射再混合）。
 	vec3 bloom = texture2D( tBloomA, vUv ).rgb + texture2D( tBloomB, vUv ).rgb * 0.75;
 	vec3 color = ( scene.rgb * uExposure + bloom * uBloomStrength ) / coverage;
 	vec3 mapped = linearToSRGB( acesToneMap( color ) );
@@ -535,7 +529,7 @@ export class PostFx {
     this.createTargets(Math.max(1, Math.floor(size.x)), Math.max(1, Math.floor(size.y)));
   }
 
-  /** Inspector decomposition modes bypass the chain so terms stay exact. */
+  /** 检查器的分解模式会绕过整条链，使各项保持精确。 */
   setBypass(value: boolean): void {
     this.bypass = value;
   }
@@ -545,8 +539,8 @@ export class PostFx {
   }
 
   /**
-   * Quality relief: shed the most expensive effects before lowering the
-   * renderer's pixel ratio. Returns false once nothing is left to turn off.
+   * 画质减负：在降低渲染器像素比之前，先去掉最昂贵的特效。当已无可关闭项时
+   * 返回 false。
    */
   relieve(): boolean {
     if (!this.settings.enabled) return false;
@@ -565,13 +559,13 @@ export class PostFx {
     return false;
   }
 
-  /** Forces a target size regardless of the canvas (used by pixel checks). */
+  /** 无视画布强制设定目标尺寸（供像素检查使用）。 */
   setForcedSize(width: number | null, height: number | null): void {
     this.forcedSize = width !== null && height !== null ? { width, height } : null;
     this.syncSize();
   }
 
-  /** Matches the internal targets to the drawing buffer (cheap when unchanged). */
+  /** 让内部目标与绘制缓冲区尺寸匹配（未变化时开销很小）。 */
   syncSize(): void {
     let width: number;
     let height: number;
@@ -606,9 +600,8 @@ export class PostFx {
     const bloomStrength = overrides.bloomStrength ?? this.settings.bloomStrength;
     const reflectionStrength = overrides.reflectionStrength ?? this.settings.reflectionStrength;
 
-    // The chain is bypassed only by `?post=off` or decomposition modes. A frame
-    // with every optional effect toggled off still goes through the composite
-    // (ACES + sRGB), which is the correct baseline for A/B pixel checks.
+    // 只有 `?post=off` 或分解模式才会绕过整条链。即使所有可选特效都关闭，帧仍会
+    // 经过合成（ACES + sRGB），这正是 A/B 像素检查所需的正确基线。
     const active = this.settings.enabled && !this.bypass;
     const output = options.outputTarget ?? null;
 
@@ -627,8 +620,7 @@ export class PostFx {
     const sceneWidth = this.width;
     const sceneHeight = this.height;
 
-    // Direct renders done outside this call (pixel checks) must see the
-    // screen-space effects switched off.
+    // 在此调用之外直接进行的渲染（像素检查）必须看到屏幕空间特效已关闭。
     screenAoUniforms.strength.value = 0;
     reflectionUniforms.strength.value = 0;
     renderer.setScissorTest(false);
@@ -646,10 +638,8 @@ export class PostFx {
     screenAoUniforms.strength.value = aoActive ? aoStrength : 0;
     reflectionUniforms.strength.value = reflectionActive ? reflectionStrength : 0;
 
-    // A plain 2D backdrop texture is taken out of the scene pass: the scene
-    // target is cleared to transparent black instead, letting the composite
-    // keep the backdrop out of ACES and separate it from translucent surfaces
-    // by their coverage (see the composite shader).
+    // 纯 2D 背景纹理从场景 pass 中移出：场景目标改为清除为全透明黑，使合成阶段
+    // 能让背景不进入 ACES，并通过覆盖率将其与半透明表面区分开（见合成 shader）。
     const savedBackground = this.scene.background;
     const savedClearAlpha = renderer.getClearAlpha();
     const backdrop =
@@ -718,8 +708,8 @@ export class PostFx {
     this.sceneTarget.texture.minFilter = THREE.LinearFilter;
     this.sceneTarget.texture.magFilter = THREE.LinearFilter;
     this.sceneTarget.texture.generateMipmaps = false;
-    // Used by the composite to detect backdrop pixels (depth == 1) so the
-    // studio backdrop keeps its original sRGB look instead of being tone mapped.
+    // 供合成阶段检测背景像素（depth == 1），使影棚背景保持原始 sRGB 外观，
+    // 而不会被色调映射。
     const sceneDepth = new THREE.DepthTexture(width, height);
     sceneDepth.type = THREE.UnsignedIntType;
     sceneDepth.minFilter = THREE.NearestFilter;
@@ -762,13 +752,13 @@ export class PostFx {
     this.aoBlurUniforms.tAo.value = this.aoTarget.texture;
     this.aoBlurUniforms.tDepth.value = depth;
     this.aoBlurUniforms.uTexelSize.value.set(1 / aoWidth, 1 / aoHeight);
-    // Keep the shared material uniform on the freshly created target even if
-    // the next render bypasses AO; otherwise it would hold a disposed texture.
+    // 即使下一次渲染绕过了 AO，也要把共享的材质 uniform 指向新建的目标；否则
+    // 它会一直持有已销毁的纹理。
     screenAoUniforms.map.value = this.aoBlurTarget.texture;
   }
 
   private disposeTargets(): void {
-    // Materials sampling the AO target must not keep a disposed texture alive.
+    // 采样 AO 目标的材质不能继续持有已销毁的纹理。
     resetScreenAo();
     const dispose = (target: THREE.WebGLRenderTarget | undefined): void => {
       if (!target) return;

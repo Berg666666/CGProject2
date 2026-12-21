@@ -1,16 +1,14 @@
 /**
- * Render-versus-state consistency check.
+ * 渲染与状态的一致性检查。
  *
- * Development only: it renders each face into an offscreen target, reads the
- * pixels back, and classifies the nine stickers by hue. If the picture a user
- * sees disagrees with `CubeState`, the solver and the screen would diverge —
- * which is the costliest class of bug in a cube project, so it is tested.
+ * 仅用于开发：将每个面渲染到离屏目标，回读像素，并按色相对九个贴纸
+ * 进行分类。如果用户看到的画面与 `CubeState` 不一致，求解器和屏幕显示就会
+ * 产生偏差 —— 这是魔方项目里代价最高的一类 bug，所以必须测试。
  *
- * It also asserts that the cube's shadow actually lands on the virtual desktop.
- * That sounds trivial, but the shadow silently disappears if the key light is
- * moved onto the camera's side (the shadow hides behind the cube) or if the
- * desk material becomes specular-dominated (the shadow has almost no diffuse
- * term to remove), and neither failure is obvious in code review.
+ * 它还会断言魔方的阴影确实落在虚拟桌面上。这听起来微不足道，但如果主光源
+ * 被移到相机一侧（阴影会藏到魔方背后），或者桌面材质变成以高光为主
+ * （阴影几乎没有漫反射项可供削减），阴影就会悄无声息地消失，而这两种故障
+ * 在代码审查中都不容易被发现。
  */
 import * as THREE from 'three';
 import { FACES, FACE_LAYOUT, FACE_NORMAL, type CubeState, type Face } from '../src/cube/CubeState.ts';
@@ -19,7 +17,7 @@ const SIZE = 192;
 const DISTANCE = 9;
 const FOV = 40;
 
-/** Largest per-channel difference between two RGB triples, in 0..255. */
+/** 两个 RGB 三元组之间各通道差值的最大值，范围 0..255。 */
 function difference(a: Uint8Array, b: Uint8Array, i: number): number {
   return Math.max(
     Math.abs(a[i] - b[i]),
@@ -28,7 +26,7 @@ function difference(a: Uint8Array, b: Uint8Array, i: number): number {
   );
 }
 
-/** Rec. 709 luminance of the pixel whose first channel is at `i`. */
+/** 第一个通道位于 `i` 的像素的 Rec. 709 亮度。 */
 function luminance(data: Uint8Array, i: number): number {
   return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
 }
@@ -38,7 +36,7 @@ export interface FaceCheck {
   expected: string;
   seen: string;
   mismatches: number;
-  /** Sampled colours, in reading order; kept for diagnosing mismatches. */
+  /** 按阅读顺序记录的采样颜色；保留用于诊断不匹配。 */
   rgb: [number, number, number][];
 }
 
@@ -65,12 +63,12 @@ function rgbToHsv(r: number, g: number, b: number): Hsv {
   return { h, s: max === 0 ? 0 : delta / max, v: max };
 }
 
-/** Face letters ordered by hue, used to read a lit sticker back as a colour. */
+/** 按色相排序的面字母，用于把受光后的贴纸还原为颜色。 */
 export function classify(r: number, g: number, b: number): Face | '.' {
   const { h, s, v } = rgbToHsv(r / 255, g / 255, b / 255);
   if (v < 0.22) return '.';
-  // White stickers pick up a tint from the cool ambient; 20% saturation at a
-  // high value still reads as white to the eye.
+  // 白色贴纸会受到冷色环境光的影响而带上一点色偏；在高明度下，
+  // 20% 的饱和度在肉眼看来仍然是白色。
   if (s < 0.2) return 'U';
   if (h < 15 || h >= 340) return 'R';
   if (h < 40) return 'L';
@@ -87,8 +85,8 @@ export function checkRenderedFaces(
 ): FaceCheck[] {
   const facelets = state.toFacelets();
   const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: true });
-  // Render targets default to a linear buffer; ask for sRGB so the read-back
-  // bytes match what the canvas actually shows.
+  // 渲染目标默认是线性缓冲区；显式指定 sRGB，使回读到的字节与画布
+  // 实际显示的内容一致。
   target.texture.colorSpace = THREE.SRGBColorSpace;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
 
@@ -106,19 +104,18 @@ export function checkRenderedFaces(
     }
   });
 
-  // A flat magenta background makes stray pixels obvious during read-back.
+  // 纯品红色背景能让回读时的杂散像素一目了然。
   scene.background = new THREE.Color(0xff00ff);
   scene.fog = null;
 
   /**
-   * Neutral lighting for the colour check.
+   * 颜色检查所用的中性光照。
    *
-   * This check answers "which colour is where", not "is the shading pretty", so
-   * it must not depend on where the key light happens to point. With the real
-   * rig, stickers that fall under a specular highlight or into the key light's
-   * shadow occasionally read as a different hue (one sticker in ~54, at random
-   * — which is exactly the flaky failure this replaces). Hiding the directional
-   * lights and adding a plain white ambient makes the render colour-driven.
+   * 这项检查回答的是“哪种颜色在哪里”，而不是“着色好不好看”，因此它绝不能
+   * 依赖主光源恰好指向何方。使用真实灯光装置时，落在高光下或主光阴影中的
+   * 贴纸偶尔会被读取为不同的色相（约每 54 个贴纸中就有一个，且是随机的
+   * —— 这正是它要替代的偶发失败）。隐藏方向光并加入纯白环境光，
+   * 就能让渲染结果完全由颜色决定。
    */
   const fill = new THREE.AmbientLight(0xffffff, 2.2);
   const directional: { light: THREE.DirectionalLight; visible: boolean }[] = [];
@@ -198,33 +195,29 @@ export function checkRenderedFaces(
 }
 
 export interface ShadowCheck {
-  /** True when the shadow covers a believable share of the visible desk. */
+  /** 阴影覆盖了可见桌面中可信比例时为 true。 */
   ok: boolean;
-  /** Desk pixels darkened by the cube, and the share of the visible desk. */
+  /** 被魔方压暗的桌面像素数，以及占可见桌面的比例。 */
   shadowPixels: number;
   deskPixels: number;
-  /** Strongest darkening in 0..255; a hidden or washed-out shadow stays low. */
+  /** 0..255 范围内的最大压暗值；阴影被遮挡或过淡时该值会很低。 */
   maxDrop: number;
-  /** Desk pixels in the soft edge of the shadow (20%..70% of maxDrop). */
+  /** 位于阴影柔和边缘（maxDrop 的 20%..70%）的桌面像素数。 */
   penumbraPixels: number;
-  /** Penumbra pixels as a share of all shadow-affected pixels (edge + core). */
+  /** 半影像素占所有受阴影影响像素（边缘 + 核心）的比例。 */
   penumbraShare: number;
 }
 
 /**
- * Asserts that the cube casts a readable, contact-hardened shadow onto the
- * desktop.
+ * 断言魔方会在桌面上投下清晰可辨、接触处更实的阴影。
  *
- * Renders four frames at a fixed camera (so the result does not depend on
- * wherever the user orbited to): cube + desk, desk only, cube only, and
- * neither. Comparing them separates desk pixels from the backdrop *and* from
- * the cube's own pixels — without the cube-only frame the cube's dark body
- * counts as "deeply shadowed desk", which used to inflate both the pixel count
- * and the maximum drop.
+ * 在固定相机下渲染四帧（因此结果不依赖用户把视角转到哪里）：魔方 + 桌面、
+ * 仅桌面、仅魔方、两者都无。对比这些帧可以把桌面像素与背景 *以及* 魔方自身的
+ * 像素区分开 —— 如果没有“仅魔方”这一帧，魔方深色的本体也会被算作
+ * “被深深遮蔽的桌面”，从而同时抬高像素数量和最大压暗值。
  *
- * The penumbra share is what distinguishes the PCSS shadow from a fixed-radius
- * PCF kernel: a hard edge has almost no intermediate drops, while a penumbra
- * that scales with blocker distance leaves a measurable band of them.
+ * 半影占比正是区分 PCSS 阴影与固定半径 PCF 核的依据：硬边缘几乎没有中间档的
+ * 压暗，而随遮挡物距离变化的半影则会留下一条可测量的过渡带。
  */
 export function checkDesktopShadow(
   renderer: THREE.WebGLRenderer,
@@ -246,15 +239,14 @@ export function checkDesktopShadow(
   const previousBackground = scene.background;
   const previousFog = scene.fog;
 
-  // A magenta backdrop makes "no desk here" unambiguous.
+  // 品红色背景让“此处没有桌面”变得明确无歧义。
   scene.background = new THREE.Color(0xff00ff);
   scene.fog = null;
 
   const pixels = new Uint8Array(width * height * 4);
   const grab = (): Uint8Array => {
-    // The app now refreshes the shadow map only when geometry changes; this
-    // check toggles cube visibility between grabs, so force a refresh each
-    // time (the desk-only pass must not reuse the cube's shadow).
+    // 应用现在只在几何变化时刷新阴影贴图；而本检查在每次抓帧之间切换
+    // 魔方的可见性，所以每次都必须强制刷新（仅桌面的那一遍不能复用魔方的阴影）。
     renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
@@ -280,14 +272,14 @@ export function checkDesktopShadow(
     if (cube) cube.visible = false;
     const neither = grab();
 
-    // First pass: real desk pixels only, with the darkening each received.
+    // 第一遍：只处理真正的桌面像素，记录每个像素受到的压暗量。
     const drops: number[] = [];
     let maxDrop = 0;
 
     for (let i = 0; i < withCube.length; i += 4) {
-      // Desk pixels are the ones the desk actually draws, not the backdrop...
+      // 桌面像素是桌面实际绘制出来的像素，而不是背景……
       if (difference(deskOnly, neither, i) < 4) continue;
-      // ...and not the ones the cube covers in the combined frame.
+      // ……也不是合并帧中被魔方遮挡的那些像素。
       if (difference(cubeOnly, neither, i) >= 4) continue;
 
       const drop = luminance(deskOnly, i) - luminance(withCube, i);
@@ -327,20 +319,19 @@ export function checkDesktopShadow(
 
 export interface HighlightCheck {
   ok: boolean;
-  /** Pixels the rim changed, so a silently failed shader compile is visible. */
+  /** 轮廓光改变的像素数，这样着色器编译静默失败也能被发现。 */
   changedPixels: number;
-  /** Distinct pieces whose stickers glowed; a layer has exactly nine. */
+  /** 贴纸发光的独立块数；一层的块数恰好为九。 */
   litPieces: number;
 }
 
 /**
- * Asserts that the hover rim reaches the framebuffer and covers one layer.
+ * 断言悬停轮廓光能到达帧缓冲，并且只覆盖一层。
  *
- * A custom shader has two failure modes that no type checker catches: the
- * injected GLSL does not compile (three logs to the console and the material
- * silently renders without it), or it compiles but the uniform never leaves
- * zero. Comparing the same camera with the cue off and on catches both, and the
- * per-piece bookkeeping catches a mask that lights the wrong pieces.
+ * 自定义着色器有两种类型检查器抓不到的失效方式：注入的 GLSL 无法编译
+ * （three 会在控制台打印日志，而材质会悄悄退化为不带该效果的渲染），或者
+ * 虽然编译成功但 uniform 始终为零。在同一相机下对比关闭与开启该提示的画面
+ * 可以同时捕获这两种情况，而逐块记录则能捕获把光照分配到错误块的遮罩。
  */
 export interface HighlightView {
   clearHighlight(): void;
@@ -373,8 +364,8 @@ export function checkHighlightVisible(
     return Uint8Array.from(pixels);
   };
 
-  // The fade is driven by the render loop, which is not running while a check
-  // holds the frame; step it directly so the result cannot depend on timing.
+  // 淡入淡出由渲染循环驱动，而检查占用帧期间渲染循环并未运行；
+  // 因此直接推进它，使结果不依赖时机。
   const settle = () => {
     for (let i = 0; i < 60; i++) view.update(0.05);
   };
@@ -413,26 +404,23 @@ export function checkHighlightVisible(
 
 export interface BakedAoCheck {
   ok: boolean;
-  /** Pixel count rendered with the baked field flattened to 1 (no occlusion). */
+  /** 将烘焙场拉平为 1（无遮蔽）后渲染时产生的暗化像素数。 */
   darkenedPixels: number;
-  /** Pixels that got lighter instead; an occlusion field can only darken. */
+  /** 反而变亮的像素数；遮蔽场只可能让画面变暗。 */
   brightenedPixels: number;
-  /** Largest darkening in 0..255. */
+  /** 0..255 范围内的最大压暗值。 */
   maxDarkening: number;
-  /** Body meshes in the scene that carry the `aBakeAo` attribute. */
+  /** 场景中带有 `aBakeAo` 属性的本体网格数量。 */
   bodies: number;
 }
 
 /**
- * Asserts that the baked ambient occlusion reaches the framebuffer and only
- * darkens.
+ * 断言烘焙的环境光遮蔽能到达帧缓冲，并且只会让画面变暗。
  *
- * The field is read in injected GLSL (`scene/bakeAo.ts`), so a typo in the
- * attribute name or an injection that silently fails to compile would leave
- * the picture identical — invisible to the type checker and to code review.
- * Rendering the same frame with every `aBakeAo` vertex flattened to 1 (no
- * occlusion) and diffing catches both, and the sign of the difference catches
- * an attribute that was written into the wrong channel of the lighting model.
+ * 该场在注入的 GLSL（`scene/bakeAo.ts`）中读取，因此属性名写错或注入代码
+ * 静默编译失败都会让画面毫无变化 —— 类型检查器和代码审查都看不出来。
+ * 将每个 `aBakeAo` 顶点拉平为 1（无遮蔽）后渲染同一帧并做差可以同时捕获这两种
+ * 情况，而差值的正负则能捕获被写入光照模型错误通道的属性。
  */
 export function checkBakedAo(
   renderer: THREE.WebGLRenderer,
@@ -485,7 +473,7 @@ export function checkBakedAo(
     }
 
     return {
-      // One 3x3 CubeView has 26 cubie bodies; a 4x4 has 56.
+      // 一个 3x3 的 CubeView 有 26 个块本体；4x4 有 56 个。
       ok: baked.length >= minBodies && darkenedPixels > 500 && brightenedPixels === 0,
       darkenedPixels,
       brightenedPixels,
@@ -509,14 +497,12 @@ export interface CompareSplitCheck {
 }
 
 /**
- * Renders the comparison split through the real post-processing pipeline and
- * asserts that both halves still show sticker-coloured pixels.
+ * 通过真正的后处理管线渲染对比分割画面，并断言左右两半仍然都有贴纸颜色的像素。
  *
- * The regression this guards against: three's shadow-map pass clears the GL
- * scissor test and restores the bound render target's own viewport when it
- * finishes. Drawing the two halves into the HDR target with renderer-level
- * viewport state alone therefore loses the first half whenever shadows are
- * refreshed, while the compare logic itself still reports both sides solved.
+ * 它防范的回归：three 的阴影贴图通道结束时，会清除 GL 裁剪测试并恢复当前绑定
+ * 渲染目标自身的视口。因此，如果只依赖渲染器级别的视口状态把两半画进 HDR
+ * 目标，那么每当阴影被刷新时，左半部分就会丢失，而对比逻辑本身仍会报告两侧
+ * 都已还原。
  */
 export function checkCompareSplit(
   renderer: THREE.WebGLRenderer,
@@ -576,35 +562,32 @@ export function checkCompareSplit(
 
 export interface PostFxCheck {
   ok: boolean;
-  /** Pixels bloom brightened and changed at all (vs bloom switched off). */
+  /** 相比关闭 bloom，被 bloom 提亮以及发生任何变化的像素数。 */
   bloomBrightened: number;
   bloomChanged: number;
-  /** Pixels AO darkened; an occlusion factor must never brighten. */
+  /** 被 AO 压暗的像素数；遮蔽因子绝不能让画面变亮。 */
   aoDarkened: number;
   aoBrightened: number;
   aoMaxDarkening: number;
-  /** Pixels FXAA changed along edges (vs FXAA switched off). */
+  /** 相比关闭 FXAA，边缘上发生变化的像素数。 */
   fxaaChanged: number;
-  /** Pixels the planar reflection changed / brightened on the desk. */
+  /** 平面反射在桌面上改变或提亮的像素数。 */
   reflectionChanged: number;
   reflectionBrightened: number;
-  /** Pixels with no opaque/translucent surface where the backdrop still differed when the desk was toggled. */
+  /** 在切换桌面时，没有任何不透明/半透明表面却仍随桌面变化而变化的背景像素数。 */
   backdropSeamPixels: number;
-  /** Pixels with no surface contribution that were checked for the backdrop seam. */
+  /** 被用于检查背景接缝的、没有任何表面贡献的像素数。 */
   backdropCleanPixels: number;
 }
 
 /**
- * Asserts that every post-processing pass reaches the framebuffer and has the
- * right sign.
+ * 断言每一个后处理通道都能到达帧缓冲，并且方向（正负号）正确。
  *
- * The post chain is injected GLSL and multi-pass plumbing: a silently failed
- * shader compile, a wrong texture binding, a missed render-target switch or an
- * AO texture that never gets uploaded all produce a valid-looking frame with
- * the effect missing. Rendering the same fixed camera through the real
- * `PostFx` pipeline with one toggle at a time and diffing the pixels catches
- * each of those. The fixed camera shows the cube over the desk, so bloom,
- * seam AO and the desk reflection all have something to act on.
+ * 后处理链由注入的 GLSL 和多通道管线组成：着色器静默编译失败、纹理绑定错误、
+ * 漏掉渲染目标切换，或者 AO 纹理从未上传，都会产生一帧看似正常但效果缺失的
+ * 画面。在同一个固定相机下，通过真正的 `PostFx` 管线每次只开启一个开关并
+ * 比较像素，就能捕获上述每一种情况。固定相机画面中是位于桌面上的魔方，
+ * 因此 bloom、接缝 AO 和桌面反射都有作用对象。
  */
 export function checkPostFx(
   renderer: THREE.WebGLRenderer,
@@ -679,9 +662,9 @@ export function checkPostFx(
       if (diff > 1.5) reflectionBrightened++;
     }
 
-    // Backdrop must stay byte-identical whether or not a fully faded part of
-    // the desk is drawn: the composite samples the backdrop itself instead of
-    // letting the desk's alpha = 0 depth write push those pixels through ACES.
+    // 无论是否绘制完全淡出的桌面部分，背景都必须保持逐字节一致：
+    // 合成时会直接采样背景本身，而不是让桌面 alpha = 0 的深度写入把那些像素
+    // 送进 ACES。
     let backdropCleanPixels = 0;
     let backdropSeamPixels = 0;
     if (desktop) {

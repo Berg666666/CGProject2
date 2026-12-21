@@ -1,4 +1,4 @@
-/** Small statistics helpers shared by the solver benchmark scripts. */
+/** 求解器基准测试脚本共用的小型统计辅助函数。 */
 
 export function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -19,7 +19,7 @@ export interface MoveBucket {
   count: number;
 }
 
-/** Fixed-width histogram over integer move counts, e.g. 280–299, 300–319, … */
+/** 对整数步数统计的固定宽度直方图，例如 280–299、300–319，…… */
 export function moveHistogram(values: number[], bucketSize: number): MoveBucket[] {
   if (values.length === 0) return [];
   const min = Math.min(...values);

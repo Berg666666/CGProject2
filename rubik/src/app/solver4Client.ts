@@ -1,8 +1,8 @@
 /**
- * Promise-based client for the 4x4 solver worker.
+ * 4x4 求解器 Worker 的基于 Promise 的客户端。
  *
- * The shared lifecycle lives in `SnapshotSolverClient`; this module adds the
- * 4x4 snapshot conversion and the OLL/PLL parity flags of the reply.
+ * 共享生命周期位于 `SnapshotSolverClient`；本模块加入 4x4 快照转换
+ * 以及回复中的 OLL/PLL 奇偶标志。
  */
 import type { Cube4State } from '../cube4/Cube4State.ts';
 import type { SnapshotMessage } from '../worker/protocol.ts';

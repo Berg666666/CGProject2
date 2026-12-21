@@ -1,10 +1,9 @@
 import { INVERSE_MOVE, type FastCube } from './fastCube.ts';
 
 /**
- * Iterative deepening over a move subset on the compact state.
+ * 在紧凑状态上，对一个转动子集进行迭代加深搜索。
  *
- * Returns the move indices of the shallowest solution found, leaving `start`
- * untouched. The goal is evaluated at every node.
+ * 返回找到的最浅解的转动索引，且不修改 `start`。每个节点都会评估一次目标。
  */
 export function searchFast(
   start: FastCube,
@@ -44,7 +43,7 @@ export function searchFast(
 
 export interface Macro {
   moves: number[];
-  /** Rotation of the whole U face, used to prune two U turns in a row. */
+  /** 整个 U 面的转动，用于剪掉连续两次 U 面转动。 */
   isAuf: boolean;
 }
 
@@ -54,11 +53,10 @@ export interface MacroSearchStats {
 }
 
 /**
- * Same idea one level up: depth-first search over whole algorithms.
+ * 同一思路再上一层：以整条公式为单位进行深度优先搜索。
  *
- * The last layer has only a few hundred reachable states, so searching over
- * "algorithm + alignment" pairs is both faster to write and easier to trust
- * than transcribing a case table.
+ * 顶层只有几百种可达状态，因此在“公式 + 对齐”的组合上搜索，比手抄情况表
+ * 写起来更快，也更值得信赖。
  */
 export function searchMacros(
   start: FastCube,

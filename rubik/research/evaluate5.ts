@@ -1,17 +1,15 @@
 /**
- * Benchmark harness for the 5x5 reduction solver.
+ * 五阶降阶求解器的基准测试框架。
  *
- * Reproducible from a fixed seed:
+ * 使用固定种子即可复现：
  *   npm run evaluate5 -- 100
  *   npm run evaluate5 -- 20 --seed 42
  *   npm run evaluate5 -- 100 --finish layer
- * Results are printed as a markdown summary and written to
- * research/out/evaluation5.json.
+ * 结果会打印为 Markdown 摘要，并写入 research/out/evaluation5.json。
  *
- * By default both 3x3 finishes are measured on the same scrambles: the
- * near-optimal Kociemba finish (`两阶段收尾`) and the human-style layer method
- * (`层先收尾`). The centres and wing stages are identical; only the final
- * stage differs.
+ * 默认会在同一批打乱上同时测量两种三阶收尾方式：接近最优的 Kociemba
+ * 收尾（`两阶段收尾`）和人类风格的层先法（`层先收尾`）。中心块和棱块阶段完全相同，
+ * 只有最后一个阶段不同。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';
@@ -159,8 +157,7 @@ writeFileSync(
 );
 console.log('\n已写入 research/out/evaluation5.json');
 
-// Regression ceilings for the reduction solver; deterministic move counts for
-// the default seed sit comfortably below them.
+// 降阶求解器的回归上限；对默认种子而言，确定性的步数会舒适地低于这些上限。
 const BOUNDS: Record<Finish5, { mean: number; worst: number }> = {
   kociemba: { mean: 380, worst: 480 },
   layer: { mean: 500, worst: 620 },

@@ -34,8 +34,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  /* Layer turning and orbiting are pointer gestures; the browser must not also
-     pan or pinch-zoom the page while a finger drags across the cube. */
+  /* 转层和环绕观察都是指针手势；手指在魔方上拖动时，浏览器不能同时
+     平移或双指缩放页面。 */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -59,8 +59,8 @@ html.is-ready .hud {
   opacity: 1;
 }
 
-/* Mode switch: fade the old page out before navigating, so the reload does
-   not snap between two differently populated shells. */
+/* 模式切换：跳转前先让旧页面淡出，避免重新加载时在两个内容不同的
+   界面外壳之间突兀跳变。 */
 html.is-leaving body {
   pointer-events: none;
 }
@@ -71,7 +71,7 @@ html.is-leaving .hud {
   transition: opacity 0.17s ease;
 }
 
-/* ---------- top bar ---------- */
+/* ---------- 顶部栏 ---------- */
 
 .hud--top {
   top: 26px;
@@ -144,7 +144,7 @@ html.is-leaving .hud {
   border-color: rgba(111, 155, 255, 0.4);
 }
 
-/* ---------- frame stats ---------- */
+/* ---------- 帧率统计 ---------- */
 
 .hud--stats {
   top: 84px;
@@ -161,16 +161,16 @@ html.is-leaving .hud {
   white-space: nowrap;
 }
 
-/* An empty pill would flash before the first report window closes. */
+/* 空的胶囊标签在首个统计窗口结束前会闪烁一下，因此隐藏。 */
 .hud--stats:empty {
   display: none;
 }
 
-/* ---------- help card ---------- */
+/* ---------- 帮助卡片 ---------- */
 
 .hud--help {
-  /* Anchored between the top bar and the tools card so a long shortcut list
-     can never overlap either of them, at any window height. */
+  /* 锚定在顶部栏与工具卡片之间，这样无论窗口多高，较长的快捷键列表
+     都不会与两者重叠。 */
   top: 92px;
   right: 30px;
   width: 216px;
@@ -184,8 +184,8 @@ html.is-leaving .hud {
   backdrop-filter: blur(18px);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
   scrollbar-width: thin;
-  /* The card scrolls, so it has to accept the pointer itself; it is drawn on
-     top of the canvas anyway. */
+  /* 卡片可以滚动，因此必须自身接收指针事件；
+     它反正绘制在画布上层。 */
   pointer-events: auto;
 }
 
@@ -225,7 +225,7 @@ body.is-help-hidden .hud--help {
   text-align: right;
 }
 
-/* ---------- tools card ---------- */
+/* ---------- 工具卡片 ---------- */
 
 .hud--tools {
   right: 30px;
@@ -275,7 +275,7 @@ body.is-help-hidden .hud--help {
   font-size: 12px;
 }
 
-/* ---------- bottom dock ---------- */
+/* ---------- 底部操作栏 ---------- */
 
 .hud--bottom {
   left: 0;
@@ -314,7 +314,7 @@ body.is-help-hidden .hud--help {
   background: rgba(111, 155, 255, 0.18);
 }
 
-/* ---------- solution strip ---------- */
+/* ---------- 解法步骤条 ---------- */
 
 .plan {
   display: flex;
@@ -326,7 +326,7 @@ body.is-help-hidden .hud--help {
   border: 1px solid var(--line);
   background: rgba(10, 14, 21, 0.55);
   backdrop-filter: blur(14px);
-  /* The HUD layer ignores pointer events; the strip needs them for seeking. */
+  /* HUD 层忽略指针事件；步骤条需要接收它们以实现点击定位。 */
   pointer-events: auto;
 }
 
@@ -425,8 +425,8 @@ body.is-help-hidden .hud--help {
   color: #fff;
 }
 
-/* Chips are keyboard-focusable (role=button); the ring has to survive the
-   current-chip background, which is brighter than the page. */
+/* 步骤标签可通过键盘聚焦（role=button）；焦点环必须在当前步骤标签的背景上
+   依然清晰可见，因为该背景比页面更亮。 */
 .plan span:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -460,7 +460,7 @@ body.is-comparing #btn-compare-finish {
   display: inline-flex;
 }
 
-/* ---------- comparison overlay ---------- */
+/* ---------- 对比浮层 ---------- */
 
 .compare {
   position: fixed;
@@ -553,9 +553,9 @@ body.is-comparing .plan {
   display: none;
 }
 
-/* While a comparison owns the screen, the main cube is hidden and every
-   command that would rebuild it is a no-op. Dim them so the dead click is
-   visible instead of a control that appears to do nothing. */
+/* 对比模式占据屏幕期间，主魔方被隐藏，所有会重建它的命令都成为无操作。
+   将其变暗，让用户能看出这些点击已失效，
+   而不是面对看似毫无反应的控件。 */
 body.is-comparing #btn-solve,
 body.is-comparing #btn-scramble,
 body.is-comparing #btn-reset,
@@ -687,7 +687,7 @@ button kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- state import dialog ---------- */
+/* ---------- 状态导入对话框 ---------- */
 
 .state-dialog {
   width: min(520px, calc(100vw - 32px));
@@ -760,7 +760,7 @@ button kbd {
   gap: 8px;
 }
 
-/* ---------- responsive ---------- */
+/* ---------- 响应式布局 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   #stage,
@@ -782,8 +782,8 @@ button kbd {
 }
 
 @media (max-width: 900px) {
-  /* The shortcut card has no room beside the cube on small screens, so it is
-     collapsed by default but can still be opened with `?`. */
+  /* 小屏幕上快捷键卡片在魔方旁边没有空间，因此默认收起，
+     但仍可通过 `?` 打开。 */
   .hud--help {
     display: none;
   }
@@ -798,19 +798,19 @@ button kbd {
     z-index: 4;
   }
 
-  /* The dock and the move strip stack up from the bottom edge, so the tools
-     card moves under the header instead: anchored at `bottom` it landed on
-     top of the recent-move chips on a phone-width viewport. It starts below the
-     frame-stats pill so the two never overlap. */
+  /* 底部操作栏和步骤条从底边向上堆叠，因此工具卡片改为移到页眉下方：
+     若仍锚定在 `bottom`，在手机宽度的视口中它会盖住最近转动标签。
+     它从帧率统计胶囊下方开始，
+     确保两者从不重叠。 */
   .hud--tools {
     top: 104px;
     right: 18px;
     bottom: auto;
   }
 
-  /* With the tools card moved under the header it would sit on top of the
-     right comparison header; hide it while comparing (its controls are
-     disabled then anyway). */
+  /* 工具卡片移到页眉下方后，会盖住右侧的对比标题栏；
+     因此在对比时将其隐藏
+     （此时它的控件本来也已被禁用）。 */
   body.is-comparing .hud--tools {
     display: none;
   }
@@ -836,10 +836,10 @@ button kbd {
 }
 
 @media (max-width: 600px) {
-  /* The brand, mode switch and status no longer fit on one row: brand and
-     status share the first row, the mode switch takes the full second row.
-     Without this the status pill was pushed off-screen and the brand's
-     subtitle overlapped the stats pill. */
+  /* 品牌标识、模式切换和状态在一行里放不下：
+     品牌与状态共用第一行，模式切换独占第二行。
+     若不这样处理，状态胶囊会被挤出屏幕，
+     品牌副标题也会与统计胶囊重叠。 */
   .hud--top {
     top: 12px;
     left: 12px;
@@ -947,7 +947,7 @@ button kbd {
   }
 }
 
-/* ---------- 3x3 / 4x4 mode switch ---------- */
+/* ---------- 3x3 / 4x4 模式切换 ---------- */
 
 .mode-switch {
   display: flex;
@@ -994,8 +994,8 @@ html[data-size="3"] .layer-mode {
   display: none;
 }
 
-/* Declared after the responsive rules so an opened shortcut card never stays
-   on top of the comparison overlay on a small screen. */
+/* 声明在响应式规则之后，这样在小屏幕上已打开的快捷键卡片
+   不会一直盖在对比浮层上面。 */
 body.is-comparing .hud--help {
   display: none;
 }

@@ -1,9 +1,8 @@
 /**
- * Two-phase IDA*.
+ * 两阶段 IDA*。
  *
- * Phase 1 drives the cube into G1 = <U, D, R2, L2, F2, B2>; phase 2 finishes
- * inside that subgroup. Both phases are depth-first searches with pruning
- * tables as a perfect lower bound.
+ * Phase 1 把魔方驱动进 G1 = <U, D, R2, L2, F2, B2>；Phase 2 在该子群内完成
+ * 还原。两个阶段都是深度优先搜索，并以剪枝表作为精确下界。
  */
 import { INVERSE_MOVE, type FastCube } from '../fastCube.ts';
 import {
@@ -26,22 +25,21 @@ import {
 import type { PruningTables } from './pruning.ts';
 
 export interface SearchLimits {
-  /** Stop as soon as a solution this short is found. */
+  /** 一旦找到长度不超过该值的解就立即停止。 */
   targetLength: number;
-  /** Hard cap on explored nodes, so a pathological state cannot hang the tab. */
+  /** 探索节点的硬性上限，避免病态状态卡死标签页。 */
   maxNodes: number;
-  /** Deepest phase-1 path considered; the true diameter is at most 12. */
+  /** 考虑的第 1 阶段路径最大深度；实际直径不超过 12。 */
   maxPhase1Depth: number;
-  /** Wall-clock budget in milliseconds; the best result so far is returned. */
+  /** 以毫秒计的墙钟时间预算；超时后返回目前最好的结果。 */
   maxMs: number;
   /**
-   * Give phase 2 the whole 18-move budget instead of `targetLength - depth`.
+   * 让第 2 阶段拥有完整的 18 步预算，而不是只使用 `targetLength - depth`。
    *
-   * The default (false) is what makes the search *target driven*: a phase-1
-   * leaf is only expanded when a tail short enough to fit `targetLength` could
-   * still exist, so the search cannot "waste" its first hit on a long tail and
-   * then fail to improve on it. Pass true for a fallback pass that accepts any
-   * solution at all, which is what a state without a ≤target answer needs.
+   * 默认值（false）正是搜索*以目标为导向*的原因：只有当剩余步骤有望短到满足
+   * `targetLength` 时，才会展开第 1 阶段的叶节点，因此搜索不会把第一次命中
+   * “浪费”在很长的尾部上，随后又无法改进它。需要接受任意解的兜底轮次可传入
+   * true，这正是无法得到 ≤target 的解的状态所需要的。
    */
   acceptAboveTarget?: boolean;
 }
@@ -54,27 +52,26 @@ export const DEFAULT_LIMITS: SearchLimits = {
 };
 
 export interface RawSolution {
-  /** Global move indices, already merged where two turns of one face met. */
+  /** 全局转动索引，同一面的两次连续转动已经合并。 */
   moves: number[];
-  /** How many of `moves` come from phase 1, for annotating the replay. */
+  /** `moves` 中有多少步来自第 1 阶段，用于标注回放。 */
   split: number;
   phase1: number;
   phase2: number;
   nodes: number;
   elapsedMs: number;
-  /** True when the node budget stopped the search before exhausting it. */
+  /** 当节点预算在搜索穷尽前将其中止时为 true。 */
   truncated: boolean;
-  /** True when a fallback pass had to accept a solution above the target. */
+  /** 当兜底轮次不得不接受超过目标的解时为 true。 */
   fallback?: boolean;
 }
 
 /**
- * Merges consecutive turns of the same face and reports how many of the
- * resulting moves came from the first `split` inputs.
+ * 合并同一面的连续转动，并报告结果中有多少步来自前 `split` 个输入。
  *
- * The two-phase search concatenates a phase-1 path with a phase-2 path; when
- * the last move of one and the first move of the other share a face they merge,
- * so the reported boundary is exact only after this function has run.
+ * 两阶段搜索会把第 1 阶段路径和第 2 阶段路径拼接起来；当一方的最后一步与
+ * 另一方的第一步作用于同一面时它们会合并，因此只有运行本函数后，报告的
+ * 边界才是准确的。
  */
 export function simplifyWithSplit(
   moves: readonly number[],
@@ -126,8 +123,8 @@ export function searchTwoPhase(
   let slice = encodeSlice(work.ep);
 
   const path1: number[] = [];
-  // Held in an object so TypeScript does not narrow it to `null` at the use
-  // site: the assignment happens inside a nested closure.
+  // 放进对象中保存，避免 TypeScript 在使用处把它收窄为 `null`：
+  // 赋值发生在嵌套闭包内。
   const found: { best: { p1: number[]; p2: number[] } | null } = { best: null };
   let bestLength = Infinity;
   let nodes = 0;
@@ -209,18 +206,18 @@ export function searchTwoPhase(
   };
 
   /**
-   * Enumerates phase-1 paths of exactly `maxDepth` moves, so each outer
-   * iteration covers one length and the shortest total is found first.
+   * 枚举长度恰好为 `maxDepth` 步的第 1 阶段路径，使每次外层迭代覆盖一种长度，
+   * 并优先找到最短的总解。
    */
   const phase1 = (depth: number, maxDepth: number, lastFace: number): void => {
     if (done || truncated) return;
 
     if (depth === maxDepth) {
       if (twist === 0 && flip === 0 && slice === SLICE_SOLVED) {
-        // Strict mode trades phase-2 breadth for target awareness: a tail
-        // longer than `targetLength - depth` could never beat the target, so
-        // spending nodes on it only delays the search. Once a solution is in
-        // hand, `bestLength - 1` keeps every later leaf strictly improving.
+        // 严格模式牺牲第 2 阶段的搜索广度来换取目标感知：比
+        // `targetLength - depth` 更长的尾部绝不可能优于目标，在它上面
+        // 耗费节点只会拖慢搜索。一旦已有解，`bestLength - 1` 会保证
+        // 之后每个叶节点都只能严格改进。
         const room =
           bestLength === Infinity
             ? (limits.acceptAboveTarget ? 18 : limits.targetLength - depth)

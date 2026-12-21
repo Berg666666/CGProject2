@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-/** Orbit centre. Kept slightly below the cube so the model clears the dock. */
+/** 轨道中心。略低于立方体，使模型不会被底部工具栏遮挡。 */
 export const ORBIT_TARGET = new THREE.Vector3(0, -0.42, 0);
 
 const CAMERA_FOV = 40;
@@ -10,10 +10,10 @@ const BASE_OFFSET = BASE_POSITION.clone().sub(ORBIT_TARGET);
 const BASE_DISTANCE = BASE_OFFSET.length();
 const BASE_DIRECTION = BASE_OFFSET.clone().normalize();
 
-/** Half-width of world space that has to stay visible around the cube. */
+/** 立方体周围必须保持可见的世界空间半宽。 */
 const FIT_HALF_WIDTH = 2.35;
 
-/** Distance that keeps the cube inside a narrow portrait viewport. */
+/** 使立方体保持在窄竖屏视口内的相机距离。 */
 export function framingDistance(aspect: number): number {
   const tanHalfV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
   return FIT_HALF_WIDTH / (tanHalfV * Math.max(aspect, 0.05));
@@ -27,21 +27,19 @@ export function createCamera(aspect: number): THREE.PerspectiveCamera {
 }
 
 /**
- * Largest distance OrbitControls may reach.
+ * OrbitControls 可达到的最大距离。
  *
- * Usually the plain 18-unit limit, but on very narrow viewports the distance
- * needed to frame the cube horizontally exceeds it; clamping there would clip
- * the cube no matter what `ensureCameraFits` does, so the limit follows the
- * framing requirement instead of fighting it.
+ * 通常是固定的 18 单位上限，但在极窄视口下，水平方向框住立方体所需的距离会
+ * 超过它；若强行钳制，无论 `ensureCameraFits` 怎么做立方体都会被裁剪，因此
+ * 该上限改为跟随取景需求，而不是与之对抗。
  */
 export function maxOrbitDistance(aspect: number): number {
   return Math.max(18, framingDistance(aspect));
 }
 
 /**
- * Pulls the camera back if the viewport became too narrow to frame the cube
- * horizontally. Never zooms in, so the user's current distance is preserved
- * unless it would clip the model.
+ * 如果视口变得过窄、无法水平框住立方体，则将相机后拉。绝不会拉近，因此除非
+ * 会裁剪模型，否则保留用户当前的距离。
  */
 export function ensureCameraFits(camera: THREE.PerspectiveCamera, aspect: number): void {
   const offset = camera.position.clone().sub(ORBIT_TARGET);
@@ -51,7 +49,7 @@ export function ensureCameraFits(camera: THREE.PerspectiveCamera, aspect: number
   camera.position.copy(ORBIT_TARGET).addScaledVector(offset.normalize(), needed);
 }
 
-/** Distances from the orbit centre for the preset views. */
+/** 预设视角相对轨道中心的偏移距离。 */
 export const VIEW_PRESETS: Record<string, { label: string; offset: [number, number, number] }> = {
   iso: { label: '等轴', offset: [5.0, 4.67, 6.35] },
   front: { label: '正面', offset: [0.35, 0.95, 8.55] },
@@ -59,9 +57,8 @@ export const VIEW_PRESETS: Record<string, { label: string; offset: [number, numb
 };
 
 /**
- * Smoothly moves the camera to a preset. OrbitControls keeps ownership of the
- * camera during the tween (it recomputes from the current position), so the
- * position has to be written every frame rather than handed over.
+ * 平滑地将相机移动到预设位置。补间期间 OrbitControls 仍掌控相机（它会从当前
+ * 位置重新计算），因此每帧都需要直接写入位置，而不是把控制权交出去。
  */
 export class CameraTween {
   private from = new THREE.Vector3();
@@ -97,9 +94,8 @@ export class CameraTween {
   }
 
   /**
-   * Stops the tween. By default it snaps to the destination (something else is
-   * taking over, e.g. a compare-mode widen); pass `snap = false` when the user
-   * interrupts the move themselves, so their drag starts from the current view.
+   * 停止补间。默认直接跳到目标位置（此时有别的逻辑接管，例如对比模式下的拉远）；
+   * 当用户自己打断移动时传入 `snap = false`，这样他们的拖拽会从当前视角开始。
    */
   cancel(camera: THREE.PerspectiveCamera, snap = true): void {
     if (snap && this.active) camera.position.copy(this.to);
@@ -120,27 +116,25 @@ export function createControls(camera: THREE.PerspectiveCamera, element: HTMLEle
   controls.rotateSpeed = 0.85;
   controls.zoomSpeed = 0.8;
   controls.minDistance = 5;
-  // Wide enough for portrait framing (320 px wide) and compare-mode zoom-out,
-  // and raised further when an ultra-narrow viewport needs more distance.
+  // 足以满足竖屏取景（320 px 宽）和对比模式拉远；当极窄视口需要更远距离时会
+  // 进一步提高。
   controls.maxDistance = maxOrbitDistance(camera.aspect);
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI - 0.18;
 
-  // The left button belongs to the cube: dragging a sticker turns a layer. The
-  // view is orbited with the right button instead, so the two gestures never
-  // compete for the same input.
+  // 左键留给立方体：拖拽贴纸会转动一层。视角改用右键旋转，这样两种手势永远
+  // 不会争抢同一输入。
   controls.mouseButtons = {
     LEFT: null,
     MIDDLE: THREE.MOUSE.DOLLY,
     RIGHT: THREE.MOUSE.ROTATE,
   };
 
-  // OrbitControls already suppresses the context menu while it is enabled, but
-  // it disables itself during a layer drag; keep the menu suppressed anyway.
+  // OrbitControls 启用时本就会屏蔽右键菜单，但它在层拖拽期间会禁用自身；
+  // 因此无论如何都保持菜单屏蔽。
   element.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // Bias the orbit centre below the cube so the model sits above the dock
-  // instead of hiding behind it.
+  // 将轨道中心偏置到立方体下方，使模型位于底部工具栏上方，而不是藏在它后面。
   controls.target.copy(ORBIT_TARGET);
   controls.update();
 

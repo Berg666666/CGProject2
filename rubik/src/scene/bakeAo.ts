@@ -1,28 +1,24 @@
 /**
- * three.js side of the baked ambient occlusion (see `cube/aoField.ts`).
+ * 烘焙环境光遮蔽在 three.js 一侧的实现（参见 `cube/aoField.ts`）。
  *
- * The AO field is sampled once per cubie vertex at startup (three canonical
- * pieces, memoised, ~0.2 s) and stored as the `aBakeAo` vertex attribute on a
- * per-cubie clone of the body geometry. The body material then scales three's
- * indirect lighting terms by that attribute in the same place three applies an
- * aoMap — so the grooves between cubies lose their environment reflection while
- * direct light and the shadow map are untouched.
+ * AO 场在启动时按每个小块顶点采样一次（三种标准小块，带记忆化，约 0.2 秒），
+ * 并作为 `aBakeAo` 顶点属性存储在按小块克隆的本体几何体上。随后本体材质在
+ * three 应用 aoMap 的同一位置使用该属性来缩放间接光照项——这样一来，小块之间
+ * 的缝隙会丢失环境反射，而直接光和阴影贴图不受影响。
  *
- * Only cubie bodies carry the attribute: stickers sit 0.04 above the body top,
- * above the neighbouring cubies, so their baked AO is 1.0 everywhere (asserted
- * in `research/verify.ts`).
+ * 只有小块本体携带该属性：贴纸位于本体顶部上方 0.04 处，高于相邻小块，
+ * 因此它们的烘焙 AO 处处为 1.0（`research/verify.ts` 中对此有断言）。
  */
 import * as THREE from 'three';
 import { aoAt } from '../cube/aoField.ts';
 import type { Vec3 } from '../cube/math.ts';
 
-/** Vertex attribute name, referenced by the injected GLSL below. */
+/** 顶点属性名称，下方注入的 GLSL 会引用它。 */
 const AO_ATTRIBUTE = 'aBakeAo';
 
 /**
- * Clones `base` and adds the baked AO of a piece sitting at `home` as a
- * per-vertex attribute. The geometry positions are in the piece's own frame,
- * which is exactly what `aoAt` expects.
+ * 克隆 `base`，并将位于 `home` 处小块的烘焙 AO 作为逐顶点属性添加进去。
+ * 几何体坐标位于小块自身的坐标系中，这正是 `aoAt` 所期望的。
  */
 export function withBakedAo(
   base: THREE.BufferGeometry,
@@ -45,7 +41,7 @@ export function withBakedAo(
   return geometry;
 }
 
-/** Material callback: forwards the attribute to the fragment stage and scales indirect light. */
+/** 材质回调：将属性传递到片元阶段并缩放间接光。 */
 export function injectBakedAo(shader: { vertexShader: string; fragmentShader: string }): void {
   shader.vertexShader = shader.vertexShader
     .replace(

@@ -1,15 +1,15 @@
 /**
- * Logical state of an N x N cube (N >= 4).
+ * N x N 魔方的逻辑状态（N >= 4）。
  *
- * Coordinates are integer grid steps with pitch 2: every cubie centre sits at
- * one of {-(N-1), -(N-3), ..., N-1}^3, and only pieces on the outer shell are
- * kept. Orientations are integer 3x3 signed permutation matrices, exactly like
- * the 3x3 and 4x4 models, so a turn is a matrix multiply and never accumulates
- * floating point drift.
+ * 坐标采用步距为 2 的整数网格：
+ * 每个小块中心位于 {-(N-1), -(N-3), ..., N-1}^3 之一，
+ * 并且只保留外壳上的块。朝向用 3x3 整数带符号置换矩阵表示，
+ * 与 3x3 和 4x4 模型完全一致，因此一次转动就是一次矩阵乘法，
+ * 绝不会累积浮点漂移。
  *
- * Moves follow the 4x4 notation: outer `R`, adjacent inner slice `2R` (depth 2)
- * and wide `Rw` (outer + depth 2). On 5x5 the face centres stay fixed because
- * no allowed slice passes through the middle layer.
+ * 转动记号沿用 4x4 记法：外层 `R`、相邻内层 `2R`（深度 2）
+ * 以及宽层 `Rw`（外层 + 深度 2）。5x5 中面心保持固定，因为
+ * 没有任何允许的层会经过中间层。
  */
 import {
   FACES,
@@ -28,22 +28,22 @@ import {
   type Vec3,
 } from '../cube/math.ts';
 
-/** Slice selector: outer layer, adjacent inner slice (depth 2), or both. */
+/** 层选择器：外层、相邻内层（深度 2），或两者同时转动。 */
 export type SliceN = 'outer' | 'inner' | 'wide';
 
-/** A move, always clockwise as seen from outside `face`. */
+/** 一次转动，从 `face` 外侧看始终为顺时针。 */
 export interface MoveN {
   face: Face;
   slice: SliceN;
   turns: 1 | 2 | 3;
 }
 
-/** Low-level slice rotation used by the animator. */
+/** 动画器使用的底层单层旋转。 */
 export interface TurnN {
   axis: 0 | 1 | 2;
-  /** Which side of the axis the face lies on: +1 for U/R/F, -1 for D/L/B. */
+  /** 该面位于坐标轴的哪一侧：U/R/F 为 +1，D/L/B 为 -1。 */
   side: 1 | -1;
-  /** Coordinate values of the turned layers, e.g. [4] or [4, 2]. */
+  /** 被转动层的坐标值，例如 [4] 或 [4, 2]。 */
   layers: readonly number[];
   turns: number;
 }
@@ -54,7 +54,7 @@ export interface CubieStateN {
   rot: Mat3;
 }
 
-/** Axis and side of each face; the same mapping the 3x3 model uses. */
+/** 每个面的轴与侧；与 3x3 模型使用的映射相同。 */
 export const FACE_AXIS_N: Record<Face, { axis: 0 | 1 | 2; side: 1 | -1 }> = {
   U: { axis: 1, side: 1 },
   D: { axis: 1, side: -1 },
@@ -143,7 +143,7 @@ export function parseMovesN(text: string): MoveN[] {
   return tokens.map(parseMoveN);
 }
 
-/** The sticker normals of a cubie in its home slot. */
+/** 小块在初始槽位中的各贴纸法线。 */
 export function homeNormalsN(home: Vec3, n: number): Vec3[] {
   const max = n - 1;
   return STICKER_NORMALS.filter(
@@ -151,7 +151,7 @@ export function homeNormalsN(home: Vec3, n: number): Vec3[] {
   );
 }
 
-/** Unfolded face layout: top-left facelet origin and the right/down axes. */
+/** 展开后的面布局：左上角面片原点以及向右、向下的轴。 */
 export function faceLayoutN(n: number): Record<Face, { origin: Vec3; u: Vec3; v: Vec3 }> {
   const m = maxCoordOf(n);
   return {
@@ -231,7 +231,7 @@ export class CubeNState {
     }
   }
 
-  /** Facelet string (6 x n^2, URFDLB). */
+  /** 面片字符串（6 x n^2，顺序 URFDLB）。 */
   toFacelets(): string {
     const facelets: string[] = new Array(6 * this.n * this.n).fill('?');
 

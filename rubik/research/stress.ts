@@ -1,16 +1,15 @@
 /**
- * Deep-scramble stress test.
+ * 深度打乱压测。
  *
- * The evaluation script samples the distribution a scramble generator actually
- * produces (20 moves). This one does the opposite: it throws long, awkward
- * sequences at both solvers — 200 moves revisits the same pieces many times —
- * and asserts that every answer really solves the cube.
+ * 评测脚本采样的是打乱生成器实际产生的分布（20 步）。这个脚本则相反：
+ * 它把又长又难缠的序列丢给两个求解器 —— 200 步会让同一批块被反复访问多次 ——
+ * 并断言每一个答案都确实能把魔方还原。
  *
- *   npm run stress                          # 300 scrambles of 200 moves
- *   npm run stress -- 60 --length 500        # fewer, deeper
- *   npm run stress -- 60 --seed 42           # another reproducible sample
+ *   npm run stress                          # 300 个 200 步打乱
+ *   npm run stress -- 60 --length 500        # 数量更少、打乱更深
+ *   npm run stress -- 60 --seed 42           # 另一组可复现的样本
  *
- * Exit code is the result: 0 = every answer replayed to a solved cube.
+ * 退出码即结果：0 表示每个答案回放后都能还原魔方。
  */
 import { CubeState, formatMoves } from '../src/cube/CubeState.ts';
 import { solveLayerByLayer } from '../src/solver/beginner.ts';

@@ -1,10 +1,9 @@
 /**
- * Coordinates for the two-phase algorithm.
+ * 两阶段算法的坐标。
  *
- * A cube is compressed into six integers. Phase 1 needs only the first three
- * (orientation of corners and edges, plus which slots the middle-slice edges
- * occupy); phase 2 works entirely inside the subgroup
- * G1 = <U, D, R2, L2, F2, B2> and needs the other three.
+ * 魔方被压缩为六个整数。Phase 1 只需要前三个（角块和棱块的朝向，以及中层棱块
+ * 占据哪些槽位）；Phase 2 完全在子群
+ * G1 = <U, D, R2, L2, F2, B2> 内工作，需要另外三个。
  */
 import { FastCube, moveTables } from '../fastCube.ts';
 
@@ -19,22 +18,22 @@ export const N_MOVES = 18;
 export const N_MOVES_P2 = 10;
 
 /**
- * Move indices that stay inside G1: U, U2, U', D, D2, D', R2, L2, F2, B2.
- * `moveIndex()` in fastCube.ts orders moves face-major, matching this.
+ * 停留在 G1 内的转动索引：U, U2, U', D, D2, D', R2, L2, F2, B2。
+ * fastCube.ts 中的 `moveIndex()` 按面优先的顺序排列转动，与此一致。
  */
 export const PHASE2_MOVES = [0, 1, 2, 9, 10, 11, 4, 13, 7, 16] as const;
 
-/** Axis of each face in FACES order (U R F D L B): y, x, z, y, x, z. */
+/** 各面在 FACES 顺序（U R F D L B）下的轴：y, x, z, y, x, z。 */
 export const FACE_AXIS_OF = [0, 1, 2, 0, 1, 2] as const;
 
-/** Face index of a move. */
+/** 转动的面索引。 */
 export function moveFace(move: number): number {
   return (move / 3) | 0;
 }
 
 /**
- * Skips redundant sequences: two turns of one face, and both orders of a pair
- * of turns on the same axis (U D and D U would be the same two moves).
+ * 跳过冗余序列：同一面的两次转动，以及同一轴上两种转动顺序中的后一种
+ * （U D 和 D U 会是相同的两步）。
  */
 export function moveAllowed(move: number, lastFace: number): boolean {
   if (lastFace < 0) return true;
@@ -53,9 +52,9 @@ for (let n = 0; n <= 12; n++) {
 
 const FACTORIAL = [1, 1, 2, 6, 24, 120, 720, 5040, 40320];
 
-// ---------------------------------------------------------------- twist / flip
+// ---------------------------------------------------------------- twist / flip（扭转 / 翻转）
 
-/** `co[0..6]` in base 3; the eighth corner twist is fixed by the other seven. */
+/** 以三进制编码的 `co[0..6]`；第八个角块的扭转由其余七个唯一确定。 */
 export function encodeTwist(co: ArrayLike<number>): number {
   let value = 0;
   for (let i = 6; i >= 0; i--) value = value * 3 + co[i];
@@ -74,7 +73,7 @@ export function decodeTwist(twist: number, out: Uint8Array): void {
   out[7] = (3 - (sum % 3)) % 3;
 }
 
-/** `eo[0..10]` in base 2. */
+/** 以二进制编码的 `eo[0..10]`。 */
 export function encodeFlip(eo: ArrayLike<number>): number {
   let value = 0;
   for (let i = 10; i >= 0; i--) value = (value << 1) | eo[i];
@@ -93,9 +92,9 @@ export function decodeFlip(flip: number, out: Uint8Array): void {
   out[11] = sum & 1;
 }
 
-// -------------------------------------------------------------------- slice
+// -------------------------------------------------------------------- slice（中层）
 
-/** Combinadic rank of the four slots holding middle-slice edges. */
+/** 容纳中层棱块的四个槽位的组合数排名（Combinadic rank）。 */
 export function encodeSlicePositions(positions: readonly number[]): number {
   const sorted = [...positions].sort((a, b) => a - b);
   return (
@@ -113,7 +112,7 @@ export function decodeSlicePositions(slice: number, out: number[]): void {
   }
 }
 
-/** Which slots hold a middle-slice edge (pieces 8..11). */
+/** 哪些槽位放有中层棱块（编号 8..11 的块）。 */
 export function slicePositionsOf(ep: ArrayLike<number>): number[] {
   const positions: number[] = [];
   for (let slot = 0; slot < 12; slot++) {
@@ -126,10 +125,10 @@ export function encodeSlice(ep: ArrayLike<number>): number {
   return encodeSlicePositions(slicePositionsOf(ep));
 }
 
-/** Solved slice coordinate: the four slice edges on their own slots. */
+/** 已复原的 slice 坐标：四个中层棱块都在各自的槽位上。 */
 export const SLICE_SOLVED = encodeSlicePositions([8, 9, 10, 11]);
 
-// ------------------------------------------------------------- permutations
+// ------------------------------------------------------------- 置换
 
 export function permRank(perm: ArrayLike<number>, size: number): number {
   let rank = 0;
@@ -155,12 +154,12 @@ export function permUnrank(rank: number, size: number, out: Uint8Array): void {
   }
 }
 
-/** Permutation of the four slice edges among the four slice slots. */
+/** 四个中层棱块在四个中层槽位之间的置换。 */
 export function slicePermRank(ep: ArrayLike<number>): number {
   return permRank([ep[8] - 8, ep[9] - 8, ep[10] - 8, ep[11] - 8], 4);
 }
 
-// --------------------------------------------------------------- move tables
+// --------------------------------------------------------------- 转动表
 
 export interface CoordTables {
   twist: Uint16Array; // N_TWIST * 18
@@ -191,8 +190,7 @@ export function buildCoordTables(): CoordTables {
   const perm = new Uint8Array(8);
   const permOut = new Uint8Array(8);
 
-  // Twist: the update only reads corner orientations, so a canonical
-  // reconstruction is enough to derive the transition.
+  // 扭转：状态转移只读取角块朝向，因此构造一个规范表示就足以推导转移。
   for (let t = 0; t < N_TWIST; t++) {
     decodeTwist(t, co);
     for (let m = 0; m < N_MOVES; m++) {
@@ -238,7 +236,7 @@ export function buildCoordTables(): CoordTables {
     }
   }
 
-  // Phase-2 permutation coordinates only ever move with G1 moves.
+  // 第 2 阶段的置换坐标只会被 G1 中的转动改变。
   for (let p = 0; p < N_CORNER_PERM; p++) {
     permUnrank(p, 8, perm);
     for (let i = 0; i < N_MOVES_P2; i++) {
@@ -272,7 +270,7 @@ export function buildCoordTables(): CoordTables {
   return coordTables;
 }
 
-/** All six coordinates of a state. Only the first three are valid outside G1. */
+/** 一个状态的全部六个坐标。在 G1 之外只有前三个有效。 */
 export interface Coords {
   twist: number;
   flip: number;

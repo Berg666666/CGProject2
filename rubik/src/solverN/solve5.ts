@@ -1,9 +1,8 @@
 /**
- * Complete 5x5 solver: centres (T then X) → wing pairing → 3x3 Kociemba finish.
+ * 完整的 5x5 求解器：中心块（先 T 后 X）→ 翼棱配对 → 3x3 Kociemba 收尾。
  *
- * 5x5 is an odd cube with fixed face centres and midges, so the reduced 3x3
- * state formed by corners, midges and face centres is always legal; no OLL/PLL
- * parity repair is needed.
+ * 5x5 是奇数阶魔方，具有固定的面中心和棱中棱；因此由角块、中棱（midge）
+ * 和面中心构成的降阶 3x3 状态总是合法的，不需要 OLL/PLL 奇偶修正。
  */
 import { Cube5State, type Move5 as MoveN } from '../cubeN/Cube5State.ts';
 import { FACES } from '../cube/CubeState.ts';
@@ -20,7 +19,7 @@ export interface Stage5Record {
   moves: number;
 }
 
-/** How the reduced 3x3 state is finished: near-optimal Kociemba or human-style layer by layer. */
+/** 降阶后的 3x3 状态如何收尾：接近最优的 Kociemba，或人类风格的层先法。 */
 export type Finish5 = 'kociemba' | 'layer';
 
 export interface Solve5Options {
@@ -34,7 +33,7 @@ export interface Solve5Result {
   elapsedMs: number;
 }
 
-/** Samples corners, midges and fixed face centres as a 3x3 URFDLB string. */
+/** 采样角块、中棱和固定面中心，生成 3x3 的 URFDLB 面片串。 */
 export function reducedFacelets5(state: Cube5State): string {
   const n = state.n;
   const f5 = state.toFacelets();
@@ -79,18 +78,17 @@ export function solve5(input: Cube5State, options: Solve5Options = {}): Solve5Re
     }
   };
 
-  // An odd wing permutation cannot be fixed by 3-cycles. A single inner-slice
-  // turn flips wing parity and leaves midges untouched; the centre macros also
-  // act on wings only by a 5-cycle (even) and never move midges, so the parity
-  // can be corrected *before* the centres are solved — they then need to be
-  // solved once from the resulting state instead of being re-solved after.
+  // 奇置换的翼棱排列无法用三循环修正。一次内层转动会翻转翼棱奇偶性而不触动
+  // 中棱；中心公式对翼棱的作用也只是一个 5-循环（偶置换），而且从不移动中棱，
+  // 因此奇偶性可以在还原中心之前修正——这样中心只需从修正后的状态还原一次，
+  // 而不必事后再重新还原。
   if (planWings5(state).oddParity) {
     applyCenterMoves(parseMovesN('2R'));
   }
   const centers = solveCenters5(state);
   applyCenterMoves(centers.moves);
   if (planWings5(state).oddParity) {
-    // Defensive fallback if the parity invariant ever changes.
+    // 防御性兜底：万一奇偶不变量今后发生变化。
     applyCenterMoves(parseMovesN('2R'));
     const recenters = solveCenters5(state);
     applyCenterMoves(recenters.moves);
@@ -121,7 +119,7 @@ export function solve5(input: Cube5State, options: Solve5Options = {}): Solve5Re
       .filter((stage) => stage.moves > 0);
   };
 
-  // Try simplifying across stage boundaries too; only use it if replay solves.
+  // 也尝试跨阶段边界进行化简；只有当重放能还原魔方时才采用。
   const merged = simplifyTaggedMovesN(tagged);
   const candidate = merged.map((entry) => entry.move);
   const replay = input.clone();

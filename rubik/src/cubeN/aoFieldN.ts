@@ -1,14 +1,14 @@
 /**
- * Baked ambient-occlusion field for an N x N cube.
+ * N x N 魔方的烘焙环境光遮蔽（AO）场。
  *
- * The shell pieces are rounded boxes on a pitch-1 lattice. Working in pitch
- * units, the local geometry is identical for every N; only the set of
- * neighbouring cells and the canonical piece shapes (sorted absolute
- * coordinates) depend on N. Every piece is mapped by a signed permutation onto
- * its canonical home, so pieces of the same shape share one memoised field.
+ * 外壳小块是位于步距为 1 的格点上的圆角盒体。
+ * 以步距为单位计算时，局部几何对任意 N 都相同；
+ * 只有相邻格子的集合与规范块形状（排序后的绝对值坐标）
+ * 依赖于 N。每个块都通过带符号置换映射到其规范初始位置，
+ * 因此形状相同的块共享同一份记忆化的 AO 场。
  *
- * Kept free of three.js so the numeric range and symmetry mapping can be
- * asserted in Node.
+ * 此文件不依赖 three.js，以便在 Node 中校验数值范围
+ * 和对称映射。
  */
 import type { Vec3 } from '../cube/math.ts';
 
@@ -20,9 +20,9 @@ const GOLDEN_ANGLE = 2.399963229728653;
 export const AO_RAYS = 32;
 
 export interface AoFieldN {
-  /** AO for a view-space vertex `localView` on a piece with logical `home`. */
+  /** 返回逻辑初始位置为 `home` 的块上，视图空间顶点 `localView` 处的 AO。 */
   aoAt(home: Vec3, localView: Vec3, normal: Vec3, pitch: number): number;
-  /** Canonical home of a logical home position, in pitch units. */
+  /** 逻辑初始位置对应的规范初始位置（以步距为单位）。 */
   canonicalHome(home: Vec3): Vec3;
   reset(): void;
 }
@@ -41,7 +41,7 @@ function shellCells(n: number): Vec3[] {
   return cells;
 }
 
-/** Signed permutation mapping `home` onto the sorted canonical home. */
+/** 将 `home` 映射到按大小排序的规范初始位置的带符号置换。 */
 export function canonicalTransformN(home: Vec3): (v: Vec3) => Vec3 {
   const order = [0, 1, 2].sort((a, b) => Math.abs(home[b]) - Math.abs(home[a])) as [
     0 | 1 | 2,
@@ -73,7 +73,7 @@ function pack3(v: Vec3, scale: number, offset: number): number {
   return (x * 4096 + y) * 4096 + z;
 }
 
-/** Canonical home (in pitch units) of a logical home position. */
+/** 逻辑初始位置对应的规范初始位置（以步距为单位）。 */
 export function canonicalHomeN(home: Vec3): Vec3 {
   const half = [Math.abs(home[0]) / 2, Math.abs(home[1]) / 2, Math.abs(home[2]) / 2];
   return half.sort((a, b) => b - a) as unknown as Vec3;
@@ -95,7 +95,7 @@ function occluded(
     const py = oy + dy * t;
     const pz = oz + dz * t;
 
-    // Neighbours are at most 2.4 units away along a ray; skip far cells.
+    // 沿射线方向相邻格子的距离最多 2.4 个单位；跳过更远的格子。
     let nearest = Infinity;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
@@ -164,8 +164,8 @@ function evaluateWithCells(
 }
 
 /**
- * Cosine-weighted hemisphere visibility at a canonical home + local offset,
- * for a one-off query (no memoisation).
+ * 在规范初始位置 + 局部偏移处计算的余弦加权半球可见度，
+ * 用于一次性查询（不做记忆化）。
  */
 export function evaluateAoN(
   n: number,

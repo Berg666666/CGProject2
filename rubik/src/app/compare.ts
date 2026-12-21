@@ -1,17 +1,17 @@
 /**
- * Side-by-side playback of two solutions from the same scramble.
+ * 同一打乱下两个解法的并排播放。
  *
- * Two cubes live in the same scene with their own state and animator. They are
- * rendered into the left and right halves with a scissor rectangle, one visible
- * at a time, so each is seen head-on instead of at a perspective slant.
+ * 两个魔方位于同一场景中，各有自己的状态和动画器。它们通过剪裁矩形分别
+ * 渲染到左半和右半，一次只显示一个，因此每个都是从正面观看，
+ * 而不是带透视倾斜。
  *
- * Parameterised over the cube implementation (state / view / animator), so
- * 3x3, 4x4 and 5x5 share the same playback, progress and rendering logic.
+ * 对魔方实现（state / view / animator）参数化，因此 3x3、4x4 和 5x5
+ * 共享同一套播放、进度和渲染逻辑。
  */
 import * as THREE from 'three';
 import { ORBIT_TARGET } from '../scene/camera.ts';
 
-/** World half-width each comparison half has to show around its cube. */
+/** 每个对比半区需在其魔方周围显示的世界半宽。 */
 const COMPARE_HALF_WIDTH = 2.35;
 
 export interface CompareStateLike<StateT, MoveT> {
@@ -47,7 +47,7 @@ export type CompareCubeFactory<StateT extends CompareStateLike<StateT, MoveT>, M
 export interface ComparePlan<StateT, MoveT> {
   name: string;
   detail: string;
-  /** State the solution starts from. */
+  /** 解法开始时的状态。 */
   from: StateT;
   moves: MoveT[];
 }
@@ -57,7 +57,7 @@ export interface CompareSideProgress {
   detail: string;
   cursor: number;
   total: number;
-  /** Current facelets, for tests: both sides must show the same start state. */
+  /** 当前 facelet 串，供测试使用：两侧必须显示相同的起始状态。 */
   facelets: string;
 }
 
@@ -105,7 +105,7 @@ class Side<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     return this.cursor >= this.moves.length && !this.cube.animator.isBusy;
   }
 
-  /** Applies every remaining move immediately, for the "jump to end" control. */
+  /** 立即应用所有剩余转动，用于“跳到末尾”控件。 */
   skipToEnd(): void {
     if (this.cursor >= this.moves.length && !this.cube.animator.isBusy) return;
     this.cube.animator.cancel();
@@ -157,7 +157,7 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     return { left: this.left.progress, right: this.right.progress };
   }
 
-  /** Writes a new speed to both sides; the turn in flight picks it up next frame. */
+  /** 向两侧写入新速度；正在进行的转动会在下一帧采用它。 */
   setSpeed(speed: number): void {
     this.left.cube.animator.speed = speed;
     this.right.cube.animator.speed = speed;
@@ -180,18 +180,16 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
   }
 
   /**
-   * Draws both halves with scissor rectangles.
+   * 使用剪裁矩形绘制两半。
    *
-   * `width`/`height` are in the units `renderer.setViewport` expects for the
-   * current target: CSS pixels for the canvas, target pixels when `postfx`
-   * renders into an offscreen HDR target.
+   * `width`/`height` 使用当前目标下 `renderer.setViewport` 所期望的单位：
+   * 对 canvas 是 CSS 像素，对 `postfx` 渲染到离屏 HDR 目标时是目标像素。
    *
-   * When rendering into a render target (the post-processing path) the half
-   * rectangles go into the target's own `viewport` / `scissor` / `scissorTest`
-   * fields instead of `renderer.setViewport`: three's shadow-map pass resets
-   * the GL scissor state and restores the bound target's stored viewport, so
-   * viewport state set only on the renderer would be lost mid-frame and the
-   * second half's clear would wipe the first half.
+   * 渲染到渲染目标（后处理路径）时，半区矩形写入目标自己的
+   * `viewport` / `scissor` / `scissorTest` 字段，而不是 `renderer.setViewport`：
+   * three.js 的阴影贴图通道会重置 GL 剪裁状态并恢复当前绑定目标保存的视口，
+   * 因此只在 renderer 上设置的视口状态会在帧中途丢失，
+   * 第二半的清除会擦掉第一半。
    */
   render(
     renderer: THREE.WebGLRenderer,
@@ -213,9 +211,8 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
     const halfAspect = half / Math.max(1, height);
     camera.aspect = halfAspect;
 
-    // On a portrait phone each half is very narrow. Widening the FOV just
-    // enough to keep the cube inside the half avoids clipping it off-screen;
-    // on desktop the required FOV is below the base value and nothing changes.
+    // 在竖屏手机上，每个半区非常窄。只把 FOV 增大到刚好能让魔方留在半区内，
+    // 可以避免它被裁到屏幕外；在桌面上所需的 FOV 低于基准值，因此不会有任何变化。
     const distance = camera.position.distanceTo(ORBIT_TARGET);
     const neededTan = COMPARE_HALF_WIDTH / Math.max(0.001, distance * halfAspect);
     const neededFov = 2 * Math.atan(neededTan) * (180 / Math.PI);

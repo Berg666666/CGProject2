@@ -1,18 +1,14 @@
 /**
- * Planar reflection for the virtual desktop.
+ * 虚拟桌面的平面反射。
  *
- * A second camera is mirrored across the desk plane (y = DESKTOP_Y) and the
- * scene is rendered from it into a half-resolution HDR target. The desk
- * material then samples that target with the screen-space projection of its
- * world position, so the cube (and the room) appear reflected in the matte
- * slab. The pass follows three.js' own `Reflector`: the ideal plane is used as
- * an oblique near plane so geometry underneath the desk cannot leak into the
- * reflection.
+ * 在桌面平面（y = DESKTOP_Y）两侧镜像出第二台相机，并从这台相机将场景渲染到
+ * 半分辨率的 HDR 目标中。桌面材质随后用其世界坐标的屏幕空间投影对该目标采样，
+ * 使魔方（以及房间）看起来倒映在哑光桌面板上。该渲染通道遵循 three.js 自带的
+ * `Reflector`：理想平面被用作斜近裁剪面，避免桌面下方的几何体渗入反射。
  *
- * The reflection is a *subtle* addition (Fresnel-weighted) rather than a
- * mirror: the desk has to keep enough diffuse response for the contact shadow
- * to remain readable. Strength is 0 outside the main scene pass, so direct
- * pixel checks and the normal direct-to-canvas path stay unaffected.
+ * 反射是一个*细微*的附加效果（按 Fresnel 加权），而不是一面镜子：桌面必须
+ * 保留足够的漫反射响应，才能让接触阴影依然清晰可辨。在主场景通道之外，
+ * strength 为 0，因此直接像素检查和常规的直绘 canvas 路径不受影响。
  */
 import * as THREE from 'three';
 import type { Desktop } from './desktop.ts';
@@ -58,9 +54,8 @@ varying vec3 vReflWorldPos;
 `;
 
 /**
- * Adds the (soft, slightly blurred) reflection to `outgoingLight` just before
- * `opaque_fragment`, where the lit colour is final and before the alphaMap
- * fade is applied by the transparent blend.
+ * 在 `opaque_fragment` 之前将（柔和、略带模糊的）反射加到 `outgoingLight` 上；
+ * 此时光照颜色已经最终确定，而 alphaMap 的渐隐尚未由透明混合应用。
  */
 const FRAGMENT_BODY = /* glsl */ `
 {
@@ -77,7 +72,7 @@ const FRAGMENT_BODY = /* glsl */ `
 }
 `;
 
-/** Injects the reflection sampling into the desktop material. */
+/** 将反射采样注入桌面材质。 */
 export function injectPlanarReflection(shader: ShaderPatchTarget): void {
   shader.uniforms.uReflectionMap = reflectionUniforms.map;
   shader.uniforms.uReflectionMatrix = reflectionUniforms.matrix;
@@ -94,7 +89,7 @@ export function injectPlanarReflection(shader: ShaderPatchTarget): void {
     .replace('#include <opaque_fragment>', `${FRAGMENT_BODY}\n#include <opaque_fragment>`);
 }
 
-/** Renders the mirrored scene for the desk material to sample. */
+/** 渲染镜像场景，供桌面材质采样。 */
 export class PlanarReflection {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -140,7 +135,7 @@ export class PlanarReflection {
     reflectionUniforms.map.value = this.target.texture;
   }
 
-  /** `width`/`height` are the main scene target's pixel size; the pass halves them. */
+  /** `width`/`height` 是主场景目标的像素尺寸；该通道会将其减半。 */
   setSize(sceneWidth: number, sceneHeight: number): void {
     const width = Math.max(1, Math.floor(sceneWidth / 2));
     const height = Math.max(1, Math.floor(sceneHeight / 2));
@@ -151,7 +146,7 @@ export class PlanarReflection {
     reflectionUniforms.texelSize.value.set(1 / width, 1 / height);
   }
 
-  /** Renders the mirrored view; call before the main scene pass. */
+  /** 渲染镜像视图；请在主场景渲染通道之前调用。 */
   render(camera: THREE.PerspectiveCamera): void {
     if (!this.enabled) return;
 
@@ -159,7 +154,7 @@ export class PlanarReflection {
     camera.getWorldPosition(this.cameraPos);
     this.rotation.extractRotation(camera.matrixWorld);
 
-    // Mirror camera pose (same derivation as three's Reflector).
+    // 镜像相机位姿（推导方式与 three 的 Reflector 相同）。
     this.view.subVectors(this.planePoint, this.cameraPos).reflect(this.normal).negate().add(this.planePoint);
     this.lookAt.set(0, 0, -1).applyMatrix4(this.rotation).add(this.cameraPos);
     this.targetPoint.subVectors(this.planePoint, this.lookAt).reflect(this.normal).negate().add(this.planePoint);
@@ -172,12 +167,12 @@ export class PlanarReflection {
     mirror.far = camera.far;
     mirror.updateMatrixWorld();
     mirror.projectionMatrix.copy(camera.projectionMatrix);
-    // Symmetric frustum: these are zero anyway; mirror them for asymmetric ones.
+    // 对称视锥下这两个值本来就是 0；若为非对称视锥，则通过取反完成镜像。
     mirror.projectionMatrix.elements[8] *= -1;
     mirror.projectionMatrix.elements[12] *= -1;
 
-    // Texture matrix from the unmodified projection: plane points map to the
-    // same NDC in the mirrored view.
+    // 根据未修改的投影矩阵构建纹理矩阵：平面上的点在镜像视图中
+    // 会映射到相同的 NDC 坐标。
     this.textureMatrix.set(
       0.5, 0.0, 0.0, 0.5,
       0.0, 0.5, 0.0, 0.5,
@@ -187,8 +182,8 @@ export class PlanarReflection {
     this.textureMatrix.multiply(mirror.projectionMatrix);
     this.textureMatrix.multiply(mirror.matrixWorldInverse);
 
-    // Oblique near plane at the desk (Lengyel) so nothing under the desk
-    // leaks into the reflection.
+    // 在桌面处设置斜近裁剪面（Lengyel），使桌面下方的物体
+    // 不会渗入反射。
     this.plane.setFromNormalAndCoplanarPoint(this.normal, this.planePoint);
     this.plane.applyMatrix4(mirror.matrixWorldInverse);
     this.clipPlane.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant);

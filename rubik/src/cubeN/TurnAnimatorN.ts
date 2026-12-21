@@ -9,7 +9,7 @@ import {
 } from './CubeNState.ts';
 import { TurnAnimatorCore, type TurnAnimatorHooks } from '../cube/turnAnimatorCore.ts';
 
-/** Plays N x N slice rotations one at a time (shared engine in `TurnAnimatorCore`). */
+/** 逐次播放 N x N 的层旋转（共用引擎位于 `TurnAnimatorCore`）。 */
 export class TurnAnimatorN extends TurnAnimatorCore<
   TurnN,
   MoveN,

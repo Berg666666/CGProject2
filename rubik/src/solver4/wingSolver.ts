@@ -1,19 +1,17 @@
 /**
- * 4x4 wing pairing solver.
+ * 4x4 翼棱配对求解器。
  *
- * A wing piece's orientation is fixed by its home slot and current slot, so the
- * wing state is a pure permutation of 24 pieces. The goal of this stage is not
- * to solve wings to exact home slots (the 3x3 phase does that) but to pair
- * them: both wings of every edge must sit in the two wing slots of that edge,
- * in either order. Any assignment of the twelve colour pairs to the twelve
- * edge groups is a valid reduction — the 3x3 finish permutes the resulting
- * dedges and the existing parity repair takes care of the two illegal cases.
+ * 翼棱（wing）小块的朝向由其归位槽与当前槽唯一确定，因此翼棱状态只是
+ * 24 块上的一个纯置换。本阶段的目标不是把翼棱还原到精确的归位槽（那是
+ * 3x3 阶段的任务），而是将它们配对：每条棱的两个翼棱必须位于该棱的两个
+ * 翼棱槽中，顺序不限。把十二种颜色对分配到十二个棱组上的任意一种分配
+ * 都是有效的降阶——3x3 收尾会置换得到的合并棱（dedge），而现有的奇偶
+ * 修正负责处理两种非法情形。
  *
- * The base macro is a single 3-cycle of wing slots that also fixes every
- * centre position pointwise, so any setup sequence can conjugate it to cycle
- * any three wing slots while keeping the solved centres untouched. The greedy
- * step enumerates every ordered triple and picks the one that maximises the
- * number of paired edge groups for the fewest simplified moves.
+ * 基础公式是翼棱槽上的一个三循环（3-cycle），同时逐点固定所有中心位置，
+ * 因此任意 setup 序列都能共轭它，从而在保持已还原中心不动的前提下循环
+ * 任意三个翼棱槽。贪心步骤枚举所有有序三元组，选出能以最少的化简后步数
+ * 最大化已配对棱组数量的那个。
  */
 import { Cube4State, parseMoves4, type Move4 } from '../cube4/Cube4State.ts';
 import { createSimplifiedCycleCache, type SimplifiedCycleTable } from '../cube/macroCache.ts';
@@ -28,9 +26,8 @@ import { buildTripleSetupTable, cycleTripleOf, type TripleSetupTable } from './t
 import { simplifyMoves4 } from './simplify4.ts';
 
 /**
- * Shortest single 3-cycle on wings that is pointwise identity on centres
- * (9 moves), found by searching centre-safe 6-support macros for pairs whose
- * product is a 3-cycle.
+ * 在翼棱上逐点固定中心的最短单三循环（9 步），它是通过在中心安全的
+ * 6 支撑公式中搜索乘积为三循环的两两组合得到的。
  */
 export const WING_BASE_MACRO: readonly Move4[] = parseMoves4(
   "2R U R U' 2R U R' U' 2R2",
@@ -71,10 +68,9 @@ const GROUP_SLOTS: readonly (readonly [number, number])[] = EDGE_GROUPS.map(
 );
 
 /**
- * Physical pairing: both wings of every edge slot are aligned (both cells show
- * the same colour on each face), no matter which edge's colours they carry.
- * Parity algorithms may move a paired dedge to another slot, so this is the
- * invariant that has to survive them.
+ * 物理意义上的配对：每条棱的两个翼棱槽都已对齐（每个面上两格显示相同的
+ * 颜色），无论它们携带的是哪条棱的颜色。奇偶算法可能把已配对的合并棱
+ * 移到别的槽位，因此这是必须在奇偶算法之后依然保持的不变量。
  */
 export function wingPairingValid(state: Cube4State): boolean {
   for (const group of EDGE_GROUPS) {
@@ -89,7 +85,7 @@ export function wingPairingValid(state: Cube4State): boolean {
   return true;
 }
 
-/** Groups already paired: both wings in a group's slots come from one home group. */
+/** 已配对的组：某组两个槽位中的翼棱都来自同一个归位组。 */
 function pairedFlags(pieceAt: Int32Array): Uint8Array {
   const flags = new Uint8Array(EDGE_GROUPS.length);
   for (let g = 0; g < EDGE_GROUPS.length; g++) {
@@ -100,8 +96,8 @@ function pairedFlags(pieceAt: Int32Array): Uint8Array {
 }
 
 /**
- * Change in paired status of group `g` after the movement a→b, b→c, c→a
- * (new piece at a = old c, at b = old a, at c = old b).
+ * 在发生 a→b、b→c、c→a 的移动之后（a 处的新块 = 原来的 c，b 处 = 原来的 a，
+ * c 处 = 原来的 b），棱组 `g` 配对状态的变化量。
  */
 function pairedDelta(
   g: number,
@@ -150,8 +146,8 @@ export function solveWings4(input: Cube4State): WingSolution {
         for (let c = 0; c < SLOT_COUNT; c++) {
           if (c === a || c === b) continue;
           const pc = pieceAt[c];
-          // Piece movement a→b, b→c, c→a: newPieceAt[b] = old[a], etc.
-          // Only the groups touched by a, b or c can change.
+          // 小块移动 a→b、b→c、c→a：newPieceAt[b] = old[a]，依此类推。
+          // 只有被 a、b 或 c 触及的棱组才会发生变化。
           const gx = GROUP_OF_SLOT[a];
           const gy = GROUP_OF_SLOT[b];
           const gz = GROUP_OF_SLOT[c];

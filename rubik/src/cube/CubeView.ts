@@ -9,14 +9,14 @@ import {
   type HighlightedStickerSlot,
 } from './viewHighlight.ts';
 
-/** Extra separation per unit of explode; view position is scaled by `1 + explode * EXPLODE_SPREAD`. */
+/** 每单位 explode 的额外间距；视图位置按 `1 + explode * EXPLODE_SPREAD` 缩放。 */
 export const EXPLODE_SPREAD = 0.55;
 
 /**
- * Owns the 26 cubie objects and mirrors `CubeState` onto them.
+ * 持有 26 个小块对象，并把 `CubeState` 同步到它们之上。
  *
- * The state is always the single source of truth: after every turn the view
- * is re-synced from it, so rounding errors from the animation never pile up.
+ * 状态始终是唯一真相来源：每次转动后都会从状态重新同步视图，因此动画产生的
+ * 舍入误差绝不会累积。
  */
 export class CubeView {
   readonly group = new THREE.Group();
@@ -25,12 +25,12 @@ export class CubeView {
   private readonly objects: THREE.Group[] = [];
   private readonly stickers: HighlightedStickerSlot[] = [];
 
-  /** Layer the pointer is promising to turn, if any. */
+  /** 指针提示将要转动的层（若有）。 */
   private highlighted: StickerLayer | null = null;
-  /** True once every sticker's rim has faded out and nothing is hovered. */
+  /** 当所有贴纸的边缘都已淡出且没有悬停对象时为 true。 */
   private highlightIdle = true;
 
-  /** 0 = closed, 1 = fully separated. Driven by the explode tween. */
+  /** 0 = 闭合，1 = 完全分离。由 explode 补间动画驱动。 */
   explode = 0;
 
   constructor(state: CubeState) {
@@ -39,10 +39,9 @@ export class CubeView {
 
     for (let i = 0; i < state.cubies.length; i++) {
       const object = createCubie(state.cubies[i]);
-      // Every surface, the plastic body included, reports the piece it belongs
-      // to: a hit on the black seam between two pieces still has to resolve to
-      // one of them. Stickers additionally carry `localNormal` and their
-      // highlight uniforms.
+      // 包括塑料主体在内的每个表面都会报告所属小块：
+      // 即使命中两个小块之间的黑色缝隙，也必须能解析到其中一个小块。
+      // 贴纸还额外携带 `localNormal` 及其高亮 uniform。
       collectStickerSlots(object, i, this.stickers);
       this.objects.push(object);
       this.group.add(object);
@@ -57,7 +56,7 @@ export class CubeView {
     return this.objects[index];
   }
 
-  /** Snaps every object back onto the integer grid described by the state. */
+  /** 将每个对象吸附回状态所描述的整数网格。 */
   sync(): void {
     const { cubies } = this.state;
     const scale = 1 + this.explode * EXPLODE_SPREAD;
@@ -73,10 +72,10 @@ export class CubeView {
   }
 
   /**
-   * Lights up every sticker whose piece sits in `layer`.
+   * 点亮其所在小块位于 `layer` 中的每一张贴纸。
    *
-   * The cue is per layer rather than per piece because that is what a drag
-   * does: grabbing any sticker of R turns all nine pieces of R.
+   * 提示以整层而非单个小块为单位，因为拖动正是如此：
+   * 抓住 R 面的任意一张贴纸，就会转动 R 面的全部九个小块。
    */
   highlightLayer(layer: StickerLayer | null): void {
     if (layer === null) {
@@ -98,11 +97,10 @@ export class CubeView {
   }
 
   /**
-   * Rim amount of every sticker, tagged with its piece.
+   * 每张贴纸的边缘高亮强度，并附带其所属小块。
    *
-   * Exposed for the headless render check: the cue is only useful if it covers
-   * exactly the nine pieces of the hovered layer and nothing else, which is a
-   * property of the eased uniforms rather than of the shader.
+   * 为无头渲染检查而暴露：只有当提示恰好覆盖悬停层的九个小块、不涉及其他小块时
+   * 才有用；这是缓动 uniform 的性质，而不是着色器的性质。
    */
   highlightAmounts(): { cubieIndex: number; amount: number }[] {
     return this.stickers.map((slot) => ({
@@ -112,11 +110,10 @@ export class CubeView {
   }
 
   /**
-   * Eases every sticker's rim towards its target and advances the pulse clock.
+   * 将每张贴纸的边缘朝目标值缓动，并推进脉冲时钟。
    *
-   * Called from the render loop rather than from `sync`, so the view keeps
-   * being a pure mirror of the logical state and the fade stays a rendering
-   * concern.
+   * 由渲染循环而不是 `sync` 调用，因此视图始终保持为逻辑状态的纯粹镜像，
+   * 淡出也始终只是渲染层的事情。
    */
   update(deltaSeconds: number): void {
     if (this.highlightIdle) return;

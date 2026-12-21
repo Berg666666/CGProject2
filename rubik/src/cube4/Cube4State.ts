@@ -1,11 +1,11 @@
 /**
- * 4x4 cube model — the generic N x N implementation specialised to n = 4.
+ * 4x4 魔方模型——特化到 n = 4 的通用 N x N 实现。
  *
- * The 4x4 model, view, animator and turn picking were the first layered-cube
- * implementation; their logic lives in `cubeN/` so 4x4 and 5x5 share one
- * implementation. This module keeps the 4x4 names used by the 4x4 solver,
- * view and self-checks (a lockstep test in `research/verify4.ts` pins them
- * to `CubeNState(4)`).
+ * 4x4 的模型、视图、动画器和转层拾取是最早的分层魔方实现；
+ * 它们的逻辑现在位于 `cubeN/` 中，使 4x4 与 5x5 共用同一套实现。
+ * 本模块保留 4x4 求解器、视图和自检所使用的 4x4 名称
+ * （`research/verify4.ts` 中的同步一致性测试会校验它们
+ * 与 `CubeNState(4)` 保持一致）。
  */
 import type { Vec3 } from '../cube/math.ts';
 import {
@@ -27,7 +27,7 @@ import {
 
 export const MAX_COORD = 3;
 
-/** Rendered spacing of one cubie in view units (matches the 3x3 bounding box). */
+/** 单个小块在视图单位下的渲染间距（与 3x3 包围盒一致）。 */
 export const PITCH_4 = 1.48 / 1.98;
 
 export type Slice4 = SliceN;
@@ -67,7 +67,7 @@ export const FACE_LAYOUT4 = faceLayoutN(4);
 
 export const SOLVED_FACELETS_4 = solvedFaceletsN(4);
 
-/** Logical state of a 4x4 cube (56 shell pieces on a pitch-2 grid). */
+/** 4x4 魔方的逻辑状态（步距为 2 的网格上共 56 个外壳块）。 */
 export class Cube4State extends CubeNState {
   constructor() {
     super(4);

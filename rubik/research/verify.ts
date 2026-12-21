@@ -1,9 +1,9 @@
 /**
- * Logic self-check for the cube state model. Run with:
+ * 魔方状态模型的逻辑自检。运行方式：
  *   node --experimental-strip-types research/verify.ts
  *
- * Covers the three failure modes that cost the most time in a cube project:
- * facelet layout, turn direction, and state/animation divergence.
+ * 覆盖魔方项目中最耗费时间的三类失效模式：facelet 布局、转动方向，
+ * 以及状态与动画的偏差。
  */
 import {
   CubeState,
@@ -91,15 +91,15 @@ console.log('\n[2] R turns the front-right column up onto the U face');
   state.applyMove({ face: 'R', turns: 1 });
   const facelets = state.toFacelets();
 
-  // U face right column must now show F colour, back to front.
+  // U 面右列现在必须显示 F 面的颜色，顺序由后到前。
   check('U row0 col2 is F', faceOf(facelets, 'U', 0, 2) === 'F', faceOf(facelets, 'U', 0, 2));
   check('U row1 col2 is F', faceOf(facelets, 'U', 1, 2) === 'F', faceOf(facelets, 'U', 1, 2));
   check('U row2 col2 is F', faceOf(facelets, 'U', 2, 2) === 'F', faceOf(facelets, 'U', 2, 2));
-  // F face right column must now show D colour.
+  // F 面右列现在必须显示 D 的颜色。
   check('F row0 col2 is D', faceOf(facelets, 'F', 0, 2) === 'D', faceOf(facelets, 'F', 0, 2));
   check('F row1 col2 is D', faceOf(facelets, 'F', 1, 2) === 'D', faceOf(facelets, 'F', 1, 2));
   check('F row2 col2 is D', faceOf(facelets, 'F', 2, 2) === 'D', faceOf(facelets, 'F', 2, 2));
-  // R face keeps its own colour (it just spins).
+  // R 面保持自己的颜色（它只是在原地旋转）。
   check(
     'R face is uniformly R',
     Array.from({ length: 9 }, (_, i) => facelets[9 + i]).every((c) => c === 'R'),
@@ -132,12 +132,12 @@ console.log('\n[4] facelet round-trip over 2000 random scrambles');
     const facelets = state.toFacelets();
     if (facelets.includes('?')) unknown++;
 
-    // Each colour must appear exactly nine times on a legal state.
+    // 在合法状态下，每种颜色必须恰好出现九次。
     for (const color of 'URFDLB') {
       if (facelets.split(color).length - 1 !== 9) mismatch++;
     }
 
-    // Undoing the scramble must solve it again.
+    // 撤销这次打乱后必须重新回到已还原状态。
     const undoSelf = state.clone();
     undoSelf.applyMoves([...scramble].reverse().map((m) => ({
       face: m.face,
@@ -170,9 +170,8 @@ console.log('\n[6] move notation round-trips');
   const text = "R U' F2 L D' B2 R2 U2 F'";
   check('parse then format is stable', formatMoves(parseMoves(text)) === text, formatMoves(parseMoves(text)));
 
-  // The worker path reads one move at a time through `parseMove`; it must be
-  // the same parser `parseMoves` uses, or the replay could drift from the
-  // search.
+  // Worker 路径通过 `parseMove` 一次读取一个动作；它必须与 `parseMoves`
+  // 使用的是同一个解析器，否则回放可能与搜索结果产生偏差。
   check(
     'parseMove agrees with parseMoves on every token',
     ['R', "U'", 'F2', 'D2', 'L', "B'"].every((token) => formatMove(parseMove(token)) === formatMove(parseMoves(token)[0])),
@@ -200,8 +199,8 @@ console.log('\n[6] move notation round-trips');
 console.log('\n[6b] counterclockwise moves animate the short way');
 {
   const angle = (token: string): number => turnAngleDegrees(moveToTurn(parseMove(token)));
-  // Stored as three clockwise quarter turns, but the on-screen rotation must
-  // be the 90° counterclockwise arc, not the 270° clockwise one.
+  // 虽然存储为三次顺时针 90° 转动，但屏幕上的旋转必须是逆时针 90° 的弧，
+  // 而不是顺时针 270° 的弧。
   check('R is -90° about +X', angle('R') === -90);
   check("R' is +90° about +X (not -270°)", angle("R'") === 90);
   check("U' is +90° about +Y (not -270°)", angle("U'") === 90);
@@ -279,7 +278,7 @@ console.log('\n[8] two-phase (Kociemba) solver');
   single.applyMove({ face: 'R', turns: 1 });
   check('single-turn scramble is solved', replaySolves(single, solveKociemba(single).moves));
 
-  // Phase 1 must land in G1: check the split is reported consistently.
+  // 阶段一必须落在 G1 中：检查分割点是否被一致地报告出来。
   const trials = 40;
   let solveFailures = 0;
   let overLength = 0;
@@ -324,8 +323,8 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   const label = (resolved: ReturnType<typeof resolveDragTurn>) =>
     resolved ? `${resolved.move.face}${resolved.move.turns === 3 ? "'" : resolved.move.turns === 2 ? '2' : ''}` : 'none';
 
-  // Hand-derived golden cases: one per visible face, checked against the motion
-  // a person sees (front edge of U goes right under U', and so on).
+  // 手工推导的黄金用例：每个可见面各一个，按人眼看到的运动进行核对
+  // （例如 U 的前边在 U' 下向右移动，等等）。
   const golden: { name: string; pos: number[]; normal: Vec3; point: Vec3; drag: Vec3; want: string }[] = [
     { name: 'U front edge dragged +x', pos: [0, 1, 1], normal: [0, 1, 0], point: [0, 1.5, 1], drag: [1, 0, 0], want: "U'" },
     { name: 'U right edge dragged +z', pos: [1, 1, 0], normal: [0, 1, 0], point: [1, 1.5, 0], drag: [0, 0, 1], want: 'U' },
@@ -347,7 +346,7 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   }
   check('golden drag cases match hand-derived turns', goldenFailures === 0, `${goldenFailures} wrong`);
 
-  // Structural properties over every sticker and every in-plane direction.
+  // 对每个贴纸、每个面内方向检查结构性质。
   const NORMALS: Vec3[] = [
     [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
   ];
@@ -391,28 +390,28 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
           continue;
         }
 
-        // Grabbing a sticker always turns that sticker's own face.
+        // 抓住一个贴纸时，转动的总是该贴纸所在的那个面。
         const info = FACE_AXIS[resolved.move.face];
         if (info.axis === 0 && normal[0] !== info.layer) wrongFace++;
         if (info.axis === 1 && normal[1] !== info.layer) wrongFace++;
         if (info.axis === 2 && normal[2] !== info.layer) wrongFace++;
 
-        // Reversing the drag must invert the turn.
+        // 反向拖动必须得到相反的转动。
         if ((resolved.move.turns + reverse.move.turns) % 4 !== 0) notOdd++;
 
-        // The piece must stay in the layer that was turned.
+        // 该块必须始终留在被转动的那一层中。
         const after = state.clone();
         after.applyMove(resolved.move);
         if (after.cubies[index].pos[info.axis] !== cubie.pos[info.axis]) leftLayer++;
 
-        // The hover cue promises a layer before any drag happens. It must name
-        // exactly the layer the drag turns, or the cue lies for every grab.
+        // 悬停提示在实际拖动前就预示了将要转动的一层。它必须与拖动实际转动的
+        // 层完全一致，否则每次抓取时提示都在说谎。
         const hover = layerOfSticker(cubie.rot, normal);
         if (!hover || hover.axis !== info.axis || hover.layer !== info.layer) hoverDisagree++;
       }
 
-      // Dragging straight out along the radius has no rotation direction at
-      // all; it must be refused rather than silently turning something.
+      // 沿半径方向径直向外拖动根本没有任何旋转方向；这种情况必须被拒绝，
+      // 而不是悄悄转动某个层。
       const inPlane: Vec3 = [
         point[0] - normal[0] * dot(point, normal),
         point[1] - normal[1] * dot(point, normal),
@@ -442,10 +441,9 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
     `${radialAccepted} accepted`,
   );
 
-  // The sticker of a centre piece sits *on* the rotation axis, where the sign
-  // is undefined. The screen-space reading has to answer in every direction --
-  // otherwise one of the two directions silently does nothing, which is what
-  // used to happen for up/down on the U centre.
+  // 中心块的贴纸恰好位于旋转轴上，在这里正负号没有定义。屏幕空间的判定必须
+  // 对每个方向都能给出答案 —— 否则两个方向中会有一个悄无声息地不起作用，
+  // 这正是以前在 U 面中心上/下拖动时出现的问题。
   const centreIndex = state.cubies.findIndex(
     (c) => c.pos[0] === 0 && c.pos[1] === 1 && c.pos[2] === 0,
   );
@@ -472,9 +470,8 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
     !isOnAxis([1, 0, 0], [1.48, 1.4, 1.4]),
   );
 
-  // The screen basis of the U face with this camera: "toward the viewer" points
-  // down the screen, its companion points right. A drag is classified in that
-  // fixed basis, which does not rotate as the drag grows.
+  // 在该相机下 U 面的屏幕基向量：“朝向观察者”指向屏幕下方，与之配对的方向
+  // 指向右方。拖动是在这个固定基中判定的，它不会随拖动距离增加而旋转。
   const towardScreen: [number, number] = [0, 120];
   const sideScreen: [number, number] = [120, 0];
   const drags: { name: string; drag: [number, number]; want: 1 | -1 }[] = [
@@ -508,8 +505,8 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   check('opposite drags from the centre are not the same turn', centreSame === 0, `${centreSame}`);
   check('a centre grab turns the grabbed face', wrongSign === 0, `${wrongSign} wrong face`);
 
-  // A hit on the black plastic (seam / rounded bevel) must resolve to the face
-  // the surface point lies on, never to a sticker that merely faces the lens.
+  // 命中黑色塑料（缝隙 / 圆角倒角）时，必须解析到表面点所在的那个面，
+  // 绝不能解析到只是朝向镜头的贴纸。
   const rayDir: Vec3 = [-0.537, -0.456, -0.681];
   const cornerIndex = state.cubies.findIndex(
     (c) => c.pos[0] === 1 && c.pos[1] === 1 && c.pos[2] === 1,
@@ -533,8 +530,8 @@ console.log('\n[9] drag direction resolves to the turn the user sees');
   }
   check('a body hit never selects a sticker facing away', farSide === 0, `${farSide} hidden`);
 
-  // In the exploded view the piece is drawn at `pos * (1 + explode * 0.55)`;
-  // the body-hit offset has to be measured from that visual centre.
+  // 在爆炸视图中，块绘制在 `pos * (1 + explode * 0.55)` 处；本体命中的偏移
+  // 必须以这个视觉中心为基准来测量。
   const explodeScale = 1 + 0.55;
   const visualCenter: Vec3 = [
     corner.pos[0] * explodeScale,
@@ -568,8 +565,8 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
     for (let k = 0; k < state.cubies.length; k++) {
       const before = state.cubies[k];
       const after = back.cubies[k];
-      // Centres are single-colour pieces; a spun centre is invisible and the
-      // codec leaves them at identity, so only corners and edges are compared.
+      // 中心块是单色块；中心自转不可见，编解码器会把它们保持为单位旋转，
+      // 因此只比较角块和棱块。
       if (Math.abs(before.home[0]) + Math.abs(before.home[1]) + Math.abs(before.home[2]) === 1) continue;
       if (!vecEquals(before.pos, after.pos)) differences++;
       for (let m = 0; m < 9; m++) if (before.rot[m] !== after.rot[m]) differences++;
@@ -595,10 +592,10 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
     check(label, threw && code === expected, `got ${String(code)}, expected ${expected}`);
   };
 
-  // A single flipped edge: U face (row 2, col 1) <-> F face (row 0, col 1).
+  // 单独翻转一个棱块：U 面（第 2 行，第 1 列）<-> F 面（第 0 行，第 1 列）。
   rejected('a single flipped edge is rejected', swap(SOLVED_FACELETS, 7, 19), 'EDGE_FLIP');
 
-  // A single twisted corner: cycle the three stickers of the URF corner.
+  // 单独扭转一个角块：循环置换 URF 角块的三个贴纸。
   const twisted = (() => {
     const letters = SOLVED_FACELETS.split('');
     const held = letters[8];
@@ -609,14 +606,14 @@ console.log('\n[10] facelet decoding, legality checks, G1 split');
   })();
   rejected('a single twisted corner is rejected', twisted, 'CORNER_TWIST');
 
-  // Swapping two whole edges breaks permutation parity.
+  // 交换两个完整的棱块会破坏排列奇偶性。
   const parity = swap(swap(SOLVED_FACELETS, 7, 5), 19, 10);
   rejected('two swapped edges are rejected (parity)', parity, 'PARITY');
 
   rejected('a 53-character string is rejected', SOLVED_FACELETS.slice(0, 53), 'LENGTH');
   rejected('an unknown colour is rejected', `X${SOLVED_FACELETS.slice(1)}`, 'UNKNOWN_COLOR');
 
-  // `split` must mark the real G1 boundary, so the chip colouring is honest.
+  // `split` 必须标出真正的 G1 边界，这样状态标签的着色才可信。
   let badSplit = 0;
   let notInG1 = 0;
   for (let i = 0; i < 30; i++) {
@@ -645,7 +642,7 @@ console.log('\n[11] keyboard mapping');
     return `${face}${turns === 2 ? '2' : turns === 3 ? "'" : ''}`;
   };
 
-  // Faces sit on the left hand: Q/E = down/up, W/A/S/D = front/left/back/right.
+  // 操作面都放在左手区：Q/E = 下/上，W/A/S/D = 前/左/后/右。
   check('w turns F', turnOf(key('w')) === 'F');
   check('a turns L', turnOf(key('a')) === 'L');
   check('s turns B', turnOf(key('s')) === 'B');
@@ -657,8 +654,8 @@ console.log('\n[11] keyboard mapping');
   check('CapsLock W still means F', turnOf(key('W')) === 'F');
   check('the old home-row face keys are gone', key('u').type === 'none' && key('l').type === 'none');
 
-  // Modifier presses belong to the browser: `Ctrl+R` reloads before the page
-  // ever sees it, which is why the 180° gesture is a double press instead.
+  // 带修饰键的按键属于浏览器：`Ctrl+R` 在页面看到它之前就已经触发刷新，
+  // 这也是 180° 手势改用连按两次的原因。
   check('Ctrl+R is left to the browser', key('r', { ctrlKey: true }).type === 'none');
   check('Cmd+R is left to the browser', key('r', { metaKey: true }).type === 'none');
   check('Alt+R is left to the browser', key('r', { altKey: true }).type === 'none');
@@ -690,8 +687,8 @@ console.log('\n[11] keyboard mapping');
 
   check('Space is play/pause', key(' ').type === 'playPause');
   check('Escape is the single way out', key('Escape').type === 'escape');
-  // `?` must survive focus on a HUD control: a select or the speed slider keeps
-  // focus after use, and losing the help toggle there looks like a broken key.
+  // `?` 在焦点位于 HUD 控件上时也必须有效：下拉框或速度滑块在使用后会保持焦点，
+  // 此时若丢失帮助切换功能，看起来就像是按键坏了。
   check('? toggles the card', key('?', { shiftKey: true }).type === 'toggleHelp');
   check('? works while a select has focus', key('?', { shiftKey: true, target: { tagName: 'SELECT' } }).type === 'toggleHelp');
   check('? works while a slider has focus', key('?', { shiftKey: true, target: { tagName: 'INPUT', type: 'range' } }).type === 'toggleHelp');
@@ -708,7 +705,7 @@ console.log('\n[11] keyboard mapping');
   check('2 no longer arms anything', key('2').type === 'none');
   check('@ does nothing', key('@', { shiftKey: true }).type === 'none');
 
-  // Double press = 180°: only two identical quarter turns merge.
+  // 连按两次 = 180°：只有两个相同的 90° 转动才会合并。
   const merge = (face: Face | null, gap: number, next: Move): boolean =>
     shouldMerge(face, 1000, next, 1000 + gap);
   const quarter = (face: Face): Move => ({ face, turns: 1 });
@@ -721,9 +718,8 @@ console.log('\n[11] keyboard mapping');
   check('R2 does not merge', !merge('R', 120, { face: 'R', turns: 2 }));
   check('a first press never merges', !shouldMerge(null, 0, quarter('R'), 100));
 
-  // Intervening commands must break the gesture; otherwise a face pressed
-  // before and after "R" (scramble) could merge into a half turn — and the
-  // animator queue would extend a scramble move instead of turning the layer.
+  // 中间插入的命令必须打断这个手势；否则在“打乱 R”前后按下的同一个面键
+  // 可能合并成一次 180° 转动 —— 动画队列就会去延长一个打乱动作，而不是转动该层。
   const tap = createTapState();
   const pressF: KeyAction = { type: 'turn', move: quarter('F') };
   check('two F presses merge through the keyboard state', !nextMerge(tap, pressF, 1000) && nextMerge(tap, pressF, 1100));
@@ -878,8 +874,8 @@ console.log('\n[13] baked ambient occlusion field');
   check('exterior body face centres are unoccluded (AO = 1)', exteriorMin === 1, `min ${exteriorMin}`);
   check('body faces looking into a seam are occluded (AO < 0.2)', seamMax < 0.2, `max ${seamMax}`);
 
-  // Across the rounded bevel from the outer face into the seam the field must
-  // fall monotonically, and a mirrored piece must bake the same values.
+  // 沿着圆角倒角从外表面进入缝隙，AO 场必须单调下降；镜像对称的块必须烘焙出
+  // 完全相同的数值。
   const bevel: number[] = [];
   let mirrorError = 0;
   for (let deg = 0; deg <= 90; deg += 15) {
@@ -912,7 +908,7 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
   const source = THREE.ShaderChunk.shadowmap_pars_fragment;
   const upgradeHint = '升级 three 需同步更新 src/scene/pcss.ts 中的 getShadow 标记';
 
-  // Legacy compare-based patch (PCFShadowMap / sampler2DShadow).
+  // 旧版基于比较的补丁（PCFShadowMap / sampler2DShadow）。
   const patched = patchShadowChunk(source, DEFAULT_PCSS);
   check('shadowmap_pars_fragment contains the expected getShadow markers', patched !== null, upgradeHint);
   check(
@@ -935,7 +931,7 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
     patchShadowChunk('float getShadow() { return 1.0; }', DEFAULT_PCSS) === null,
   );
 
-  // Default raw-depth patch (BasicShadowMap / plain sampler2D).
+  // 默认的原始深度补丁（BasicShadowMap / 普通 sampler2D）。
   const raw = rawPcssShadowFunction(DEFAULT_PCSS);
   const basic = patchShadowChunkBasic(source, DEFAULT_PCSS);
   check('the BasicShadowMap getShadow signature is present in the shadow chunk', basic !== null, upgradeHint);
@@ -1123,7 +1119,7 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
     );
     THREE.ShaderChunk.shadowmap_pars_fragment = originalChunk;
 
-    // Simulate a three.js upgrade that renamed the getShadow marker.
+    // 模拟 three.js 升级后重命名了 getShadow 标记的情况。
     THREE.ShaderChunk.shadowmap_pars_fragment = 'float getShadow() { return 1.0; }';
     let warnings = 0;
     console.warn = () => {
@@ -1157,7 +1153,7 @@ console.log('\n[14] PCSS shader patch matches the installed three.js chunks');
 
 console.log('\n[14b] camera framing distance stays within the orbit limit');
 {
-  const aspect = 0.3; // narrower than any phone; framing needs > 18 world units
+  const aspect = 0.3; // 比任何手机都窄；取景需要超过 18 个世界单位的距离
   check('the orbit limit is raised when the viewport needs more distance', maxOrbitDistance(aspect) >= framingDistance(aspect));
   check('the default limit stays 18 on ordinary viewports', maxOrbitDistance(16 / 9) === 18);
 }

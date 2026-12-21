@@ -1,10 +1,9 @@
 /**
- * Pruning tables: exact distances from the solved coordinate pair.
+ * 剪枝表：从已复原的坐标对出发的精确距离。
  *
- * Each table is a breadth-first flood fill over a pair of coordinates, so the
- * stored number is a perfect lower bound on the moves still needed. The search
- * uses the maximum over the pairs that share a phase, which is what lets IDA*
- * cut whole subtrees.
+ * 每张表都是在一对坐标上进行的广度优先泛洪填充，因此存储的数值是剩余所需
+ * 转动步数的精确下界。搜索会取同一阶段内各坐标对对应值的最大值，这正是
+ * IDA* 能够剪掉整棵子树的原因。
  */
 import {
   N_CORNER_PERM,
@@ -22,8 +21,8 @@ import {
 const UNVISITED = 0xff;
 
 /**
- * Flood fill over `sizeA * sizeB` states, using two coordinate move tables that
- * must both be indexed `[state * stride + moveIndex]`.
+ * 在 `sizeA * sizeB` 个状态上做泛洪填充，使用两张坐标转动表，二者都必须以
+ * `[state * stride + moveIndex]` 索引。
  */
 function floodFill(
   sizeA: number,
@@ -70,20 +69,20 @@ function floodFill(
 }
 
 export interface PruningTables {
-  /** twist (2187) x flip (2048) */
+  /** 角块朝向（twist，2187）× 棱块翻转（flip，2048）剪枝表 */
   twistFlip: Uint8Array;
-  /** flip (2048) x slice (495) */
+  /** 棱块翻转（flip，2048）× 中层棱分布（slice，495）剪枝表 */
   flipSlice: Uint8Array;
-  /** twist (2187) x slice (495) */
+  /** 角块朝向（twist，2187）× 中层棱分布（slice，495）剪枝表 */
   twistSlice: Uint8Array;
-  /** cornerPerm (40320) x slicePerm (24) */
+  /** 角块置换（cornerPerm，40320）× 中层棱排列（slicePerm，24）剪枝表 */
   cornerSlice: Uint8Array;
-  /** edgePerm (40320) x slicePerm (24) */
+  /** 棱块置换（edgePerm，40320）× 中层棱排列（slicePerm，24）剪枝表 */
   edgeSlice: Uint8Array;
 }
 
 export interface PruningStats {
-  /** Deepest entry in each table, i.e. the true diameter of that pair. */
+  /** 每张表中最深的表项，即该坐标对的真实直径。 */
   diameters: Record<keyof PruningTables, number>;
   bytes: number;
   elapsedMs: number;

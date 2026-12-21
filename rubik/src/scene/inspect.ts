@@ -1,18 +1,16 @@
 /**
- * Debug rendering modes that take the image apart term by term.
+ * 逐项拆解画面的调试渲染模式。
  *
- * Every entry removes exactly one component of the shading model, so the four
- * screenshots together read as a decomposition of the rendering equation
- * rather than as four unrelated tweaks:
+ * 每个选项都精确移除着色模型中的一个组成部分，因此这四张截图合起来看
+ * 是对渲染方程的分解，而不是四个互不相关的调整：
  *
- *   direct      only the three directional lights  -> sum f_r * L_d * cos
- *   ibl         only the PMREM environment         -> integral over the sphere
- *   no-shadow   lights unchanged, shadow map off   -> contact shadow only
- *   normals     geometry only                      -> orientation of the 26 pieces
+ *   direct      仅三盏方向光           -> sum f_r * L_d * cos
+ *   ibl         仅 PMREM 环境          -> 球面积分
+ *   no-shadow   灯光不变，关闭阴影贴图 -> 仅接触阴影
+ *   normals     仅几何体               -> 26 个小块的朝向
  *
- * `no-post` keeps the full lighting model but bypasses the post-processing
- * chain (AO / bloom / FXAA / planar reflection), showing what the same frame
- * looks like without the post-processed presentation.
+ * `no-post` 保留完整光照模型，但绕过整个后处理链
+ * （AO / bloom / FXAA / 平面反射），展示同一帧在没有后处理呈现时的样子。
  */
 import * as THREE from 'three';
 import type { LightingRig } from './lighting.ts';
@@ -27,12 +25,12 @@ export interface Inspector {
 export function createInspector(
   scene: THREE.Scene,
   rig: LightingRig,
-  /** The desk the cube sits on; hidden in normal-view mode. */
+  /** 魔方所在的桌面；在普通视图模式下隐藏。 */
   desktop: THREE.Object3D,
 ): Inspector {
   const normalMaterial = new THREE.MeshNormalMaterial();
 
-  // Whatever the app configured at startup is the thing to restore.
+  // 启动时应用配置了什么，就恢复成什么。
   const base = {
     key: rig.keyLight.visible,
     rim: rig.rimLight.visible,

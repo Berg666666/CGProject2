@@ -1,17 +1,15 @@
 /**
- * 5x5 centre solver: two independent 24-slot orbits.
+ * 5x5 中心求解器：两个相互独立的 24 槽位轨道。
  *
- * T-centres (orbit 4,2,0) are solved first with the commutator
- * `2R U 2R' U'`, which cycles three T-centres (it also permutes X-centres and
- * wings, but those are not solved yet). X-centres (orbit 4,2,2) are solved
- * second with a pure 10-move 3-cycle that fixes every other piece, plus a
- * 4-move double 3-cycle `2U 2R 2U' 2R'` that moves six X-centres as two
- * disjoint 3-cycles and nothing else.
+ * 先还原 T 中心（轨道 4,2,0），使用交换子（commutator）`2R U 2R' U'`，
+ * 它循环三个 T 中心（同时也会置换 X 中心和翼棱，但这些目前尚未还原）。
+ * 再还原 X 中心（轨道 4,2,2），使用一个逐点固定其他所有块的纯 10 步三循环，
+ * 外加一个 4 步双三循环 `2U 2R 2U' 2R'`，它把六个 X 中心作为两个不相交的
+ * 三循环移动，不影响任何其他块。
  *
- * Both base macros are conjugated by setup sequences through the same 24-slot
- * triple BFS used by the 4x4 solver; the greedy step enumerates every ordered
- * triple and picks the move that increases the number of correctly coloured
- * slots the most for the fewest simplified moves.
+ * 两个基础公式都借助 4x4 求解器所用的同一个 24 槽位三元组 BFS，用 setup
+ * 序列进行共轭；贪心步骤枚举所有有序三元组，选出能以最少的化简后步数最多
+ * 增加正确颜色槽位数的转动。
  */
 import { CubeNState, parseMovesN, type MoveN } from '../cubeN/CubeNState.ts';
 import { createSimplifiedCycleCache, type SimplifiedCycleTable } from '../cube/macroCache.ts';
@@ -34,15 +32,15 @@ import {
 
 export const N5 = 5;
 
-/** T-centre 3-cycle (also moves X-centres/wings, which are solved later). */
+/** T 中心三循环（同时也会移动 X 中心和翼棱，它们稍后才还原）。 */
 export const CENTER_T_MACRO: readonly MoveN[] = parseMovesN("2R U 2R' U'");
 
-/** Pure X-centre 3-cycle: fixes T-centres, wings, midges and corners pointwise. */
+/** 纯 X 中心三循环：逐点固定 T 中心、翼棱、中棱和角块。 */
 export const CENTER_X_MACRO: readonly MoveN[] = parseMovesN(
   "2U 2R 2U' 2R' D' 2R 2U 2R' 2U' D",
 );
 
-/** 4-move double 3-cycle on X-centres; fixes T-centres, wings and midges. */
+/** 4 步 X 中心双三循环；固定 T 中心、翼棱和中棱。 */
 export const CENTER_X_DOUBLE_MACRO: readonly MoveN[] = parseMovesN("2U 2R 2U' 2R'");
 
 export const CENTER_T_SLOTS: readonly Vec3[] = slotsForOrbit(N5, '4,2,0');
@@ -77,9 +75,8 @@ export type CenterDoubleTableN = DoubleCycleTable<MoveN>;
 let xDoubleTable: CenterDoubleTableN | null = null;
 
 /**
- * Double 3-cycles on the X-centre orbit reachable by setups of at most three
- * moves (the pair orbit explodes at depth four), each with its simplified
- * conjugated macro.
+ * X 中心轨道上可由至多三步 setup 到达的双三循环（到深度四时配对轨道会
+ * 急剧膨胀），每个条目都带有其化简后的共轭公式。
  */
 export function centerXDoubleTable(): CenterDoubleTableN {
   if (xDoubleTable) return xDoubleTable;
@@ -110,7 +107,7 @@ export interface CenterOrbitResult {
   cycles: number;
 }
 
-/** Greedy 3-cycle sorting of one centre orbit by colour. */
+/** 按颜色对一个中心轨道进行贪心三循环排序。 */
 export function solveCenterOrbit(
   state: CubeNState,
   slots: readonly Vec3[],
@@ -240,7 +237,7 @@ export function solveCenters5(input: CubeNState): CenterSolution5 {
   const moves: MoveN[] = [];
   let cycles = 0;
 
-  // T-centres first, then X-centres (whose macros preserve T-centres).
+  // 先 T 中心，后 X 中心（X 中心的公式会保持 T 中心不变）。
   const t = solveCenterOrbit(work, CENTER_T_SLOTS, centerTTable());
   moves.push(...t.moves);
   cycles += t.cycles;

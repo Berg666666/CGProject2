@@ -1,11 +1,10 @@
 /**
- * Setup-search table for 3-cycles on an orbit of 24 slots.
+ * 24 槽位轨道上三循环的 setup 搜索表。
  *
- * Given a base macro that cycles three slots (a -> b -> c -> a) and fixes the
- * rest of its orbit, conjugating it with a setup sequence S gives the same
- * cycle on the images of those slots under S. A BFS over the ordered triples
- * of a 24-slot orbit (24*23*22 = 12144 states) answers every setup lookup in
- * O(1) time.
+ * 给定一个循环三个槽位（a -> b -> c -> a）并固定轨道上其余槽位的基础公式，
+ * 用 setup 序列 S 共轭它，会在这些槽位于 S 作用下的像上产生相同的循环。
+ * 对 24 槽位轨道的有序三元组做一次 BFS（24*23*22 = 12144 个状态），即可
+ * 让每次 setup 查询都在 O(1) 时间内完成。
  */
 import { CubeNState, type MoveN } from '../cubeN/CubeNState.ts';
 import {
@@ -30,7 +29,7 @@ export function cycleTripleOfN(
   const state = new CubeNState(n);
   state.applyMoves(moves);
 
-  // The slot permutation maps home slots to the slots they move to.
+  // 槽位置换把归位槽映射到它们移动后到达的槽位。
   const index = new Map(slots.map((p, i) => [p.join(','), i]));
   const perm = new Int32Array(slots.length);
   for (let from = 0; from < slots.length; from++) {

@@ -1,6 +1,6 @@
 /**
- * Deep-scramble stress test for the 5x5 solver: each sample is solved and
- * replayed from scratch; any failure exits non-zero.
+ * 五阶求解器的深度打乱压测：每个样本都会被求解并从头回放，
+ * 任何失败都会以非零退出码结束。
  */
 import { Cube5State } from '../src/cubeN/Cube5State.ts';
 import { randomScrambleN } from '../src/cubeN/scrambleN.ts';
@@ -45,8 +45,8 @@ console.log(
     ` · 最长 ${maxMoves} · 最慢 ${maxMs.toFixed(0)}ms`,
 );
 
-// Deterministic regression guard (fixed seed): the reduction solver averages
-// ~292 moves on this batch, so a broken stage would blow past these ceilings.
+// 确定性的回归防线（固定种子）：降阶求解器在这批样本上平均约 292 步，
+// 因此一旦某个阶段损坏，步数就会远远突破这些上限。
 const MAX_MEAN_MOVES = 380;
 const MAX_WORST_MOVES = 480;
 const overBound = meanMoves > MAX_MEAN_MOVES || maxMoves > MAX_WORST_MOVES;

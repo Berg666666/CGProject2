@@ -1,24 +1,24 @@
 /**
- * Shared setup-search table core for 3-cycles on a 24-slot orbit.
+ * 24 槽位轨道上三循环的共用 setup 搜索表核心。
  *
- * A base macro cycles three slots a→b→c→a. Conjugating it with a setup
- * sequence S (`S⁻¹ · base · S`) cycles the images of those slots under S, so
- * a BFS over ordered triples (24·23·22 = 12144 states) answers every setup
- * lookup in O(1). The 4x4 and 5x5 solvers differ only in how moves, slots and
- * angles are represented; the BFS and macro caching live here once.
+ * 基础公式循环三个槽位 a→b→c→a。用 setup 序列 S（`S⁻¹ · base · S`）共轭它，
+ * 会在这些槽位于 S 作用下的像上形成循环，因此对有序三元组做一次 BFS
+ * （24·23·22 = 12144 个状态）即可让每次 setup 查询都在 O(1) 时间内完成。
+ * 4x4 和 5x5 求解器只在转动、槽位和角度的表示方式上不同；BFS 与公式缓存
+ * 在这里只实现一次。
  */
 export interface TripleSetupTable<M> {
   readonly baseTriple: readonly [number, number, number];
-  /** Moves taking the base triple to `(a, b, c)`; empty for the base triple. */
+  /** 把基础三元组带到 `(a, b, c)` 的转动序列；基础三元组本身为空。 */
   setupTo(a: number, b: number, c: number): M[];
-  /** `S⁻¹ · base · S`, which maps pieces a→b→c→a. */
+  /** `S⁻¹ · base · S`，把小块按 a→b→c→a 移动。 */
   cycleMacro(a: number, b: number, c: number): M[];
 }
 
 const KEY_SIZE = 25 * 25 * 25;
 const encode = (a: number, b: number, c: number): number => a * 625 + b * 25 + c;
 
-/** Extracts the ordered 3-cycle from a slot permutation, rejecting anything else. */
+/** 从槽位置换中提取有序三循环，其他任何情况都会报错。 */
 export function cycleTripleFromPermutation(
   perm: Int32Array,
   label: string,
@@ -96,8 +96,8 @@ export function buildTripleSetupTableCore<M>(input: TripleTableInput<M>): Triple
     const cached = cache.get(key);
     if (cached) return cached;
 
-    // Conjugating to the reversed triple and inverting the result produces the
-    // same cycle; the two setup paths can differ in length, so take the shorter.
+    // 共轭到反向三元组再对结果求逆会产生相同的循环；两条 setup 路径的长度
+    // 可能不同，因此取较短的那条。
     const direct = buildMacro(a, b, c);
     const reversed = inverseMoves(buildMacro(a, c, b));
     const macro = reversed.length < direct.length ? reversed : direct;

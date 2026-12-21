@@ -37,23 +37,23 @@ interface Target {
 interface ActiveTurn<TurnT> {
   turn: TurnT;
   axis: THREE.Vector3;
-  /** Angle the motion interpolates from, in radians; non-zero after an upgrade. */
+  /** 运动插值的起始角度（弧度）；升级为半圈后不为零。 */
   angleFrom: number;
-  /** Angle it interpolates to, in radians. */
+  /** 运动插值的目标角度（弧度）。 */
   angleTo: number;
   elapsed: number;
-  /** Base duration at 1x; `speed` is applied when progress is evaluated. */
+  /** 1 倍速下的基础时长；计算进度时再应用 `speed`。 */
   duration: number;
   targets: Target[];
 }
 
 /**
- * Shared playback engine for the 3x3 and N x N animators.
+ * 3x3 与 N x N 动画器共用的播放引擎。
  *
- * Each cubie of the turning layer is rotated around the world axis directly;
- * when the animation ends the logical state is updated and the view snaps onto
- * integer coordinates, so no drift can survive a turn. Size-specific layer
- * membership and angle conventions are injected through `hooks`.
+ * 转动层中的每个小块都直接绕世界坐标轴旋转；
+ * 动画结束时更新逻辑状态，并让视图吸附回整数坐标，
+ * 因此任何漂移都不会在一次转动后残留。与尺寸相关的层归属判定
+ * 和角度约定通过 `hooks` 注入。
  */
 export class TurnAnimatorCore<
   TurnT extends { turns: number; axis: 0 | 1 | 2 },
@@ -69,7 +69,7 @@ export class TurnAnimatorCore<
   private readonly queue: { turn: TurnT; duration: number }[] = [];
   private active: ActiveTurn<TurnT> | null = null;
 
-  /** Playback speed multiplier, applied when a turn starts. */
+  /** 播放速度倍率，在转动开始时生效。 */
   speed = 1;
 
   onTurnApplied: ((turn: TurnT) => void) | null = null;
@@ -99,12 +99,12 @@ export class TurnAnimatorCore<
     for (const move of moves) this.enqueueMove(move, options);
   }
 
-  /** Drops everything that has not started yet. */
+  /** 丢弃所有尚未开始的转动。 */
   clearQueue(): void {
     this.queue.length = 0;
   }
 
-  /** Aborts the current animation and resets visuals from the logical state. */
+  /** 中止当前动画，并按逻辑状态重置画面。 */
   cancel(): void {
     this.queue.length = 0;
     this.active = null;
@@ -118,8 +118,8 @@ export class TurnAnimatorCore<
     const active = this.active;
     active.elapsed += deltaSeconds * 1000;
 
-    // Scale at read time, not when the turn starts: dragging the speed slider
-    // then changes the turn already in flight instead of only the next one.
+    // 在读取时缩放时长，而不是在转动开始时：这样拖动速度滑块会立即改变
+    // 正在进行的转动，而不只是下一次转动。
     const duration = active.duration / Math.max(this.speed, 0.01);
     const progress = duration <= 0 ? 1 : Math.min(1, active.elapsed / duration);
     const eased = easeInOutCubic(progress);
@@ -142,13 +142,13 @@ export class TurnAnimatorCore<
   }
 
   /**
-   * Extends the quarter turn in flight (or the next queued one) into a half
-   * turn, so pressing a face twice reads as a single 180° move.
+   * 把正在进行的四分之一转（或队列中的下一转）延长为半转，
+   * 这样连按两次同一面看起来就像一次 180° 转动。
    *
-   * The motion continues from the angle already reached instead of restarting,
-   * so the piece on screen never jumps back. Only an unstarted or quarter-turn
-   * animation of the same layer qualifies; anything else returns false and the
-   * caller simply enqueues another quarter turn.
+   * 运动从已经到达的角度继续，而不是重新开始，
+   * 因此屏幕上的块不会跳回原位。只有同一层尚未开始或仍为四分之一转的
+   * 动画符合条件；其他情况返回 false，调用方只需再入队一次
+   * 四分之一转即可。
    */
   extendToHalfTurn(turn: TurnT): boolean {
     const active = this.active;
@@ -169,7 +169,7 @@ export class TurnAnimatorCore<
       return true;
     }
 
-    // Nothing running yet: the turn is still sitting in the queue.
+    // 当前没有正在运行的动画：该转动仍在队列中等待。
     const last = this.queue[this.queue.length - 1];
     if (!last) return false;
     if (!this.hooks.sameLayer(last.turn, turn)) return false;

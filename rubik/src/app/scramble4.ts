@@ -1,6 +1,6 @@
 /**
- * WCA-style 4x4 scramble — the generic N x N generator with n = 4 and the
- * 4x4 default length of 40 moves (outer and wide turns).
+ * WCA 风格的 4x4 打乱——即 n = 4 的通用 N×N 生成器，
+ * 4x4 默认长度为 40 步（外层和双层转动）。
  */
 import type { Move4 } from '../cube4/Cube4State.ts';
 import { randomScrambleN, type ScrambleNOptions } from '../cubeN/scrambleN.ts';

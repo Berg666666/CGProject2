@@ -1,16 +1,15 @@
 /**
- * Headless browser check for the pixel-level render self-tests.
+ * 针对像素级渲染自检的无头浏览器检查。
  *
- * The `?check` / `?size=4&check` / `?size=5&check` suites live behind
- * `import.meta.env.DEV` and exercise real WebGL output, so the Node checks
- * cannot cover them. This script starts Vite's dev server, opens all three
- * suites in headless Chromium and asserts that each reaches its "passed"
- * status without console errors.
+ * `?check` / `?size=4&check` / `?size=5&check` 三套测试位于
+ * `import.meta.env.DEV` 之后，并且真正执行 WebGL 渲染，因此 Node 端的检查
+ * 无法覆盖它们。本脚本会启动 Vite 开发服务器，在无头 Chromium 中打开全部三套
+ * 测试，并断言每一套都达到“通过”状态且控制台没有错误。
  *
  *   npm run check:browser
  *
- * Set `PLAYWRIGHT_CHANNEL=msedge` (or `chrome`) to use an installed browser
- * instead of Playwright's bundled Chromium.
+ * 设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）可以使用本机已安装的浏览器，
+ * 而不是 Playwright 自带的 Chromium。
  */
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';

@@ -1,16 +1,14 @@
 /**
- * 5x5 wing pairing solver.
+ * 5x5 翼棱配对求解器。
  *
- * Wings form one 24-slot orbit (two per edge group); midges form a separate
- * 12-slot orbit and behave like 3x3 edges. The base macro is the same
- * center-safe, midge-safe 3-cycle as the 4x4 solver, and conjugation by setup
- * sequences keeps those invariants.
+ * 翼棱构成一个 24 槽位的轨道（每个棱组两个）；中棱（midge）构成另一个
+ * 独立的 12 槽位轨道，行为类似 3x3 的棱块。基础公式与 4x4 求解器相同，
+ * 都是保持中心和中棱不动的三循环，用 setup 序列共轭后仍保持这些不变量。
  *
- * Target: each edge group's two wing slots must hold the two wing pieces whose
- * colour pair matches the midge currently in that group, so the three pieces
- * act as one 3x3 edge ("tredge"). The greedy step enumerates every ordered
- * triple and picks the 3-cycle that puts the most wings into their target
- * slots for the fewest simplified moves.
+ * 目标：每个棱组的两个翼棱槽必须放着颜色对与该组当前中棱匹配的两个翼棱
+ * 块，这样三个块就作为一个整体充当 3x3 的棱（"tredge"）。贪心步骤枚举
+ * 所有有序三元组，选出能以最少的化简后步数把最多翼棱放入目标槽位的
+ * 三循环。
  */
 import {
   CubeNState,
@@ -67,9 +65,9 @@ function wingSingles5(): SimplifiedCycleTable<MoveN> {
 }
 
 /**
- * For every (home slot, target slot) pair, the rotation a wing piece acquires.
- * Wing orientation is determined by home and position (pure permutation), so
- * this table is enough to predict the sticker colours on any face.
+ * 对每个（归位槽，目标槽）对，记录翼棱块获得的旋转。
+ * 翼棱朝向由归位位置和当前位置决定（纯置换），因此这张表足以预测任意面上
+ * 的贴纸颜色。
  */
 const WING_ROTATIONS: readonly Mat3[][] = (() => {
   const table: Mat3[][] = [];
@@ -106,7 +104,7 @@ const WING_ROTATIONS: readonly Mat3[][] = (() => {
   return table;
 })();
 
-/** Colour face index shown on `faceIndex` by home wing `h` in slot `s`, or -1. */
+/** 归位翼棱 `h` 位于槽 `s` 时，在 `faceIndex` 上显示的颜色索引（面索引），没有则为 -1。 */
 function wingColorFaces(h: number, s: number): number[] {
   const home = WING_SLOTS5[h];
   const rot = WING_ROTATIONS[h][s];
@@ -148,13 +146,13 @@ export interface WingSolution5 {
   cycles: number;
 }
 
-/** Home edge group of the midge currently sitting in each geometric group. */
+/** 每个几何棱组中当前中棱的归位棱组。 */
 export function midgeGroups5(state: CubeNState): number[] {
   const pieceAt = pieceAtOrbit(state, MIDGE_SLOTS5);
   return EDGE_GROUPS5.map((group) => MIDGE_GROUP_OF_SLOT[pieceAt[group.midgeSlot]]);
 }
 
-/** True when every wing pair matches the colours of its group's midge. */
+/** 当每一对翼棱的颜色都与其所在组的中棱匹配时返回 true。 */
 export function wingPairingValid5(state: CubeNState): boolean {
   const facelets = state.toFacelets();
   const n = state.n;
@@ -178,20 +176,20 @@ export function wingPairingValid5(state: CubeNState): boolean {
 }
 
 export interface WingPlan5 {
-  /** targetPiece[slot] = home wing slot index that belongs in `slot`. */
+  /** targetPiece[slot] = 应放入 `slot` 的归位翼棱槽索引。 */
   targetPiece: number[];
-  /** Relative permutation from current slots to target slots. */
+  /** 从当前槽位到目标槽位的相对置换。 */
   relative: Int32Array;
-  /** True when the forced target differs by an odd (unreachable by 3-cycles) permutation. */
+  /** 当被迫的目标相差一个奇置换（无法通过三循环到达）时为 true。 */
   oddParity: boolean;
 }
 
 /**
- * Computes the unique colour-correct pairing target for every edge group.
+ * 为每个棱组计算唯一的颜色正确配对目标。
  *
- * Matching the midge's actual sticker orientation leaves exactly one valid
- * order for each group's two wings; the relative permutation can be odd, in
- * which case a parity-adjusting move is needed before 3-cycle sorting.
+ * 匹配中棱实际的贴纸朝向会给每个组的两个翼棱留下恰好一种有效顺序；
+ * 相对置换可能是奇置换，这时在按三循环排序之前需要先做一次调整奇偶性的
+ * 转动。
  */
 export function planWings5(state: CubeNState): WingPlan5 {
   const facelets = state.toFacelets();
@@ -208,7 +206,7 @@ export function planWings5(state: CubeNState): WingPlan5 {
     const midgePos = MIDGE_SLOTS5[group.midgeSlot];
     const midgeColors = group.faces.map((face) => colorAt(face, midgePos));
 
-    // Find the midge's home edge group from its position.
+    // 根据中棱的位置找出它的归位棱组。
     const midgeCubie = state.cubies.find(
       (c) => c.pos.join(',') === midgePos.join(','),
     );
@@ -297,7 +295,7 @@ export function solveWings5(input: CubeNState): WingSolution5 {
           if (c === a || c === b) continue;
           const qc = q[c];
           const before = beforeA + beforeB + (qc === c ? 1 : 0);
-          // Movement a→b, b→c, c→a: new q[b]=q[a], new q[c]=q[b], new q[a]=q[c].
+          // 移动 a→b、b→c、c→a：新 q[b]=q[a]，新 q[c]=q[b]，新 q[a]=q[c]。
           const after = afterB + (qb === c ? 1 : 0) + (qc === a ? 1 : 0);
           const gain = after - before;
           if (gain <= 0) continue;

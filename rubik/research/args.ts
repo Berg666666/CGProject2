@@ -1,9 +1,9 @@
 /**
- * Shared command-line parsing for the research scripts.
+ * research 脚本共用的命令行参数解析。
  *
- * Flags always take a value (`--seed 42`, `--length 200`, `--finish layer`);
- * everything else is positional (`npm run evaluate -- 800`). Keeping one parser
- * avoids scripts treating a flag value as the sample count.
+ * 所有选项都必须带值（`--seed 42`、`--length 200`、`--finish layer`）；
+ * 其余参数一律按位置参数处理（`npm run evaluate -- 800`）。只保留一个解析器，
+ * 可以避免各脚本把选项的取值误当成样本数量。
  */
 export interface CliArgs {
   readonly positional: string[];

@@ -1,4 +1,4 @@
-/** Clipboard write with a selection fallback for contexts without the async API. */
+/** 在缺少异步 API 的上下文中，带选区回退的剪贴板写入。 */
 export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -6,7 +6,7 @@ export async function copyText(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Permission denied or insecure context: fall through to the legacy path.
+    // 权限被拒绝或非安全上下文：回退到旧版路径。
   }
 
   try {

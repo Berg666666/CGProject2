@@ -1,15 +1,15 @@
 /**
- * Client for the two-phase solver worker.
+ * 两阶段求解器 Worker 的客户端。
  *
- * The worker is created on first use and prepares its tables in the background,
- * so a solve request that arrives early simply waits for the preparation.
+ * Worker 在首次使用时创建，并在后台准备表，
+ * 因此提前到达的求解请求只需等待准备完成。
  */
 import type { FastCube } from '../solver/fastCube.ts';
 import type { TwoPhaseResponse as WorkerMessage } from '../worker/protocol.ts';
 
 export interface TwoPhaseSolution {
   moves: string[];
-  /** Moves from phase 1, after the two paths have been merged. */
+  /** 阶段 1 的步数（在两条路径合并之后）。 */
   split: number;
   phase1: number;
   phase2: number;
@@ -28,21 +28,21 @@ export interface TableStats {
 interface Pending {
   resolve: (value: TwoPhaseSolution) => void;
   reject: (error: Error) => void;
-  /** Cleared on settle; see `DEFAULT_TIMEOUT_MS`. */
+  /** 结算时清除；参见 `DEFAULT_TIMEOUT_MS`。 */
   timer: ReturnType<typeof setTimeout>;
 }
 
 /**
- * How long a single solve may take before the client gives up on the worker.
+ * 单次求解在客户端放弃 Worker 之前最多可以花费的时间。
  *
- * The worker's own budget is per pass (`DEFAULT_BUDGET_MS` in the solver) and
- * the fallback ladder can run up to four passes plus the one-off table build,
- * so a healthy worst case is around 13 s; 30 s therefore only fires when the
- * worker is gone (crashed silently, or the tab was suspended mid-postMessage).
+ * Worker 自身的预算按每轮计算（求解器中的 `DEFAULT_BUDGET_MS`），
+ * 回退阶梯最多可运行四轮再加上一次性的建表，
+ * 因此正常的最坏情况约为 13 秒；所以 30 秒只会在 Worker 已经消失时触发
+ * （静默崩溃，或标签页在 postMessage 中途被挂起）。
  */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-/** Injectable so the client's worker lifecycle can be unit-tested in Node. */
+/** 可注入，以便在 Node 中对客户端的 Worker 生命周期做单元测试。 */
 export type WorkerFactory = () => Worker;
 
 function createBrowserWorker(): Worker {
@@ -51,7 +51,7 @@ function createBrowserWorker(): Worker {
 
 export class TwoPhaseClient {
   onProgress: ((label: string, fraction: number) => void) | null = null;
-  /** Fired once when the pruning tables have been built. */
+  /** 剪枝表构建完成后触发一次。 */
   onReady: ((stats: TableStats) => void) | null = null;
 
   private readonly createWorker: WorkerFactory;
@@ -63,14 +63,14 @@ export class TwoPhaseClient {
     this.createWorker = options.createWorker ?? createBrowserWorker;
   }
 
-  /** Starts the worker (and its table build) without waiting. */
+  /** 启动 Worker（及其建表）而不等待。 */
   warmUp(): void {
     this.ensureWorker();
   }
 
   /**
-   * Solves on the worker. Rejects if the worker does not answer within
-   * `timeoutMs`, so a lost worker cannot leave the UI in "搜索中…" forever.
+   * 在 Worker 上求解。如果 Worker 未能在 `timeoutMs` 内响应则 reject，
+   * 这样丢失的 Worker 不会让 UI 永远停在“搜索中…”。
    */
   solve(cube: FastCube, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<TwoPhaseSolution> {
     const worker = this.ensureWorker();
@@ -80,8 +80,8 @@ export class TwoPhaseClient {
       const timer = setTimeout(() => {
         if (!this.pending.delete(id)) return;
         reject(new Error(`两阶段求解超时（${Math.round(timeoutMs / 1000)} 秒无响应）`));
-        // A worker that missed its own budget cannot be trusted with the next
-        // request: drop it so the following solve starts a fresh one.
+        // 错过自身预算的 Worker 不能被信任来处理下一次请求：
+        // 丢弃它，让后续求解启动一个新的 Worker。
         this.fail(new Error('solver worker stopped answering'));
       }, timeoutMs);
 
@@ -95,21 +95,20 @@ export class TwoPhaseClient {
   }
 
   /**
-   * Drops every request in flight (Esc while a solve is running).
+   * 丢弃所有进行中的请求（求解运行期间按 Esc）。
    *
-   * A worker that is inside a search cannot be interrupted politely, so it is
-   * terminated; the next `solve` starts a fresh one and rebuilds the pruning
-   * tables (under a second). The caller sees its promise reject, which is how
-   * the UI knows the wait ended.
+   * 处于搜索过程中的 Worker 无法被温和地中断，因此会终止它；
+   * 下一次 `solve` 会启动新的 Worker 并重建剪枝表（不到一秒）。
+   * 调用方会看到其 promise 被 reject，UI 正是借此知道等待已结束。
    */
   cancel(): void {
     this.fail(new Error('solver cancelled'));
   }
 
   /**
-   * Rejects everything in flight and drops the worker, so a later `solve`
-   * starts a fresh one instead of posting into a dead worker and hanging the
-   * UI on a promise that can never settle.
+   * reject 所有进行中的请求并丢弃 Worker，这样之后的 `solve`
+   * 会启动一个新的 Worker，而不是把消息发给已死的 Worker，
+   * 让 UI 挂在一个永远无法结算的 promise 上。
    */
   private fail(error: Error): void {
     for (const [, pending] of this.pending) {

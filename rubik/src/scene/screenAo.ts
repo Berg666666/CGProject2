@@ -1,24 +1,21 @@
 /**
- * Screen-space ambient occlusion shared state for the post-processing chain.
+ * 后处理链共用的屏幕空间环境光遮蔽状态。
  *
- * The AO factor is computed from a half-resolution normal + depth prepass and
- * then *sampled by the materials themselves* (like `bakeAo.ts` does for the
- * baked field) so it only scales three's indirect lighting terms: direct light
- * and the PCSS shadow map stay untouched, and the desktop receives the same
- * contact occlusion as the cubies.
+ * AO 系数由半分辨率的法线 + 深度预通道计算得到，随后*由材质自身采样*
+ * （与 `bakeAo.ts` 对烘焙场的做法相同），因此它只缩放 three 的间接光照项：
+ * 直接光和 PCSS 阴影贴图不受影响，同时桌面也会获得与小块相同的接触遮蔽。
  *
- * The uniform objects are shared by every material, so one texture swap in
- * `postfx.ts` updates the whole scene without touching individual materials.
- * Strength stays 0 whenever the post-processing pass is not drawing the main
- * scene (prepass, reflection pass, direct pixel checks), which turns the
- * injected code into an exact no-op.
+ * 所有材质共用同一组 uniform 对象，因此在 `postfx.ts` 中只需替换一次纹理
+ * 就能更新整个场景，无需逐个改动材质。只要后处理通道没有在绘制主场景
+ * （预通道、反射通道、直接像素检查），strength 就保持为 0，使注入的代码
+ * 成为严格意义上的空操作。
  */
 import * as THREE from 'three';
 
 export interface ScreenAoUniforms {
   map: { value: THREE.Texture };
   strength: { value: number };
-  /** Size of the main scene render target in pixels (for gl_FragCoord → UV). */
+  /** 主场景渲染目标的像素尺寸（用于 gl_FragCoord → UV）。 */
   size: { value: THREE.Vector2 };
 }
 
@@ -36,7 +33,7 @@ export const screenAoUniforms: ScreenAoUniforms = {
   size: { value: new THREE.Vector2(1, 1) },
 };
 
-/** Points the shared uniforms back at the neutral texture after a target is disposed. */
+/** 渲染目标销毁后，将共用的 uniform 指回中性纹理。 */
 export function resetScreenAo(): void {
   screenAoUniforms.map.value = neutralAoTexture;
   screenAoUniforms.strength.value = 0;
@@ -63,7 +60,7 @@ reflectedLight.indirectSpecular *= screenAo;
 #endif
 `;
 
-/** Injects the screen-AO sampler into a MeshPhysicalMaterial program. */
+/** 将屏幕 AO 采样器注入 MeshPhysicalMaterial 程序。 */
 export function injectScreenAo(shader: ShaderPatchTarget): void {
   shader.uniforms.uScreenAoMap = screenAoUniforms.map;
   shader.uniforms.uScreenAoStrength = screenAoUniforms.strength;

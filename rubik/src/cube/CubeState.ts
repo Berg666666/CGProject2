@@ -12,7 +12,7 @@ import {
 
 export type Face = 'U' | 'D' | 'L' | 'R' | 'F' | 'B';
 
-/** Axis and layer sign that identify which slice a face turn rotates. */
+/** 用于确定某个面转动旋转哪一层的轴与层符号。 */
 export const FACE_AXIS: Record<Face, { axis: 0 | 1 | 2; layer: 1 | -1 }> = {
   U: { axis: 1, layer: 1 },
   D: { axis: 1, layer: -1 },
@@ -22,7 +22,7 @@ export const FACE_AXIS: Record<Face, { axis: 0 | 1 | 2; layer: 1 | -1 }> = {
   B: { axis: 2, layer: -1 },
 };
 
-/** Outward normal of each face. */
+/** 各面的朝外法向量。 */
 export const FACE_NORMAL: Record<Face, Vec3> = {
   U: [0, 1, 0],
   D: [0, -1, 0],
@@ -34,13 +34,13 @@ export const FACE_NORMAL: Record<Face, Vec3> = {
 
 export const FACES: readonly Face[] = ['U', 'R', 'F', 'D', 'L', 'B'];
 
-/** A face turn: `turns` quarter turns clockwise as seen from outside the face. */
+/** 一次面转动：从该面外侧看，顺时针转动 `turns` 个四分之一圈。 */
 export interface Move {
   face: Face;
   turns: 1 | 2 | 3;
 }
 
-/** Low level description of a slice rotation, used by the animation layer. */
+/** 层旋转的底层描述，供动画层使用。 */
 export interface Turn {
   axis: 0 | 1 | 2;
   layer: 1 | -1;
@@ -65,14 +65,13 @@ export function turnToMove(turn: Turn): Move {
 }
 
 /**
- * Sign that converts a clockwise-from-outside quarter turn into a rotation
- * about the *positive* axis:
+ * 把“从外侧看顺时针”的四分之一圈转动转换为绕*正*轴旋转所需的符号：
  *   angle = -90° * quarterTurns * layer
- * Positive-axis faces (U/R/F) turn negatively, negative-axis faces the reverse.
+ * 正轴面（U/R/F）取负方向转动，负轴面则相反。
  *
- * A counterclockwise move is stored as three clockwise quarter turns (`turns === 3`),
- * but the animation must travel the short way: 270° clockwise would spin the other
- * way round, so three quarter turns map to -1.
+ * 逆时针转动存储为三个顺时针四分之一圈（`turns === 3`），
+ * 但动画必须走较短的方向：顺时针 270° 会绕另一方向转，因此
+ * 三个四分之一圈映射为 -1。
  */
 export function turnAngleDegrees(turn: Turn): number {
   const quarterTurns = (((turn.turns + 1) % 4) + 4) % 4 - 1;
@@ -89,7 +88,7 @@ export function formatMoves(moves: readonly Move[]): string {
 
 const MOVE_PATTERN = /^([URFDLB])(2|')?$/;
 
-/** Parses one move token such as `R`, `F2` or `U'`. */
+/** 解析单个转动记号，例如 `R`、`F2` 或 `U'`。 */
 export function parseMove(token: string): Move {
   const match = MOVE_PATTERN.exec(token);
   if (!match) throw new Error(`invalid move: ${token}`);
@@ -105,8 +104,8 @@ export function parseMoves(text: string): Move[] {
 }
 
 /**
- * One physical piece of the cube. `home` is where it sits on a solved cube,
- * `pos` where it is now, and `rot` how it is oriented relative to home.
+ * 魔方的一个实体小块。`home` 是它在已复原魔方上的位置，`pos` 是它当前的位置，
+ * `rot` 是它相对于 `home` 的朝向。
  */
 export interface CubieState {
   readonly home: Vec3;
@@ -114,7 +113,7 @@ export interface CubieState {
   rot: Mat3;
 }
 
-/** Sticker normals in the piece's local (home) frame. */
+/** 小块局部（home）坐标系中的贴纸法向量。 */
 export const STICKER_NORMALS: readonly Vec3[] = [
   [0, 1, 0],
   [0, -1, 0],
@@ -141,8 +140,8 @@ function homeFaceOf(normal: Vec3): Face {
 }
 
 /**
- * Layout of the 9 facelets of each face when the cube is unfolded:
- * `origin` is the top-left facelet, `u` points right, `v` points down.
+ * 魔方展开时每个面 9 个面片的布局：`origin` 是左上角面片，`u` 指向右，
+ * `v` 指向下。
  */
 export const FACE_LAYOUT: Record<Face, { origin: Vec3; u: Vec3; v: Vec3 }> = {
   U: { origin: [-1, 1, -1], u: [1, 0, 0], v: [0, 0, 1] },
@@ -153,7 +152,7 @@ export const FACE_LAYOUT: Record<Face, { origin: Vec3; u: Vec3; v: Vec3 }> = {
   B: { origin: [1, 1, -1], u: [-1, 0, 0], v: [0, -1, 0] },
 };
 
-/** Index of the sticker at `pos` within `face`, in reading order (0..8). */
+/** `face` 面内位于 `pos` 的贴纸按阅读顺序（0..8）的索引。 */
 export function faceletIndexOf(face: Face, pos: Vec3): number {
   const { origin, u, v } = FACE_LAYOUT[face];
   const d: Vec3 = [pos[0] - origin[0], pos[1] - origin[1], pos[2] - origin[2]];
@@ -180,7 +179,7 @@ export class CubeState {
     }
   }
 
-  /** Applies a slice rotation to the logical state. */
+  /** 对逻辑状态施加一次层旋转。 */
   applyTurn(turn: Turn): void {
     const { axis, layer, turns } = turn;
     const rotation = axisRotation(axis, -turns * layer);
@@ -207,9 +206,8 @@ export class CubeState {
   }
 
   /**
-   * A cube is solved when every corner and edge sits in its home slot with the
-   * identity orientation. Centres are excluded: a centre rotated about its own
-   * axis shows the same single colour, so it is indistinguishable from solved.
+   * 当每个角块和棱块都位于 home 槽位且朝向为单位旋转时，魔方即已复原。
+   * 中心块不计入：中心块绕自身轴旋转后仍显示同一种颜色，因此与已复原无法区分。
    */
   isSolved(): boolean {
     for (const cubie of this.cubies) {
@@ -221,7 +219,7 @@ export class CubeState {
     return true;
   }
 
-  /** Facelet string in URFDLB order, ready for a solver. */
+  /** 按 URFDLB 顺序排列的面片串，可直接交给求解器。 */
   toFacelets(): string {
     const facelets: string[] = new Array(54).fill('?');
 
@@ -229,7 +227,7 @@ export class CubeState {
       for (let f = 0; f < FACES.length; f++) {
         const face = FACES[f];
         const outward = FACE_NORMAL[face];
-        // The piece sits on this face only if it touches that boundary.
+        // 只有当小块接触该边界时，它才位于这个面上。
         if (cubie.pos[0] * outward[0] + cubie.pos[1] * outward[1] + cubie.pos[2] * outward[2] !== 1) {
           continue;
         }
@@ -248,7 +246,7 @@ export class CubeState {
     return copy;
   }
 
-  /** Copies state without allocating, so searches can reuse a scratch cube. */
+  /** 复制状态而不进行内存分配，以便搜索复用临时魔方。 */
   copyFrom(other: CubeState): void {
     for (let i = 0; i < this.cubies.length; i++) {
       this.cubies[i].pos = other.cubies[i].pos;

@@ -1,29 +1,26 @@
 /**
- * Frame statistics for the HUD.
+ * 供 HUD 使用的帧统计。
  *
- * The point is to make performance claims checkable while the demo runs: frame
- * time is measured from the same delta the animation uses, and draw calls come
- * from `renderer.info`. Two details keep the numbers honest:
+ * 目的是让性能指标在演示运行时也能被验证：帧时间使用与动画相同的增量来
+ * 测量，绘制调用次数则来自 `renderer.info`。有两个细节保证这些数字真实可信：
  *
- *   - frame time is smoothed with an exponential average, but the reported fps
- *     is computed over a fixed wall-clock window rather than from the smoothed
- *     value, so a single slow frame does not make the fps figure jump;
- *   - the window also tracks its worst frame, which is what a viewer actually
- *     notices (the smoothed average hides one 40 ms hitch in a second of 16 ms
- *     frames).
+ *   - 帧时间使用指数平均进行平滑，但报告的 fps 是在固定的实际时间窗口内
+ *     计算得出，而不是取自平滑值，这样单帧变慢不会让 fps 数字突然跳动；
+ *   - 该窗口还会记录最慢的一帧，因为这才是观看者真正会察觉的（在由 16 ms
+ *     帧组成的一秒里，平滑平均值会掩盖一次 40 ms 的卡顿）。
  */
 export interface FrameStats {
-  /** Call once per frame, after every render of that frame. */
+  /** 每帧调用一次，且要在该帧的所有渲染完成之后调用。 */
   sample(frameSeconds: number, calls: number, triangles: number): void;
 }
 
-/** How often the DOM is touched; roughly four updates per second. */
+/** DOM 的更新频率；大约每秒四次。 */
 const REPORT_MS = 250;
 
-/** Weight of the newest sample in the exponential average. */
+/** 指数平均中最新的样本所占的权重。 */
 const SMOOTHING = 0.08;
 
-/** Frames longer than this are load hitches (tab switch, shader compile). */
+/** 超过此值的帧属于加载卡顿（切换标签页、编译着色器）。 */
 const HITCH_SECONDS = 0.5;
 
 export function mountStats(selector: string): FrameStats {
@@ -39,9 +36,8 @@ export function mountStats(selector: string): FrameStats {
 
   return {
     sample(frameSeconds, callCount, triangleCount) {
-      // The first frame carries the whole page load and the first compiled
-      // program; the same happens after every tab switch. Both say nothing
-      // about rendering cost, so they are dropped instead of shown.
+      // 第一帧承载了整个页面加载和首次编译着色器程序的耗时；每次切换标签页后
+      // 也会出现同样的情况。这两者都不能反映渲染开销，因此直接丢弃而不显示。
       if (!Number.isFinite(frameSeconds) || frameSeconds <= 0 || frameSeconds > HITCH_SECONDS) return;
 
       smoothed = smoothed === 0 ? frameSeconds : smoothed + (frameSeconds - smoothed) * SMOOTHING;
@@ -60,8 +56,8 @@ export function mountStats(selector: string): FrameStats {
         `绘制 ${calls} 次 · ${(triangles / 1000).toFixed(0)}k 三角面` +
         ` · 本窗口最慢一帧 ${(slowest * 1000).toFixed(1)} ms`;
 
-      // Only the reporting window resets: resetting the average every 250 ms
-      // would make the displayed frame time as jumpy as the raw one.
+      // 只重置统计窗口：如果每 250 ms 就重置一次平均值，
+      // 显示的帧时间会像原始值一样忽上忽下。
       frames = 0;
       elapsed = 0;
       slowest = 0;

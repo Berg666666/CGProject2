@@ -1,15 +1,13 @@
 /**
- * Adaptive resolution cap for slow GPUs.
+ * 针对较慢 GPU 的自适应分辨率上限。
  *
- * Frame time is sampled over a short window; when the average drops below 40
- * fps, an optional relief callback is asked first (post-processing sheds its
- * most expensive passes), and only after that the effective pixel ratio is
- * lowered in quarter steps, down to 1. It never raises the cap again, so the
- * quality cannot oscillate between two levels. Disabled under `?check` and
- * with `?quality=off` so the pixel-level assertions and screenshots stay
- * reproducible.
+ * 帧时间在短时间窗口内采样；当平均帧率低于 40 fps 时，会先询问可选的缓解
+ * 回调（后处理会先舍弃开销最大的通道），只有在此之后才会以 0.25 为步长降低
+ * 实际像素比，最低降到 1。上限一旦降低就不会再提高，因此画质不会在两个档位
+ * 之间来回振荡。在 `?check` 下以及使用 `?quality=off` 时禁用，以保证像素级
+ * 断言和截图可复现。
  */
-/** A frame longer than this is a hitch (tab switch, shader compile), not GPU load. */
+/** 超过此值的帧属于卡顿（切换标签页、编译着色器），而不是 GPU 负载。 */
 const HITCH_SECONDS = 0.5;
 
 export class AdaptivePixelRatio {
@@ -22,13 +20,13 @@ export class AdaptivePixelRatio {
   private cap: number;
   private elapsed = 0;
   private frames = 0;
-  /** Consecutive frames above HITCH_SECONDS; one alone is a discontinuity. */
+  /** 连续超过 HITCH_SECONDS 的帧数；仅单独一帧属于偶发中断。 */
   private longFrames = 0;
 
   constructor(
     renderer: { setPixelRatio(ratio: number): void; setSize(w: number, h: number, updateStyle: boolean): void },
     enabled: boolean,
-    /** Returns true when it turned off a costly effect; the pixel ratio is kept for now. */
+    /** 关闭了某个高开销效果时返回 true；此时暂时保留像素比。 */
     relieve?: () => boolean,
   ) {
     this.renderer = renderer;
@@ -41,7 +39,7 @@ export class AdaptivePixelRatio {
     return Math.min(window.devicePixelRatio || 1, 2, this.cap);
   }
 
-  /** Re-applies the current cap (also used by the resize handler). */
+  /** 重新应用当前上限（调整尺寸的处理程序也会调用它）。 */
   apply(): void {
     this.renderer.setPixelRatio(this.capValue);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -51,11 +49,10 @@ export class AdaptivePixelRatio {
     if (!this.enabled) return;
     if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
 
-    // A single huge delta comes from a hidden tab or a suspended page, not
-    // from the GPU: counting it would make a 60 fps machine look like it is
-    // below 40 fps and trigger a permanent downgrade. Drop that frame and
-    // restart the window. A genuinely slow device produces long frames back
-    // to back, so those later ones are counted (capped at 1 s each).
+    // 单个特别大的时间增量来自隐藏的标签页或挂起的页面，而不是 GPU：
+    // 若把它计入，会让一台 60 fps 的机器看起来低于 40 fps，并触发永久降级。
+    // 丢弃这一帧并重新开始统计窗口。真正慢的设备会连续产生长帧，
+    // 因此后续长帧仍会计入（每帧最多按 1 秒计算）。
     if (deltaSeconds > HITCH_SECONDS) {
       this.longFrames++;
       if (this.longFrames === 1) {
@@ -76,8 +73,8 @@ export class AdaptivePixelRatio {
     this.frames = 0;
 
     if (fps < 40) {
-      // Shed post-processing before lowering the render resolution: bloom and
-      // AO are cheaper to lose than sharpness, and the next window re-checks.
+      // 先削减后处理，再降低渲染分辨率：相比丢失清晰度，舍弃 bloom 和 AO
+      // 的代价更小，而且下一个统计窗口还会再次检查。
       if (this.relieve?.()) return;
 
       const current = this.capValue;

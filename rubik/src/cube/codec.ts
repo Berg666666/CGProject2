@@ -1,15 +1,14 @@
 /**
- * Facelet string -> logical state, with a legality check.
+ * 面片串 -> 逻辑状态，并附带合法性检查。
  *
- * `CubeState.toFacelets` is the direction the solvers and the render check
- * trust; this is its inverse. Both are needed to keep the promise that the
- * facelet string is the interface between the cube and the solver.
+ * `CubeState.toFacelets` 是求解器和渲染检查所信赖的方向；这里是它的逆过程。
+ * 二者共同维持“面片串是魔方与求解器之间接口”的约定。
  *
- * The cubie model itself does not forbid a single twisted corner or a single
- * flipped edge, so those three invariants are checked explicitly:
- *   - the sum of corner twists is a multiple of 3,
- *   - the sum of edge flips is even,
- *   - corner and edge permutations have the same parity.
+ * 小块模型本身并不禁止单个角块被扭转或单个棱块被翻转，因此显式检查以下
+ * 三条不变量：
+ *   - 角块扭转量之和为 3 的倍数，
+ *   - 棱块翻转量之和为偶数，
+ *   - 角块与棱块的置换具有相同的奇偶性。
  */
 import {
   CubeState,
@@ -33,7 +32,7 @@ export type FaceletErrorCode =
   | 'EDGE_FLIP'
   | 'PARITY';
 
-/** Thrown when a facelet string cannot describe a legal cube state. */
+/** 当面片串无法描述合法魔方状态时抛出。 */
 export class FaceletError extends Error {
   readonly code: FaceletErrorCode;
 
@@ -52,7 +51,7 @@ function permutationSign(perm: readonly number[]): number {
   return inversions % 2 === 0 ? 1 : -1;
 }
 
-/** The 24 rotations of the cube: signed permutation matrices with det +1. */
+/** 魔方的 24 种旋转：行列式为 +1 的带符号置换矩阵。 */
 function buildRotations(): Mat3[] {
   const perms: [number, number, number][] = [
     [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0],
@@ -78,14 +77,14 @@ function buildRotations(): Mat3[] {
   return rotations;
 }
 
-/** The 24 proper cube rotations, shared with the N x N facelet codec. */
+/** 24 种魔方正当旋转，与 N x N 面片编解码器共用。 */
 export const ROTATIONS = buildRotations();
 
 function degree(v: Vec3): number {
   return Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]);
 }
 
-/** Normals of the stickers a piece carries in its home slot. */
+/** 小块在其 home 槽位携带的贴纸法向量。 */
 function stickerNormals(home: Vec3): Vec3[] {
   return STICKER_NORMALS.filter((n) => n[0] * home[0] + n[1] * home[1] + n[2] * home[2] === 1);
 }
@@ -134,7 +133,7 @@ function normalise(input: string): string {
   return text;
 }
 
-/** Finds where `piece` sits and how it is oriented, or null if no slot fits. */
+/** 找出 `piece` 所在的位置及其朝向；若没有槽位匹配则返回 null。 */
 function placePiece(
   text: string,
   piece: CubieState,
@@ -214,11 +213,10 @@ function assertLegal(state: CubeState): void {
 }
 
 /**
- * Rebuilds a state from a 54-character URFDLB facelet string.
+ * 从 54 个字符的 URFDLB 面片串重建状态。
  *
- * Throws with a human-readable reason when the string cannot be produced by
- * turning a real cube, which is what makes "paste a state" safe: the solvers
- * assume a legal state and would otherwise fail deep inside a search.
+ * 当该字符串不可能由转动真实魔方得到时，会抛出带有可读原因的异常，这正是
+ * “粘贴状态”安全的原因：求解器假定状态合法，否则会在搜索深处失败。
  */
 export function fromFacelets(input: string): CubeState {
   const text = normalise(input);

@@ -1,9 +1,9 @@
 /**
- * Runs the 4x4 reduction solver on a worker thread.
+ * 在 Worker 线程中运行 4x4 降阶求解器。
  *
- * The centre/wing setup tables and the existing 3x3 pruning tables are built on
- * `prepare` (or lazily on the first solve); keeping that off the render thread
- * keeps the UI responsive while the cube is being solved.
+ * 中心块/棱块准备表以及现有的 3x3 剪枝表都在 `prepare` 时构建
+ * （或在首次求解时惰性构建）；把它们移出渲染线程，
+ * 可以在求解魔方期间保持界面响应。
  */
 import { Cube4State, formatMove4 } from '../cube4/Cube4State.ts';
 import { prepareKociemba } from '../solver/kociemba/index.ts';

@@ -1,8 +1,8 @@
 /**
- * Runs the two-phase solver on a worker thread.
+ * 在 Worker 线程中运行二阶段求解器。
  *
- * Pruning table construction takes about a second and the search up to a few
- * hundred milliseconds, so neither belongs on the render thread.
+ * 构建剪枝表约需一秒，搜索最多需要几百毫秒，
+ * 因此两者都不应放在渲染线程上。
  */
 import { formatMove } from '../cube/CubeState.ts';
 import { fastFromArrays } from '../solver/fastCube.ts';

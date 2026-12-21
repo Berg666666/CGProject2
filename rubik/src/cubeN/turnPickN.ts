@@ -1,9 +1,9 @@
 /**
- * Drag-to-slice geometry for an N x N cube.
+ * N x N 魔方的拖拽转层几何计算。
  *
- * Mirrors the 4x4 rules: the drag direction picks which in-plane axis to turn,
- * and the layer coordinate of the grabbed cubie picks the slice. The same
- * world-normal / in-plane-axis derivation drives hover highlighting.
+ * 与 4x4 规则一致：拖拽方向决定转哪个平面内轴，
+ * 被抓住小块的层坐标决定转哪一层。悬停高亮也使用同一套
+ * 世界法线 / 平面内轴的推导方式。
  */
 import { FACES, FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import { homeNormalsN, type CubieStateN, type CubeNState, type MoveN, type SliceN } from './CubeNState.ts';
@@ -29,7 +29,7 @@ export function faceForAxisSideN(axis: 0 | 1 | 2, side: 1 | -1): Face {
   throw new Error(`no face for axis ${axis} side ${side}`);
 }
 
-/** Sticker of `cubie` nearest to a body hit (seams and rounded bevels). */
+/** 返回 `cubie` 上离主体命中点最近的贴纸（处理接缝和圆角斜面时使用）。 */
 export function nearestStickerN(
   n: number,
   cubie: CubieStateN,
@@ -80,7 +80,7 @@ function inPlaneAxes(normalAxis: 0 | 1 | 2): [0 | 1 | 2, 0 | 1 | 2] {
   return [inPlane[0], inPlane[1]];
 }
 
-/** True for the fixed face-centre piece of an odd cube. */
+/** 奇数阶魔方中固定的面心块返回 true。 */
 export function isFixedCenterN(cubie: CubieStateN, max: number): boolean {
   let outer = 0;
   for (let i = 0; i < 3; i++) {
@@ -92,12 +92,12 @@ export function isFixedCenterN(cubie: CubieStateN, max: number): boolean {
 }
 
 /**
- * The slices a hovered sticker can turn by dragging.
+ * 悬停在某个贴纸上时，拖拽可以转动的层。
  *
- * Ordinary pieces can turn either of two perpendicular slices. A fixed face
- * centre on an odd cube has no slice through it (the middle layer is not a
- * legal single-slice drag), so dragging it turns the outer face instead; the
- * hover cue lights that face layer.
+ * 普通小块可以转动两个互相垂直的层中的任意一个。
+ * 奇数阶魔方的固定面心块没有穿过它的合法层
+ * （中间层不是合法的单层拖拽），因此拖动它时会改为转动外层；
+ * 悬停提示也高亮该面所在的层。
  */
 export function hoverSlicesN(
   cubie: CubieStateN,
@@ -110,9 +110,9 @@ export function hoverSlicesN(
     return [{ axis: normalAxis, layer: Math.sign(normal[normalAxis]) * max }];
   }
   const [e0, e1] = inPlaneAxes(normalAxis);
-  // The middle layer of an odd cube (layer 0) moves the fixed face centres and
-  // is not a legal single-slice drag (`resolveSliceTurnN` refuses it), so it
-  // must not be offered as a hover cue either.
+  // 奇数阶魔方的中间层（层 0）会移动固定的面心块，
+  // 不是合法的单层拖拽（`resolveSliceTurnN` 会拒绝它），
+  // 因此也不应作为悬停提示给出。
   return [
     { axis: e1, layer: cubie.pos[e1] },
     { axis: e0, layer: cubie.pos[e0] },
@@ -120,11 +120,11 @@ export function hoverSlicesN(
 }
 
 /**
- * Resolves a drag into a single-layer move on an N x N cube.
+ * 将拖拽解析为 N x N 魔方上的单层转动。
  *
- * Only layers deeper than the fixed centre are eligible: on odd cubes the
- * middle layer (coordinate 0) would move the fixed face centres, so it is not
- * a legal single-slice drag.
+ * 只有比固定中心更外层的层才可转动：
+ * 奇数阶魔方的中间层（坐标 0）会移动固定的面心块，
+ * 因此不是合法的单层拖拽。
  */
 export function resolveSliceTurnN(
   state: CubeNState,

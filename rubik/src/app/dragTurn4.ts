@@ -1,7 +1,7 @@
 /**
- * Drag-to-slice pointer binding for the 4x4 cube — the generic N x N binding
- * (`dragTurnN.ts`) with n = 4. Its fixed face centres do not exist on an even
- * cube, so the odd-cube centre fallback is simply never taken.
+ * 4x4 魔方的拖动切片指针绑定——即 n = 4 的通用 N×N 绑定
+ * （`dragTurnN.ts`）。偶数阶魔方不存在固定的面中心，
+ * 因此奇数阶的中心回退根本不会被走到。
  */
 export {
   bindDragTurnN as bindDragTurn4,

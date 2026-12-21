@@ -1,52 +1,48 @@
 /**
- * The virtual desktop the cube floats above.
+ * 魔方悬浮在其上方的虚拟桌面。
  *
- * This replaces the old invisible `ShadowMaterial` catcher: the shadow now
- * lands on a surface the eye can read as a table. Three details let it do that
- * without disturbing the rest of the app:
+ * 它取代了原先不可见的 `ShadowMaterial` 接影面：现在阴影落在一块肉眼看上去
+ * 就像桌面的表面上。以下三个细节让它做到这一点，同时不影响应用的其他部分：
  *
- *   - `FrontSide` only. Orbiting under the desk shows the cube, not the
- *     underside of a plane, which matches what the transparent catcher used to
- *     give and keeps the D face readable.
- *   - A soft-edged rectangular `alphaMap` fades the border into the backdrop,
- *     so the slab never shows a hard edge or a visible seam with the fog.
- *   - `userData.hideInRenderCheck` marks it for the offscreen face check, which
- *     needs the cube alone or its hue classifier would sample the desk.
+ *   - 只渲染 `FrontSide`。从桌面下方环绕观察时看到的是魔方，而不是平面的
+ *     背面；这与过去透明接影面的效果一致，也能保证 D 面清晰可读。
+ *   - 柔边矩形 `alphaMap` 让边界渐隐到背景中，因此桌面板既不会出现生硬的
+ *     边缘，也不会与雾效之间露出可见接缝。
+ *   - `userData.hideInRenderCheck` 会把它标记给离屏面检查；该检查只需要魔方
+ *     本身，否则色相分类器会采样到桌面。
  */
 import * as THREE from 'three';
 import { injectScreenAo } from './screenAo.ts';
 import { injectPlanarReflection } from './planarReflection.ts';
 
 /**
- * Height of the desk surface.
+ * 桌面的高度。
  *
- * Deliberately well below the cube: the lowest sticker sits at -1.48, so a gap
- * of about 1.6 units (half a cube) reads as "floating". The gap is also what
- * makes the shadow useful — with a directional key light the shadow is
- * projected onto the desk, so its offset from the cube is the visual cue that
- * the cube has no support.
+ * 特意放在远低于魔方的位置：最低的贴纸位于 -1.48，因此约 1.6 个单位
+ * （半个魔方）的间隙会呈现出“悬浮”感。这个间隙也让阴影有了意义——在方向
+ * 主光照射下，阴影投射到桌面上，它与魔方之间的偏移就是“魔方没有支撑”的
+ * 视觉提示。
  */
 export const DESKTOP_Y = -3.1;
 
 export interface Desktop {
-  /** Everything that belongs to the desk, so a debug view can hide it. */
+  /** 属于桌面的所有对象，便于调试视图将其隐藏。 */
   group: THREE.Group;
-  /** The surface itself, the only thing that receives the shadow. */
+  /** 桌面本身，也是唯一接收阴影的对象。 */
   surface: THREE.Mesh;
-  /** Kept so the post-processing hooks can be installed before first compile. */
+  /** 保留下来，以便在首次编译前安装后处理钩子。 */
   material: THREE.MeshPhysicalMaterial;
 }
 
 /**
- * Soft-edged rectangular mask, used as `alphaMap`.
+ * 柔边矩形遮罩，用作 `alphaMap`。
  *
- * `alphaMap` reads the *green channel*, so the mask has to be a grey ramp, not
- * white-on-transparent. Four linear gradients are multiplied together: white in
- * the middle, black at each border. Corners get darkened twice, which is what
- * gives the slab its rounded look without needing a blur filter.
+ * `alphaMap` 读取的是*绿色通道*，因此遮罩必须是一张灰度渐变图，而不是在透明
+ * 背景上画白色。将四条线性渐变相乘：中间为白色，每条边界为黑色。四个角会被
+ * 压暗两次，正好让桌面板在不额外使用模糊滤镜的情况下呈现出圆角外观。
  *
- * A radial mask was the obvious first choice, but it turns the desk into a
- * circular pool of light; a rectangle with soft edges still reads as a table.
+ * 径向遮罩是最直观的第一选择，但它会把桌面变成一滩圆形的光；带柔边的矩形
+ * 看起来仍然更像一张桌子。
  */
 function createFadeTexture(size = 512, margin = 0.16): THREE.Texture {
   const canvas = document.createElement('canvas');
@@ -59,15 +55,14 @@ function createFadeTexture(size = 512, margin = 0.16): THREE.Texture {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, size, size);
 
-  // Multiply four one-axis ramps over the whole canvas: each fills the middle
-  // with white and only darkens its own border. Canvas gradients clamp past
-  // their endpoints, so a single fillRect per side is enough.
+  // 在整个画布上叠加四条单轴渐变：每条渐变都将中间填成白色，只压暗自己的
+  // 那条边界。Canvas 渐变会钳制超出端点的范围，因此每边只需一次 fillRect。
   ctx.globalCompositeOperation = 'multiply';
   const ramps: [number, number, number, number][] = [
-    [0, 0, 0, edge],                    // top
-    [0, size, 0, size - edge],          // bottom
-    [0, 0, edge, 0],                    // left
-    [size, 0, size - edge, 0],          // right
+    [0, 0, 0, edge],                    // 上
+    [0, size, 0, size - edge],          // 下
+    [0, 0, edge, 0],                    // 左
+    [size, 0, size - edge, 0],          // 右
   ];
   for (const [x0, y0, x1, y1] of ramps) {
     const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -91,11 +86,10 @@ export function createDesktop(scene: THREE.Scene): Desktop {
   const group = new THREE.Group();
   group.name = 'desktop';
 
-  // Matte slate, not a glossy dark plastic: the shadow can only remove the
-  // light the surface actually receives, so a surface whose brightness comes
-  // from clearcoat/env specular shows almost no shadow (measured: 10/255
-  // drop). A diffuse mid-tone with clearcoat off makes the same shadow a
-  // 40/255 drop, which is the point of putting a desk under the cube.
+  // 哑光石板色，而不是有光泽的深色塑料：阴影只能减去表面实际接收到的光，
+  // 因此如果表面亮度主要来自清漆层/环境镜面反射，阴影几乎看不出来（实测只
+  // 暗 10/255）。关闭清漆层的漫反射中间调能让同一片阴影暗 40/255，这正是
+  // 在魔方下方放一张桌面的意义。
   const material = new THREE.MeshPhysicalMaterial({
     color: 0x525c70,
     roughness: 1.0,
@@ -103,23 +97,23 @@ export function createDesktop(scene: THREE.Scene): Desktop {
     envMapIntensity: 0.14,
     transparent: true,
     alphaMap: createFadeTexture(),
-    // Front faces only: from below the desk simply is not there, so the bottom
-    // face of the cube stays visible instead of being hidden by a plane.
+    // 仅渲染正面：从桌面下方看过去桌面根本不存在，
+    // 因此魔方底面仍然可见，而不会被一个平面遮住。
     side: THREE.FrontSide,
   });
 
-  // Screen-space AO (indirect light only) and the optional planar reflection.
-  // Both uniforms stay at zero unless postfx.ts is drawing the main scene, so
-  // direct renders and pixel checks see the plain material.
+  // 屏幕空间 AO（仅作用于间接光）以及可选的平面反射。
+  // 除非 postfx.ts 正在绘制主场景，否则两个 uniform 都保持为零，
+  // 这样直接渲染和像素检查看到的仍是原始材质。
   material.onBeforeCompile = (shader) => {
     injectScreenAo(shader);
     injectPlanarReflection(shader);
   };
   material.customProgramCacheKey = () => 'desktop-ao-reflection';
 
-  // 20 units wide: big enough that the shadow (offset up to ~4 units) lands on
-  // solid surface, small enough that the slab's edge stays inside the frame and
-  // therefore still reads as a table rather than an infinite floor.
+  // 宽 20 个单位：大到足以让阴影（偏移最多约 4 个单位）落在实心桌面上，
+  // 又小到让桌面板边缘保持在画面内，因此看起来仍像一张桌子，而不是
+  // 无限延伸的地板。
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), material);
   surface.name = 'desktop:surface';
   surface.rotation.x = -Math.PI / 2;

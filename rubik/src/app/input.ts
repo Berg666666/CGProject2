@@ -1,30 +1,28 @@
 /**
- * Binds the keyboard to the app commands.
+ * 将键盘绑定到应用命令。
  *
- * The mapping itself lives in `keymap.ts` (pure and unit-tested); this module
- * only owns the DOM listener.
+ * 映射本身位于 `keymap.ts`（纯函数并做了单元测试）；本模块只负责 DOM 监听器。
  */
 import type { Face, Move } from '../cube/CubeState.ts';
 import { shouldMerge, resolveKey, type KeyAction } from './keymap.ts';
 
 export interface InputHandlers {
   /**
-   * A face press. `merge` is true when the same face was pressed again within
-   * the double-press window, i.e. this press should complete a 180° turn
-   * instead of starting a second quarter turn.
+   * 一次面按键。当同一面在双击窗口内再次按下时 `merge` 为 true，
+   * 即本次按压应完成 180° 转动，而不是开始第二次 90° 转动。
    */
   onMove(move: Move, merge: boolean): void;
   onPlayPause(): void;
-  /** `R`: new random scramble. */
+  /** `R`：新的随机打乱。 */
   onScramble(): void;
-  /** `F`: back to the solved cube. */
+  /** `F`：回到已复原的魔方。 */
   onReset(): void;
   onStep(delta: number): void;
   onSeekEdge(edge: 'start' | 'end'): void;
   onSpeed(delta: 1 | -1): void;
   onCycleView(): void;
   onToggleHelp(): void;
-  /** Escape: leave comparison mode, or pause a running replay. */
+  /** Escape：退出对比模式，或暂停正在进行的重放。 */
   onEscape(): void;
   onSolve(): void;
   onCompare(): void;
@@ -32,13 +30,13 @@ export interface InputHandlers {
 }
 
 /**
- * State of the double-press gesture.
+ * 双击手势的状态。
  *
- * Kept in a small pure helper so the reset rule can be tested without a DOM:
- * any non-turn command (scramble, reset, solve, …) must break the gesture,
- * otherwise a face pressed before and after a command could merge into a half
- * turn — and after a scramble the animator queue already holds moves that the
- * merge path would extend instead of turning the user's layer.
+ * 放在一个小的纯辅助结构中，以便重置规则无需 DOM 就能测试：
+ * 任何非转动命令（打乱、重置、求解……）都必须中断该手势，
+ * 否则在命令前后按下的同一个面可能合并成半圈转动——
+ * 而且在打乱之后，动画器队列已经包含一些转动，合并路径会扩展这些转动，
+ * 而不是转动用户指定的层。
  */
 export interface TapState {
   face: Face | null;
@@ -49,7 +47,7 @@ export function createTapState(): TapState {
   return { face: null, at: 0 };
 }
 
-/** Advances the gesture state; returns whether `action` completes a 180° turn. */
+/** 推进手势状态；返回 `action` 是否完成一次 180° 转动。 */
 export function nextMerge(tap: TapState, action: KeyAction, now: number): boolean {
   if (action.type !== 'turn') {
     tap.face = null;
@@ -63,7 +61,7 @@ export function nextMerge(tap: TapState, action: KeyAction, now: number): boolea
   return merge;
 }
 
-/** Binds the keyboard shortcuts. Returns an unbind function. */
+/** 绑定键盘快捷键。返回解绑函数。 */
 export function bindKeyboard(handlers: InputHandlers): () => void {
   const tap = createTapState();
 
@@ -132,9 +130,9 @@ export function bindKeyboard(handlers: InputHandlers): () => void {
     const action = resolveKey(event);
     if (action.type === 'none') return;
 
-    // Escape is deliberately not cancelled: if a select's dropdown is open the
-    // browser should still close it, and the app does not depend on it. Every
-    // other action is claimed, which is what keeps Ctrl+R from reloading.
+    // Escape 有意不取消默认行为：如果下拉框的菜单正打开，
+    // 浏览器仍应关闭它，而应用并不依赖这一点。其他所有动作都会被占用，
+    // 这正是阻止 Ctrl+R 刷新页面的原因。
     if (action.type !== 'escape') event.preventDefault();
     run(action);
   };

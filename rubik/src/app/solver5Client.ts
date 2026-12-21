@@ -1,9 +1,8 @@
 /**
- * Promise-based client for the 5x5 solver worker.
+ * 5x5 求解器 Worker 的基于 Promise 的客户端。
  *
- * Mirrors `Solver4Client` through the shared `SnapshotSolverClient`: keyed
- * requests, cancellation by terminating the worker, and a fresh worker on the
- * next solve.
+ * 通过共享的 `SnapshotSolverClient` 与 `Solver4Client` 保持一致：
+ * 带键请求、通过终止 Worker 实现取消，以及下次求解时使用全新的 Worker。
  */
 import type { Cube5State } from '../cubeN/Cube5State.ts';
 import type { SnapshotMessage } from '../worker/protocol.ts';

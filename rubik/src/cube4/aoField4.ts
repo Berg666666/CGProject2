@@ -1,7 +1,7 @@
 /**
- * Baked ambient-occlusion field for the 4x4 cube — aliases over the generic
- * N x N field in `cubeN/aoFieldN.ts` (n = 4). Kept free of three.js so the
- * numeric range and symmetry mapping can be asserted in Node.
+ * 4x4 魔方的烘焙环境光遮蔽（AO）场——是 `cubeN/aoFieldN.ts` 中通用
+ * N x N 场（n = 4）的别名封装。此文件不依赖 three.js，以便在 Node 中
+ * 校验数值范围和对称映射。
  */
 import type { Vec3 } from '../cube/math.ts';
 import {
@@ -18,7 +18,7 @@ export const canonicalTransform4 = canonicalTransformN;
 
 export type PieceKind4 = 'corner' | 'wing' | 'center';
 
-/** Canonical home of each kind, in pitch units. */
+/** 每种块类型的规范初始位置（以步距为单位）。 */
 export const CANONICAL_HOME4: Record<PieceKind4, Vec3> = {
   corner: canonicalHomeN([3, 3, 3]),
   wing: canonicalHomeN([3, 3, 1]),
@@ -33,7 +33,7 @@ export function pieceKindOf4(home: Vec3): PieceKind4 {
   return count === 3 ? 'corner' : count === 2 ? 'wing' : 'center';
 }
 
-/** Cosine-weighted hemisphere visibility at a canonical home + local offset. */
+/** 在规范初始位置 + 局部偏移处计算的余弦加权半球可见度。 */
 export function evaluateAoAt4(
   home: Vec3,
   local: Vec3,
@@ -46,8 +46,8 @@ export function evaluateAoAt4(
 const field = createAoFieldN(4);
 
 /**
- * AO for a view-space vertex `local` with piece-local `normal` on a piece
- * whose logical home slot is `home`.
+ * 计算逻辑初始槽位为 `home` 的小块上，视图空间顶点 `local` 处（法线为
+ * 块局部坐标下的 `normal`）的 AO。
  */
 export function aoAt4(home: Vec3, localView: Vec3, normal: Vec3): number {
   return field.aoAt(home, localView, normal, PITCH_4);

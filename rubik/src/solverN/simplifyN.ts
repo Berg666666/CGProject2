@@ -1,8 +1,8 @@
 /**
- * Cancels redundant moves in N x N notation.
+ * 消除 N x N 记号中的冗余转动。
  *
- * Shares the implementation with the 4x4 solver (`cube/layeredSimplify.ts`):
- * same-face layer sums plus commuting opposite faces (R/L, U/D, F/B).
+ * 与 4x4 求解器共用同一份实现（`cube/layeredSimplify.ts`）：同面各层转动
+ * 求和，以及相对两面可交换（R/L、U/D、F/B）。
  */
 import type { MoveN } from '../cubeN/CubeNState.ts';
 import { simplifyLayered, simplifyLayeredTagged } from '../cube/layeredSimplify.ts';

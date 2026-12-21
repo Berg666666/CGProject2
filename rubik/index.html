@@ -7,14 +7,13 @@
     <meta name="theme-color" content="#05070b" />
     <title>三阶魔方 · 自动还原</title>
     <script>
-      // Resolve the mode before the body exists so mode-specific controls are
-      // hidden by CSS from the very first paint (no 3x3 controls flashing on a
-      // 4x4/5x5 load). The stylesheet and the app read html[data-size].
+      // 在 body 出现之前确定模式，让各模式专属控件从首帧起就被 CSS 隐藏
+      // （加载 4×4/5×5 时不会闪现 3×3 控件）。样式表与应用都读取 html[data-size]。
       (function () {
         var requested = new URLSearchParams(location.search).get('size');
         var size = requested === '4' ? '4' : requested === '5' ? '5' : '3';
         document.documentElement.dataset.size = size;
-        // Safety net: never leave the page hidden if WebGL/JS fails to boot.
+        // 兜底：即使 WebGL/JS 启动失败，也绝不让页面一直隐藏。
         window.setTimeout(function () {
           if (!document.documentElement.classList.contains('is-ready')) {
             document.documentElement.classList.add('is-ready');
@@ -26,8 +25,8 @@
       })();
     </script>
     <style>
-      /* Critical paint guard, before the stylesheet arrives: keep the raw
-         document hidden until the app has rendered its first WebGL frame. */
+      /* 关键的首帧保护：在样式表加载之前，先让原始文档保持隐藏，
+         直到应用渲染出第一帧 WebGL 画面。 */
       html {
         background: #05070b;
       }
@@ -56,8 +55,8 @@
       <div class="status" id="status" data-tone="solved" role="status" aria-live="polite">已还原</div>
     </header>
 
-    <!-- Frame budget and draw calls; aria-hidden because a value that changes
-         four times a second is noise for a screen reader. -->
+    <!-- 帧预算与绘制调用数；由于这个值每秒变化四次，对屏幕阅读器是噪音，
+         所以设为 aria-hidden。 -->
     <div class="hud hud--stats" id="stats" aria-hidden="true"></div>
 
     <aside class="hud hud--help">

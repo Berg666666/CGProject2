@@ -1,8 +1,8 @@
 /**
- * Two-phase (Kociemba) solver: public entry point.
+ * 两阶段（Kociemba）求解器：公共入口。
  *
- * Table construction takes a few seconds and is done once; callers that want to
- * keep the main thread responsive should call `solveKociemba` from a worker.
+ * 构建剪枝表需要几秒钟，且只做一次；希望保持主线程响应的调用方应在 worker 中
+ * 调用 `solveKociemba`。
  */
 import { CubeState, type Move } from '../../cube/CubeState.ts';
 import { FastCube, MOVE_LIST } from '../fastCube.ts';
@@ -36,41 +36,39 @@ export function prepareKociemba(onProgress?: (label: string, fraction: number) =
 
 export interface KociembaSolution {
   moves: Move[];
-  /** How many of `moves` belong to phase 1, after merging redundant turns. */
+  /** 合并冗余转动后，`moves` 中属于第 1 阶段的步数。 */
   split: number;
-  /** Length of the phase-1 path into G1. */
+  /** 进入 G1 的第 1 阶段路径长度。 */
   phase1: number;
-  /** Length of the phase-2 path inside G1. */
+  /** 在 G1 内第 2 阶段路径长度。 */
   phase2: number;
-  /** Final length after merging redundant turns. */
+  /** 合并冗余转动后的最终长度。 */
   length: number;
   nodes: number;
   searchMs: number;
-  /** True when the node budget cut the search short; the result may be longer. */
+  /** 节点预算提前中止搜索时为 true；结果可能更长。 */
   truncated: boolean;
-  /** True when the answer needed the fallback pass, i.e. it exceeds the target. */
+  /** 答案需要兜底轮次，即超过目标时为 true。 */
   fallback: boolean;
 }
 
 export interface SolveOptions {
   onProgress?: (label: string, fraction: number) => void;
-  /** Preferred maximum length; the search stops as soon as it is reached. */
+  /** 期望的最大长度；一旦达到该长度就停止搜索。 */
   targetLength?: number;
-  /** Wall-clock budget for each search pass, in milliseconds. */
+  /** 每轮搜索的墙钟时间预算，单位毫秒。 */
   budgetMs?: number;
   /**
-   * When the first pass cannot reach `targetLength`, retry one phase-1 move
-   * deeper. Off by default: the extra pass costs a second and only converts a
-   * few percent of 21s into 20s.
+   * 第一轮无法达到 `targetLength` 时，多加深一步第 1 阶段重试。
+   * 默认关闭：额外一轮会多花一秒，只能把百分之几的 21 步解变成 20 步。
    */
   escalate?: boolean;
   /**
-   * How many one-move looser rungs the fallback may try (default 2).
+   * 兜底搜索可以尝试多少个每次放宽一步的档位（默认 2）。
    *
-   * The fallback exists to answer "the target is not reachable from here"; it
-   * does not need the target's exact length, and asking for it makes that pass
-   * several times more expensive for the same answers. Each rung costs tens of
-   * milliseconds and only runs for the few percent that miss the target.
+   * 兜底的作用是回答“从这里无法达到目标”；它不需要目标的确切长度，而强求
+   * 确切长度会让同一轮搜索为此昂贵数倍。每个档位只需几十毫秒，且只对少数
+   * 未达到目标的情况运行。
    */
   fallbackSlack?: number;
 }
@@ -81,7 +79,7 @@ export function solveKociemba(state: CubeState, options: SolveOptions = {}): Koc
   return solveKociembaFast(FastCube.from(state), options);
 }
 
-/** Same search, but starting from the compact state used across threads. */
+/** 相同的搜索，但从跨线程使用的紧凑状态开始。 */
 export function solveKociembaFast(fast: FastCube, options: SolveOptions = {}): KociembaSolution {
   const started = performance.now();
   const t = prepareKociemba(options.onProgress);
@@ -103,15 +101,13 @@ export function solveKociembaFast(fast: FastCube, options: SolveOptions = {}): K
     });
 
   /**
-   * Rungs, cheapest first. Each one is a full search, so the order is what
-   * keeps the usual case fast:
+   * 阶梯式搜索，从代价最低的开始。每一档都是一次完整搜索，因此顺序决定了
+   * 常见情况为何足够快：
    *
-   *   1. target driven — phase-2 only gets the room a ≤target answer needs;
-   *   2..n. one more move of slack per rung — measured on 120 samples, a
-   *      single extra move costs a quarter of rung 1's failure path and still
-   *      produced the same 21-move answers;
-   *   last. unbounded — accept any tail, so a state the ladder cannot satisfy
-   *      produces a solution instead of an error.
+   *   1. 目标驱动——第 2 阶段只获得满足 ≤target 的解所需的空间；
+   *   2..n. 每档多放宽一步——在 120 个样本上测得，多一步的代价只有第 1 档
+   *      失败路径的四分之一，并且仍能得出同样的 21 步解；
+   *   最后. 无界——接受任意尾部，这样阶梯无法满足的状态也会给出解而不是报错。
    */
   const slack = options.fallbackSlack ?? 2;
   let raw = pass(DEFAULT_LIMITS.maxPhase1Depth, targetLength, false);

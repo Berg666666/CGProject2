@@ -1,8 +1,8 @@
 /**
- * Dev-only bridge to the pixel-level render checks.
+ * 仅用于开发环境的像素级渲染检查桥接模块。
  *
- * Kept in its own module and imported dynamically only under
- * `import.meta.env.DEV`, so production builds do not emit the check code.
+ * 单独放在一个模块中，并且只在 `import.meta.env.DEV` 下动态导入，
+ * 这样生产构建不会打包这些检查代码。
  */
 import type * as THREE from 'three';
 import type { Cube4State } from '../cube4/Cube4State.ts';

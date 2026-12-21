@@ -1,9 +1,9 @@
 /**
- * Shared wiring for the N x N reduction modes (4x4 and 5x5).
+ * N×N 降阶模式（4×4 和 5×5）的共享连接逻辑。
  *
- * Both sizes use the same UI copy pattern, layer-mode selector, worker client
- * protocol, two-finish solver flow and dev render check; only the cube classes
- * and solver client are size-specific and are injected by `main4.ts` / `main5.ts`.
+ * 两种尺寸使用相同的 UI 文案模式、层模式选择器、Worker 客户端协议、
+ * 两种收尾的求解流程以及开发期渲染检查；只有魔方类和求解器客户端
+ * 与尺寸相关，由 `main4.ts` / `main5.ts` 注入。
  */
 import * as THREE from 'three';
 import {
@@ -112,7 +112,7 @@ export function createNativeCubeApp<
     failStatus: () => `${nName}求解失败`,
     compareBusyStatus: `${nName}对比求解中…（Esc 取消）`,
     async solveCompare(snapshot, ctx) {
-      // Same reduction (centres → wings); only the 3x3 finish differs.
+      // 降阶过程相同（中心块 → 棱块）；只有 3x3 收尾不同。
       const twoPhase = await spec.solver.solve(snapshot, { finish: 'kociemba' });
       if (ctx.cancelled()) return null;
       const layer = await spec.solver.solve(snapshot, { finish: 'layer' });
@@ -171,9 +171,9 @@ export function createNativeCubeApp<
       const stateInput = document.querySelector<HTMLTextAreaElement>('#state-input');
       if (stateInput) stateInput.placeholder = spec.solvedFacelets;
 
-      // Both finishes share the same reduction; the selector picks how the
-      // reduced 3x3 state is finished (layer method vs Kociemba). Default to
-      // Kociemba, which is the shortest finish and what plain "求解" used before.
+      // 两种收尾共享相同的降阶；选择器决定如何完成降阶后的 3x3 状态
+      // （层先法 vs Kociemba）。默认选择 Kociemba，它是最短的收尾，
+      // 也是之前普通“求解”所用的方式。
       const solverSelect = document.querySelector<HTMLSelectElement>('#solver');
       const solverLabelText = solverSelect?.closest('label')?.querySelector('span');
       if (solverLabelText) solverLabelText.textContent = '收尾';
@@ -256,8 +256,8 @@ export function createNativeCubeApp<
         checkRender: checkFaces,
       };
 
-      // `?size=4&check` / `?size=5&check` verifies that every rendered sticker
-      // matches the logical facelets, over the solved cube and a batch of randoms.
+      // `?size=4&check` / `?size=5&check` 会验证每个渲染出的贴纸
+      // 是否与逻辑 facelet 一致，覆盖已复原的魔方和一批随机状态。
       const params = new URLSearchParams(location.search);
       if (params.has('check')) {
         void (async () => {
@@ -278,8 +278,8 @@ export function createNativeCubeApp<
           app.state.reset();
           app.view.sync();
 
-          // Hovering a sticker lights the two perpendicular slices a drag can
-          // choose between: N + N pieces minus their N-piece intersection.
+          // 悬停贴纸会点亮拖动可在其间选择的两个相互垂直的切片：
+          // N + N 个小块减去它们相交的 N 个小块。
           const highlight = checkHighlightVisible(
             app.renderer,
             app.scene,
@@ -316,9 +316,8 @@ export function createNativeCubeApp<
               `${post.aoMaxDarkening.toFixed(0)}/255，FXAA ${post.fxaaChanged} px，桌面反射 +${post.reflectionBrightened} px）`,
           );
 
-          // Both halves of the comparison split must reach the HDR composite
-          // path even with shadows refreshing (the shadow pass resets the GL
-          // scissor state; the split has to live on the render target).
+          // 对比分屏的两半都必须到达 HDR 合成路径，即使阴影正在刷新
+          // （阴影通道会重置 GL 剪裁状态；分屏必须保存在渲染目标上）。
           const splitState = app.state.clone();
           app.comparison.start(
             { name: '左', detail: '', from: splitState, moves: [] },

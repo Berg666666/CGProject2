@@ -1,10 +1,9 @@
 /**
- * Shared worker-client lifecycle for the 4x4 / 5x5 reduction solvers.
+ * 4x4 / 5x5 降阶求解器的共享 Worker 客户端生命周期。
  *
- * Both sizes post a full snapshot, wait for one keyed reply, terminate the
- * worker on cancel/timeout and rebuild it on the next solve. Only the snapshot
- * conversion and the extra parity fields differ, so those are injected by the
- * two thin subclasses (`solver4Client.ts` / `solver5Client.ts`).
+ * 两种尺寸都会发送完整快照、等待一个带键的回复、在取消/超时时终止 Worker，
+ * 并在下一次求解时重建它。只有快照转换和额外的奇偶字段不同，
+ * 因此这些由两个薄子类（`solver4Client.ts` / `solver5Client.ts`）注入。
  */
 import type { SnapshotMessage } from '../worker/protocol.ts';
 
@@ -63,7 +62,7 @@ interface Pending<R> {
 
 export interface SnapshotSolverClientConfig {
   createWorker: () => Worker;
-  /** Human-readable size label used in timeout/error messages, e.g. 四阶. */
+  /** 用于超时/错误消息的人类可读尺寸标签，例如“四阶”。 */
   label: string;
 }
 
@@ -89,7 +88,7 @@ export abstract class SnapshotSolverClient<
   protected abstract toSnapshot(state: S): SnapshotMessage;
   protected abstract toResult(message: M): R;
 
-  /** Starts the worker and builds its tables without waiting for a solve. */
+  /** 启动 Worker 并构建其表，不等待求解。 */
   warmUp(): void {
     this.ensureWorker();
   }

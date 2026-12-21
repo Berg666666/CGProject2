@@ -1,12 +1,11 @@
 /**
- * Complete 4x4 solver: reduction to 3x3, parity repair, then the existing 3x3
- * solver.
+ * 完整的 4x4 求解器：降阶为 3x3、奇偶修正，然后交给现有的 3x3 求解器。
  *
- * Stages:
- *   1. centres      — 3-cycle commutators (see `centerSolver.ts`)
- *   2. wing pairing — centre-safe 3-cycles on wings (see `wingSolver.ts`)
- *   3. parity       — OLL/PLL algorithms only when the reduced state needs them
- *   4. 3x3 finish   — the 3x3 Kociemba solver on the reduced facelets
+ * 各阶段：
+ *   1. 中心块   — 三循环交换子（commutator，见 `centerSolver.ts`）
+ *   2. 翼棱配对 — 保持中心不动的翼棱三循环（见 `wingSolver.ts`）
+ *   3. 奇偶修正 — 仅在降阶后的状态需要时使用 OLL/PLL 算法
+ *   4. 3x3 收尾 — 对降阶后的面片运行 3x3 Kociemba 求解器
  */
 import { Cube4State, type Move4 } from '../cube4/Cube4State.ts';
 import { FACES } from '../cube/CubeState.ts';
@@ -23,7 +22,7 @@ export interface Stage4Record {
   moves: number;
 }
 
-/** How the reduced 3x3 state is finished: near-optimal Kociemba or human-style layer by layer. */
+/** 降阶后的 3x3 状态如何收尾：接近最优的 Kociemba，或人类风格的层先法。 */
 export type Finish4 = 'kociemba' | 'layer';
 
 export interface Solve4Options {
@@ -33,7 +32,7 @@ export interface Solve4Options {
 export interface Solve4Result {
   moves: Move4[];
   stages: Stage4Record[];
-  /** Whether each parity case had to be repaired. */
+  /** 每种奇偶情形是否需要进行修正。 */
   ollParity: boolean;
   pllParity: boolean;
   finish: Finish4;
@@ -41,12 +40,11 @@ export interface Solve4Result {
 }
 
 /**
- * Samples the 4x4 facelets at the 3x3 grid positions:
- *   3x3 corners → 4x4 corners; 3x3 edge cells → a wing cell of that edge;
- *   3x3 centre → a 4x4 centre (all four centres of a face have the same colour
- *   once centres are solved).
- * With centres solved and wings paired, both wings of an edge show the same
- * colour on each face, so sampling either one gives the reduced 3x3 sticker.
+ * 按 3x3 网格位置采样 4x4 的面片：
+ *   3x3 角块 → 4x4 角块；3x3 棱格 → 该棱上的一个翼棱格；
+ *   3x3 中心 → 4x4 中心（中心还原后，一个面的四个中心颜色相同）。
+ * 当中心已还原且翼棱已配对时，一条棱的两个翼棱在每个面上显示相同的颜色，
+ * 因此采样其中任意一个都能得到降阶后的 3x3 贴纸颜色。
  */
 export function reducedFacelets(state: Cube4State): string {
   const f4 = state.toFacelets();
@@ -90,15 +88,15 @@ export function solve4(input: Cube4State, options: Solve4Options = {}): Solve4Re
     }
   };
 
-  // 1. centres
+  // 1. 中心块
   const centerSolution = solveCenters4(state);
   pushStage('中心块', centerSolution.moves);
 
-  // 2. wings
+  // 2. 翼棱
   const wingSolution = solveWings4(state);
   pushStage('棱块配对', wingSolution.moves);
 
-  // 3. parity repair
+  // 3. 奇偶修正
   const parityMoves: Move4[] = [];
   let ollParity = false;
   let pllParity = false;
@@ -141,7 +139,7 @@ export function solve4(input: Cube4State, options: Solve4Options = {}): Solve4Re
     }
   }
 
-  // 4. 3x3 finish: Kociemba (near-optimal) or the human-style layer method.
+  // 4. 3x3 收尾：Kociemba（接近最优）或人类风格的层先法。
   const legal3 = fromFacelets(reducedFacelets(state));
   const solution3 = finish === 'layer' ? solveLayerByLayer(legal3) : solveKociemba(legal3);
   const finishMoves: Move4[] = solution3.moves.map((move) => ({
@@ -161,8 +159,8 @@ export function solve4(input: Cube4State, options: Solve4Options = {}): Solve4Re
       .filter((stage) => stage.moves > 0);
   };
 
-  // Simplify across stage boundaries too (`R R'` at a junction cancels). The
-  // merged sequence is only used if a replay from the original state solves it.
+  // 也跨阶段边界进行化简（交界处的 `R R'` 可以抵消）。只有当从原始状态
+  // 重放合并后的序列能还原魔方时，才会采用它。
   const merged = simplifyTaggedMoves4(tagged);
   const candidate = merged.map((entry) => entry.move);
   const replay = input.clone();

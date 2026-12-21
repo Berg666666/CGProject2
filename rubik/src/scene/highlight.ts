@@ -1,45 +1,44 @@
 /**
- * Sticker highlight: the GLSL that lights up a layer before it is turned.
+ * 贴纸高亮：在某一层被转动前将其点亮的 GLSL。
  *
- * The hover cue answers a question the cursor cannot ("which layer will this
- * drag move?"), so the whole layer glows while the pointer rests on any sticker
- * of it. It is done as an *injection* rather than with `emissive` because the
- * rim has to follow the sticker's own local frame: a uniform emissive would wash
- * the whole face, while this adds light only near the sticker's border, which
- * reads as an edge without changing the colour the render check classifies.
+ * 悬停提示回答的是光标本身无法表达的问题（“这次拖拽会转动哪一层？”），
+ * 因此当指针停留在某一层的任意贴纸上时，整层都会发光。这里采用*注入*而非
+ * `emissive`，因为边缘光必须遵循贴纸自身的局部坐标系：统一的 emissive 会把
+ * 整个面都冲亮，而这种方式只在贴纸边缘附近增加光照，看起来像一条描边，又不会
+ * 改变渲染检查所分类的颜色。
  *
- * The uniforms are per material, so each sticker carries its own amount; the
- * view eases them independently when the hovered layer changes.
+ * uniform 是按材质分别设置的，所以每张贴纸都有自己的强度；当悬停层变化时，
+ * 视图会独立地对它们做缓动。
  */
 import * as THREE from 'three';
 import { injectScreenAo } from './screenAo.ts';
 
-/** Colour of the hover rim; matches the HUD accent. */
+/** 悬停边缘光的颜色；与 HUD 强调色一致。 */
 export const HIGHLIGHT_COLOR = 0x6f9bff;
 
 export interface StickerHighlight {
-  /** 0..1; the shader multiplies its rim by this, so it doubles as the fade. */
+  /** 0..1；shader 将其边缘光乘以该值，因此它同时兼作淡入淡出系数。 */
   amount: { value: number };
-  /** Seconds; drives the breathing so the cue reads as "live". */
+  /** 秒；驱动呼吸效果，让提示显得是“活的”。 */
   time: { value: number };
   color: { value: THREE.Color };
-  /** Half the sticker's edge length in the piece's local units. */
+  /** 贴纸边长的一半（以所在块的局部单位计）。 */
   halfSize: { value: number };
 }
 
-/** Declarations appended after `#include <common>` in the vertex stage. */
+/** 附加在顶点阶段 `#include <common>` 之后的声明。 */
 const VERTEX_PARS = /* glsl */ `
 varying vec3 vHLLocal;
 varying vec3 vHLNormal;
 `;
 
-/** Appended after `#include <begin_vertex>`. */
+/** 附加在 `#include <begin_vertex>` 之后。 */
 const VERTEX_BODY = /* glsl */ `
 vHLLocal = position;
 vHLNormal = normal;
 `;
 
-/** Declarations appended after `#include <common>` in the fragment stage. */
+/** 附加在片元阶段 `#include <common>` 之后的声明。 */
 const FRAGMENT_PARS = /* glsl */ `
 uniform float uHLAmount;
 uniform float uHLTime;
@@ -50,17 +49,15 @@ varying vec3 vHLNormal;
 `;
 
 /**
- * Appended after `#include <emissivemap_fragment>`, i.e. after
- * `vec3 totalEmissiveRadiance = emissive;` is in scope.
+ * 附加在 `#include <emissivemap_fragment>` 之后，即在
+ * `vec3 totalEmissiveRadiance = emissive;` 作用域内。
  *
- * Three terms, all in the sticker's local frame:
- *   - `hlRim` is the border band, from the unstretched `position` rather than
- *     from UVs (the rounded box's UVs are per-face and would put the seam in a
- *     different place on the bevel).
- *   - `hlFacing` keeps the bevel dark: object-space +z is the sticker's outward
- *     face, while the box's side walls have z ~ 0 and would otherwise glow from
- *     an edge-on camera.
- *   - `hlPulse` is a slow sine so the cue does not look like a static tint.
+ * 三个项，全部位于贴纸的局部坐标系中：
+ *   - `hlRim` 是边缘带，取自未经拉伸的 `position` 而非 UV（圆角盒的 UV 是按面
+ *     划分的，会把接缝放在斜边上的不同位置）。
+ *   - `hlFacing` 让斜边保持暗色：物体空间的 +z 是贴纸朝外的面，而盒子的侧壁
+ *     z ~ 0，否则从侧向相机看时它们也会发光。
+ *   - `hlPulse` 是缓慢的正弦波，避免提示看起来像静态染色。
  */
 const FRAGMENT_BODY = /* glsl */ `
 float hlRim = smoothstep( 0.58, 1.0, max( abs( vHLLocal.x ), abs( vHLLocal.y ) ) / uHLHalfSize );
@@ -70,12 +67,11 @@ totalEmissiveRadiance += uHLColor * uHLAmount * hlFacing * hlPulse * ( 0.14 + 0.
 `;
 
 /**
- * Injects the rim into a sticker material and returns its uniforms.
+ * 将边缘光注入贴纸材质并返回其 uniform。
  *
- * Every sticker gets its own material instance (that is what makes a per-piece
- * `uHLAmount` possible), but all of them share a single compiled program:
- * `customProgramCacheKey` is constant, and the injected source is identical.
- * The black body never goes through this path, so it keeps the stock program.
+ * 每张贴纸都有自己的材质实例（正因如此才能为每个块单独设置 `uHLAmount`），但它们
+ * 共享同一个编译后的 program：`customProgramCacheKey` 是常量，且注入的源码完全
+ * 相同。黑色本体从不走这条路径，因此保留内置 program。
  */
 export function withHighlight(
   material: THREE.MeshPhysicalMaterial,
@@ -104,9 +100,8 @@ export function withHighlight(
     injectScreenAo(shader);
   };
 
-  // The default key is `onBeforeCompile.toString()`, which would collide with
-  // the body material's stock shader; a constant keeps the 54 sticker materials
-  // on one program while leaving the body alone.
+  // 默认缓存键是 `onBeforeCompile.toString()`，会与本体材质的内置 shader 冲突；
+  // 使用常量可让 54 个贴纸材质共用同一个 program，同时不影响本体。
   material.customProgramCacheKey = () => 'sticker-highlight';
 
   return uniforms;

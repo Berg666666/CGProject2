@@ -1,17 +1,15 @@
 /**
- * Layer-by-layer ("beginner") solver.
+ * 逐层法（“入门法”）求解器。
  *
- * Stages run in the order a person would solve the cube:
- *   1. cross on D            2. D-layer corners        3. middle-layer edges
- *   4. last-layer edge orientation                    5. last-layer corners oriented
- *   6. last-layer corner permutation                  7. last-layer edge permutation
+ * 各阶段按人还原魔方的顺序执行：
+ *   1. 底面十字          2. 底面角块            3. 中层棱块
+ *   4. 顶层棱块翻色      5. 顶层角块翻色
+ *   6. 顶层角块归位      7. 顶层棱块归位
  *
- * Stages 1-2 use a small depth-first search per piece: the piece is dropped in
- * while everything already solved is guarded by the goal predicate, so the
- * result is correct by construction rather than by a hand-transcribed case
- * table. Stage 3 uses the two standard insert algorithms, which act on the
- * first two layers only. Stages 4-7 search over whole algorithms plus U
- * alignment, which keeps the last layer honest without a 50-case lookup.
+ * 第 1～2 阶段对每个块做一次小规模深度优先搜索：把该块放进去，同时用目标谓词
+ * 保证已完成的部分不被破坏，因此结果由构造方式保证正确，而不依赖手抄的公式表。
+ * 第 3 阶段使用两条标准插入公式，它们只作用于前两层。第 4～7 阶段在整条公式
+ * 加上 U 层对齐的范围内搜索，从而无需 50 种情况的查表也能正确处理顶层。
  */
 import { type Face, type Move, CubeState } from '../cube/CubeState.ts';
 import {
@@ -43,19 +41,19 @@ export class SolveError extends Error {
   }
 }
 
-/** Edge slot indices: UR UF UL UB DR DF DL DB FR FL BL BR. */
-const CROSS_EDGES = [5, 4, 6, 7]; // DF, DR, DL, DB
-/** Corner slot indices: URF UFL ULB UBR DFR DLF DBL DRB. */
+/** 棱块槽位索引：UR UF UL UB DR DF DL DB FR FL BL BR。 */
+const CROSS_EDGES = [5, 4, 6, 7]; // 底十字棱块槽位：DF、DR、DL、DB
+/** 角块槽位索引：URF UFL ULB UBR DFR DLF DBL DRB。 */
 const D_CORNERS = [4, 5, 6, 7];
-/** Middle-layer edge slot indices: FR FL BL BR. */
+/** 中层棱块槽位索引：FR FL BL BR。 */
 const MIDDLE_EDGES = [8, 9, 10, 11];
 
 const ALL_MOVES = MOVE_LIST.map((_, i) => i);
 
 /**
- * Rotation about +y by 90°: F -> R -> B -> L -> F, also the clockwise neighbour
- * of each side face seen from above. Used both by `rotY` (renaming faces) and
- * by the middle-edge insert choice, so the two can never disagree.
+ * 绕 +y 轴旋转 90°：F -> R -> B -> L -> F，同时也是从上方看每个侧面顺时针方向
+ * 的下一个面。`rotY`（重命名各面）和中层棱块插入方向的选择都会用到它，因此
+ * 二者绝不会不一致。
  */
 const ROT_Y: Record<Face, Face> = { F: 'R', R: 'B', B: 'L', L: 'F', U: 'U', D: 'D' };
 const SIDE_ORDER: readonly Face[] = ['F', 'R', 'B', 'L'];
@@ -63,15 +61,15 @@ const SIDE_ORDER: readonly Face[] = ['F', 'R', 'B', 'L'];
 const INSERT_RIGHT = "U R U' R' U' F' U F";
 const INSERT_LEFT = "U' L' U L U F U' F'";
 
-/** Pops whatever sits in the DFR slot up to UFL. */
+/** 将 DFR 槽位中的任意块弹出到 UFL。 */
 const CORNER_POP = "R U R'";
 
-/** Turn count about +y that maps the DFR slot to each D-corner slot. */
+/** 将 DFR 槽位映射到每个底层角块槽位所需的绕 +y 转数。 */
 const CORNER_ROTATION: Record<number, number> = { 4: 0, 7: 1, 6: 2, 5: 3 };
 
 /**
- * Candidate corner inserts, expressed for the DFR slot. The search picks the
- * one matching the piece's orientation, so no case table is needed.
+ * 候选角块插入公式，均以 DFR 槽位为基准表述。搜索会选择与角块朝向匹配的
+ * 那一条，因此无需情况表。
  */
 const CORNER_INSERTS = [
   "R U R'",
@@ -94,8 +92,7 @@ function indexOfMove(face: Face, turns: 1 | 2 | 3): number {
 }
 
 /**
- * Merges consecutive turns of the same face. The resulting sequence has the
- * same effect and is easier to read.
+ * 合并同一面的连续转动。结果序列效果相同，也更易读。
  */
 function simplifyIndices(indices: readonly number[]): number[] {
   const out: number[] = [];
@@ -117,7 +114,7 @@ function simplifyIndices(indices: readonly number[]): number[] {
   return out;
 }
 
-/** Parses notation straight to move indices. */
+/** 将转动记号直接解析为转动索引。 */
 function toIndices(text: string): number[] {
   const tokens = text.trim().split(/\s+/).filter(Boolean);
   return tokens.map((token) => {
@@ -128,7 +125,7 @@ function toIndices(text: string): number[] {
   });
 }
 
-/** Renames faces under a rotation about +y; rotations keep turn directions. */
+/** 在绕 +y 旋转下重命名各面；旋转不会改变转动方向。 */
 function rotY(indices: readonly number[], times: number): number[] {
   let map: Record<Face, Face> = { F: 'F', R: 'R', B: 'B', L: 'L', U: 'U', D: 'D' };
   for (let i = 0; i < times; i++) {
@@ -167,8 +164,8 @@ export function solveLayerByLayer(state: CubeState): Solution {
     const started = performance.now();
     body();
 
-    // Two turns of the same face in a row collapse into one; merging them keeps
-    // the result identical while removing obvious noise like "U U".
+    // 同一面连续转两次会合并为一次；合并后结果完全相同，同时去掉 "U U"
+    // 这类明显冗余。
     const simplified = simplifyIndices(moves.slice(before));
     moves.length = before;
     moves.push(...simplified);
@@ -224,8 +221,7 @@ function solveBottomCorners(cube: FastCube, apply: Apply): void {
       continue;
     }
 
-    // Lift the piece out of the D layer first; the pop algorithm only touches
-    // the slot being cleared and the U layer.
+    // 先把该块从底层提出来；弹出公式只影响待清空的槽位和顶层。
     const current = cube.cornerSlot(slot);
     if (current >= 4) {
       apply(rotY(toIndices(CORNER_POP), CORNER_ROTATION[current]));
@@ -264,8 +260,7 @@ function solveMiddleEdges(cube: FastCube, apply: Apply): void {
   for (const piece of MIDDLE_EDGES) {
     if (cube.edgeSolved(piece)) continue;
 
-    // A piece stuck in a middle slot has to be pushed up first; the insert
-    // algorithm always sends the slot's occupant to the U layer.
+    // 卡在中层槽位里的块必须先推上去；插入公式总会把该槽位原有的块送到顶层。
     let slot = cube.edgeSlot(piece);
     if (slot >= 8) {
       const [a] = middleSlotFaces(slot);
@@ -275,7 +270,7 @@ function solveMiddleEdges(cube: FastCube, apply: Apply): void {
 
     if (slot > 3) throw new SolveError(`middle edge ${piece} did not reach the U layer`, '中层棱块');
 
-    // Rotate U until the piece's side sticker matches the face it sits on.
+    // 转动 U 层，直到该块的侧面贴纸与其所在的面一致。
     let aligned = false;
     for (let k = 0; k < 4 && !aligned; k++) {
       const trial = cube.clone();
@@ -304,7 +299,7 @@ function solveMiddleEdges(cube: FastCube, apply: Apply): void {
   }
 }
 
-/** Faces flanking a middle-layer slot, in clockwise order. */
+/** 中层槽位两侧相邻的面，按顺时针顺序排列。 */
 function middleSlotFaces(slot: number): [Face, Face] {
   switch (slot) {
     case 8:

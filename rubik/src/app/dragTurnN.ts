@@ -1,9 +1,8 @@
 /**
- * Drag-to-slice pointer binding for N x N cubes.
+ * N×N 魔方的拖动切片指针绑定。
  *
- * Mirrors `dragTurn4` and adds the 3x3-style screen fallback for a fixed face
- * centre on an odd cube: such a grab turns the outer face rather than a slice
- * through the middle layer.
+ * 与 `dragTurn4` 对应，并增加了奇数阶魔方固定面中心的 3x3 风格屏幕回退：
+ * 这种抓取会转动外层，而不是穿过中间层的切片。
  */
 import * as THREE from 'three';
 import type { CubeNState, MoveN } from '../cubeN/CubeNState.ts';
@@ -38,7 +37,7 @@ export interface DragTurnNConfig {
 
 interface Grab {
   pointerId: number;
-  /** Touch pointers need a larger slop so a tap does not become a turn. */
+  /** 触摸指针需要更大的容差，避免一次轻点变成转动。 */
   thresholdPx: number;
   startX: number;
   startY: number;
@@ -265,7 +264,7 @@ export function bindDragTurnN(config: DragTurnNConfig): () => void {
     if (move) config.onMove(move);
   };
 
-  /** A cancelled pointer (system gesture, lost capture) must not commit a turn. */
+  /** 被取消的指针（系统手势、丢失捕获）绝不能提交一次转动。 */
   const onPointerCancel = (event: PointerEvent) => {
     if (!grab || event.pointerId !== grab.pointerId) return;
     release();

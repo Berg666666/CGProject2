@@ -1,18 +1,18 @@
 import { FACES, type Face, type Move } from '../cube/CubeState.ts';
 
 export interface ScrambleOptions {
-  /** Number of moves; WCA-style 3x3 scrambles use 20. */
+  /** 步数；WCA 风格的 3x3 打乱使用 20 步。 */
   length?: number;
   /**
-   * Source of randomness in [0, 1). Injectable so a benchmark run can be
-   * reproduced from a seed instead of drifting with `Math.random`.
+   * [0, 1) 内的随机数来源。可注入，使基准测试运行可以由种子复现，
+   * 而不是随 `Math.random` 漂移。
    */
   random?: () => number;
 }
 
 /**
- * Random WCA-style scramble: no two consecutive moves on the same face, and
- * each move is a quarter turn, half turn or inverse quarter turn.
+ * 随机 WCA 风格打乱：连续两步不在同一面，
+ * 且每一步为 90° 转动、180° 转动或反向 90° 转动。
  */
 export function randomScramble({ length = 20, random = Math.random }: ScrambleOptions = {}): Move[] {
   const moves: Move[] = [];
@@ -24,7 +24,7 @@ export function randomScramble({ length = 20, random = Math.random }: ScrambleOp
     while (face === previous && guard++ < 32) {
       face = FACES[Math.floor(random() * FACES.length)];
     }
-    // A degenerate random source (constant output) must not loop forever.
+    // 退化的随机源（常量输出）绝不能导致无限循环。
     if (face === previous && previous !== null) {
       face = FACES[(FACES.indexOf(previous) + 1) % FACES.length];
     }

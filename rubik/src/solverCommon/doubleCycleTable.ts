@@ -1,29 +1,28 @@
 /**
- * Shared lookup builder for conjugated double 3-cycles on a 24-slot orbit.
+ * 24 槽位轨道上共轭双三循环的共用查找表构建器。
  *
- * The base macro moves six slots as two disjoint 3-cycles (a0→a1→a2 and
- * b0→b1→b2, with the same orientation convention as the single-cycle setup
- * table). A BFS over pairs of cycles up to depth 3 reaches every ordered pair
- * of disjoint oriented triples; each entry stores the setup path's simplified
- * conjugated macro and its length.
+ * 基础公式以两个不相交的三循环移动六个槽位（a0→a1→a2 和 b0→b1→b2，
+ * 朝向约定与单循环 setup 表相同）。对循环对做深度至多 3 的 BFS，即可到达
+ * 所有不相交的有向三元组有序对；每个条目保存 setup 路径化简后的共轭公式
+ * 及其长度。
  */
 export interface DoubleCycleTable<M> {
-  /** Cycle A and cycle B slots per entry (piece moves a0→a1→a2→a0). */
+  /** 每个条目的循环 A 与循环 B 槽位（小块按 a0→a1→a2→a0 移动）。 */
   a0: Uint8Array;
   a1: Uint8Array;
   a2: Uint8Array;
   b0: Uint8Array;
   b1: Uint8Array;
   b2: Uint8Array;
-  /** Simplified macro length per entry. */
+  /** 每个条目化简后的公式长度。 */
   cost: Uint8Array;
   macros: M[][];
   count: number;
 }
 
-/** Ordered movement cycles of a slot permutation (piece moves from→to). */
+/** 槽位置换的有向移动循环（小块从 from→to 移动）。 */
 export function movementCycles(perm: Int32Array): number[][] {
-  // perm[slot] = source slot of the piece currently in `slot`.
+  // perm[slot] = 当前位于 `slot` 的小块的来源槽。
   const next = new Int32Array(perm.length);
   for (let slot = 0; slot < perm.length; slot++) next[perm[slot]] = slot;
   const seen = new Uint8Array(perm.length);

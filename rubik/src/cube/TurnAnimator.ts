@@ -11,8 +11,7 @@ const HOOKS: TurnAnimatorHooks<Turn, Move, CubieState> = {
 };
 
 /**
- * Plays 3x3 slice rotations one at a time (see `TurnAnimatorCore` for the
- * shared playback engine).
+ * 逐个播放 3x3 切片旋转（共享回放引擎见 `TurnAnimatorCore`）。
  */
 export class TurnAnimator extends TurnAnimatorCore<Turn, Move, CubieState, CubeState, CubeView> {
   constructor(state: CubeState, view: CubeView) {

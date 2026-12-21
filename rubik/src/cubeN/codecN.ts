@@ -1,24 +1,21 @@
 /**
- * Facelet string -> logical state for N x N cubes (N >= 4).
+ * N x N 魔方（N >= 4）的面片串 -> 逻辑状态。
  *
- * The 3x3 codec can rely on every piece (corner/edge) having a unique colour
- * pair, and on all 20 pieces moving in one group. On larger cubes centres and
- * wings with the same colour pair repeat, so a piece is matched by testing all
- * 24 proper cube rotations: the home vector must land on the slot and every
- * sticker of the piece must agree with the facelet under that rotation. This
- * also rejects impossible orientations automatically (a single twisted corner
- * or a flipped wing simply has no proper rotation that fits).
+ * 3x3 的编解码器可以依赖每个小块（角块/棱块）都具有唯一的颜色对，以及全部
+ * 20 个块都在同一个群中移动。在更高阶魔方上，具有相同颜色对的中心块和翼棱
+ * 会重复出现，因此通过尝试全部 24 种立方体固有旋转来匹配小块：归位向量必须
+ * 落在该槽位上，并且在那种旋转下小块的每张贴纸都必须与面片一致。这也会自动
+ * 拒绝不可能的朝向（单独扭转的角块或翻转的翼棱根本不存在能匹配的固有旋转）。
  *
- * Legality checks performed here:
- *   - total length is 6 * n^2 and every colour appears exactly n^2 times;
- *   - odd cubes keep their fixed centres (5x5 center facelet must match);
- *   - every piece can be placed with a proper rotation;
- *   - the sum of corner twists is a multiple of 3.
+ * 这里执行的合法性检查：
+ *   - 总长度为 6 * n^2，且每种颜色恰好出现 n^2 次；
+ *   - 奇数阶魔方保持固定中心不变（5x5 中心面片必须匹配）；
+ *   - 每个小块都能以固有旋转放置到位；
+ *   - 角块扭转量之和是 3 的倍数。
  *
- * Unlike the 3x3, corner/wing permutation parity is not checked: on 4x4 and
- * 5x5 a swap of two same-coloured wings or centres is invisible in facelets,
- * so parity constraints disappear at the facelet level (OLL/PLL parity states
- * are legal and are handled by the reduction solvers).
+ * 与 3x3 不同，这里不检查角块/翼棱置换的奇偶性：在 4x4 和 5x5 上，交换两个
+ * 同色翼棱或中心在面片上不可见，因此奇偶约束在面片层面消失了（OLL/PLL 奇偶
+ * 状态是合法的，由降阶求解器处理）。
  */
 import { FACES, faceOfNormal } from '../cube/CubeState.ts';
 import { ROTATIONS } from '../cube/codec.ts';
@@ -41,7 +38,7 @@ export type FaceletErrorCodeN =
   | 'UNPLACEABLE'
   | 'CORNER_TWIST';
 
-/** Thrown when a facelet string cannot describe a legal N x N state. */
+/** 当面片串无法描述一个合法的 N x N 状态时抛出。 */
 export class FaceletErrorN extends Error {
   readonly code: FaceletErrorCodeN;
 
@@ -78,7 +75,7 @@ function normalise(n: number, input: string): string {
     }
   }
 
-  // Odd cubes have a fixed centre on every face that no allowed slice moves.
+  // 奇数阶魔方每个面都有一个固定中心，任何允许的层转动都不会移动它。
   if (n % 2 === 1) {
     const mid = n >> 1;
     for (let f = 0; f < FACES.length; f++) {
@@ -125,7 +122,7 @@ function cornerTwistSum(placements: readonly CubiePlacementN[], n: number): numb
   return sum % 3;
 }
 
-/** Decodes a facelet string into piece placements, validating legality first. */
+/** 将面片串解码为各小块的放置，并先校验合法性。 */
 export function decodeFaceletsN(n: number, input: string): CubiePlacementN[] {
   const text = normalise(n, input);
   const perFace = n * n;
@@ -195,8 +192,8 @@ export function decodeFaceletsN(n: number, input: string): CubiePlacementN[] {
 }
 
 /**
- * Validates `input` and writes the decoded pieces into `state`.
- * On error the target state is left untouched.
+ * 校验 `input` 并将解码出的小块写入 `state`。
+ * 出错时目标状态保持原样不受影响。
  */
 export function applyFaceletsN<T extends { cubies: { home: Vec3; pos: Vec3; rot: Mat3 }[] }>(
   state: T,

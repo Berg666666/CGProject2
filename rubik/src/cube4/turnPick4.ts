@@ -1,6 +1,6 @@
 /**
- * Drag-to-slice geometry for the 4x4 cube — thin aliases over the generic
- * N x N implementation in `cubeN/turnPickN.ts` (n = 4).
+ * 4x4 魔方的拖拽转层几何计算——是 `cubeN/turnPickN.ts` 中通用
+ * N x N 实现（n = 4）的薄别名封装。
  */
 import type { Vec3 } from '../cube/math.ts';
 import {

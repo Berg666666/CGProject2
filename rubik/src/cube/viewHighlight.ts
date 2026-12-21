@@ -7,7 +7,7 @@ export interface HighlightedStickerSlot {
   highlight: StickerHighlight;
 }
 
-/** Tags one cubie object tree with its index and collects the sticker uniforms. */
+/** 给一个小块对象树打上索引标记，并收集贴纸 uniform。 */
 export function collectStickerSlots(
   object: THREE.Object3D,
   cubieIndex: number,
@@ -21,8 +21,8 @@ export function collectStickerSlots(
 }
 
 /**
- * Eases every sticker's rim toward its target and advances the pulse clock.
- * Returns true while any sticker is still moving.
+ * 让每张贴纸的边缘朝目标缓动，并推进脉冲时钟。
+ * 任意贴纸仍在变化时返回 true。
  */
 export function easeHighlight(
   stickers: readonly HighlightedStickerSlot[],
@@ -38,8 +38,8 @@ export function easeHighlight(
 
     const want = isLit(slot.cubieIndex) ? 1 : 0;
     const next = amount.value + (want - amount.value) * blend;
-    // Snap the last few percent so the uniform reaches exactly 0 and the
-    // emissive term disappears bit-for-bit.
+    // 在最后几个百分点直接吸附，使 uniform 精确到达 0，
+    // 自发光项按位完全消失。
     const settled = Math.abs(next - want) < 0.004;
     amount.value = settled ? want : next;
     if (!settled) moving = true;

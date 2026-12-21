@@ -1,85 +1,78 @@
 /**
- * PCSS (percentage-closer soft shadows): the penumbra widens with the distance
- * between occluder and receiver, so the shadow is sharp where the cube touches
- * the desk and soft where it floats above it.
+ * PCSS（percentage-closer soft shadows，百分比渐近软阴影）：半影随遮挡物与
+ * 接收面之间距离的增大而变宽，因此立方体贴近桌面处阴影锐利，悬浮于桌面上方
+ * 时阴影柔和。
  *
- * three.js renders the key light's shadow map into a depth texture that the
- * shader may only *compare* against (`sampler2DShadow`): a fragment asks "is
- * this point closer to the light than the stored depth?" and gets 0 or 1, never
- * the stored depth itself. PCSS needs the blocker's depth, so the classic
- * algorithm is adapted here without touching three's shadow pass:
+ * three.js 会把主光源的阴影贴图渲染到一张深度纹理中，而 shader 只能对其
+ * 进行*比较*（`sampler2DShadow`）：片元询问“该点是否比存储的深度更靠近
+ * 光源？”，得到的只是 0 或 1，永远拿不到存储的深度本身。PCSS 需要遮挡物的
+ * 深度，因此这里在不改动 three 阴影 pass 的前提下改造经典算法：
  *
- *   1. Blocker search — sample a disc of the shadow map; where a sample is
- *      occluded at the receiver's depth, recover the stored depth with a
- *      binary search over the compare reference (6 steps over [0, receiver]:
- *      for this scene's near/far range that is ~0.13–0.17 world units of
- *      resolution at the cube and desk depths).
- *   2. Penumbra estimate — similar triangles between the modelled light disc
- *      (radius R), the blocker at distance d_b and the receiver at d_r:
- *      penumbra radius = R * (d_r - d_b) / d_b. For an orthographic shadow
- *      camera the depth buffer is linear in distance, so this is a direct
- *      conversion.
- *   3. Variable-radius PCF — Vogel-disk samples (rotated per pixel by
- *      interleaved gradient noise) over the penumbra radius.
+ *   1. 遮挡物搜索（Blocker search）—— 对阴影贴图的一个圆盘区域采样；若某个
+ *      采样点在接收面深度下被遮挡，则通过对比较参考值做二分查找来恢复存储
+ *      深度（在 [0, receiver] 上迭代 6 步：对当前场景的 near/far 范围而言，
+ *      在立方体和桌面深度处约为 0.13–0.17 世界单位的分辨率）。
+ *   2. 半影估计（Penumbra estimate）—— 利用建模光源圆盘（半径 R）、距离
+ *      d_b 处的遮挡物与距离 d_r 处的接收面之间的相似三角形：
+ *      半影半径 = R * (d_r - d_b) / d_b。对于正交阴影相机，深度缓冲与距离
+ *      呈线性关系，因此可直接换算。
+ *   3. 可变半径 PCF —— 在半影半径范围内取 Vogel 圆盘采样（每个像素用交错
+ *      梯度噪声旋转采样图案）。
  *
- * The patch is a string replacement inside three's `shadowmap_pars_fragment`
- * chunk, applied once before any material compiles. There are two variants:
+ * 补丁是对 three 的 `shadowmap_pars_fragment` shader chunk 做字符串替换，
+ * 在任何材质编译之前执行一次。共有两种变体：
  *
- *   - Raw depth (default, `BasicShadowMap`): three binds the shadow map's depth
- *     texture as a plain `sampler2D` without a compare function, so the
- *     injected `getShadow` reads the stored depth directly and the blocker
- *     search costs one fetch per sample instead of the 6-step binary search.
- *     The patched Basic branch keeps its `sampler2D` signature.
- *   - Compare (legacy, `PCFShadowMap`, `?shadow=pcf`): the PCF branch receives
- *     a `sampler2DShadow`; stored depth is recovered with the binary search
- *     described in step 1 above. Kept as an A/B fallback path.
+ *   - 原始深度（默认，`BasicShadowMap`）：three 以不带比较函数的普通
+ *     `sampler2D` 绑定阴影贴图的深度纹理，因此注入的 `getShadow` 可直接读取
+ *     存储深度，遮挡物搜索每个采样只需一次纹理取样，而不必做 6 步二分查找。
+ *     打过补丁的 Basic 分支保留其 `sampler2D` 签名。
+ *   - 比较模式（旧版，`PCFShadowMap`，`?shadow=pcf`）：PCF 分支接收的是
+ *     `sampler2DShadow`；存储深度通过上面第 1 步所述的二分查找恢复。保留为
+ *     A/B 对照的备用路径。
  *
- * It keeps three's `getShadow` signature, frustum test and bias handling, so
- * the shadow mask, the "无阴影" debug mode and the desktop shadow check all
- * keep working unchanged.
+ * 它保留了 three 的 `getShadow` 签名、视锥测试和 bias 处理，因此阴影遮罩、
+ * “无阴影”调试模式以及桌面阴影检查都能照常工作。
  *
- * Both depth conventions are supported. Standard depth grows with distance
- * from the light; reversed depth (`USE_REVERSED_DEPTH_BUFFER`, three.js with
- * EXT_clip_control) stores near as 1 and far as 0. The patches switch the
- * occluder test / binary-search direction and the depth-to-distance conversion
- * under that define, so the penumbra estimate is correct either way.
+ * 两种深度约定均受支持。标准深度随离光源距离增大而增大；反向深度
+ * （`USE_REVERSED_DEPTH_BUFFER`，即启用 EXT_clip_control 的 three.js）
+ * 将近平面存为 1、远平面存为 0。补丁会在该宏定义下切换遮挡测试 / 二分查找
+ * 的方向以及深度到距离的换算，因此无论哪种约定，半影估计都是正确的。
  */
 import * as THREE from 'three';
 
 export interface PcssConfig {
-  /** Shadow map resolution (must match `light.shadow.mapSize`). */
+  /** 阴影贴图分辨率（必须与 `light.shadow.mapSize` 一致）。 */
   mapSize: number;
-  /** Width of the orthographic shadow frustum in world units. */
+  /** 正交阴影视锥的宽度（世界单位）。 */
   frustumWidth: number;
-  /** Shadow camera near / far (linear depth range for an ortho camera). */
+  /** 阴影相机的 near / far（正交相机的线性深度范围）。 */
   near: number;
   far: number;
-  /** Radius of the light disc in world units: the softness "size" of the light. */
+  /** 光源圆盘半径（世界单位）：即光源的柔和“尺寸”。 */
   lightRadius: number;
-  /** How far the blocker search looks, in world units (must cover the largest penumbra). */
+  /** 遮挡物搜索的探测距离（世界单位，必须覆盖最大半影）。 */
   searchRadius: number;
 }
 
-/** Parameters chosen for the key light in `lighting.ts`. */
+/** 为 `lighting.ts` 中主光源选定的参数。 */
 export const DEFAULT_PCSS: PcssConfig = {
   mapSize: 2048,
   frustumWidth: 18,
   near: 1,
   far: 44,
-  // The cube is a thick occluder: the shadow map stores its top face (~8.4-9.3
-  // world units from the light) while the desk sits at ~12, so the penumbra
-  // radius works out to R * (dR - dB) / dB — about 0.25-0.36 world units at
-  // R = 0.8, i.e. 28-41 shadow texels. That is soft enough to read as an area
-  // light while still keeping a solid umbra under the cube.
+  // 立方体是较厚的遮挡物：阴影贴图记录的是它的顶面（距光源约 8.4-9.3 世界
+  // 单位），而桌面位于约 12 处，因此按 R * (dR - dB) / dB 计算，半影半径在
+  // R = 0.8 时约为 0.25-0.36 世界单位，即 28-41 个阴影 texel。这既柔和得
+  // 足以被感知为面光源，又能在立方体下方保持扎实的本影。
   lightRadius: 0.8,
-  // 0.4 world units covers the lateral offset of the farthest blocker that can
-  // still shadow the desk in this scene; it also bounds the PCF radius below.
+  // 0.4 世界单位足以覆盖本场景中仍能遮挡到桌面的最远遮挡物的横向偏移；
+  // 同时也作为下方 PCF 半径的上限。
   searchRadius: 0.4,
 };
 
 const SEARCH_SAMPLES = 8;
-// 6 steps keep the tuned 60 fps budget; the comment above records the resulting
-// depth resolution (~0.13–0.17 world units in this scene).
+// 6 步可在调优后的 60 fps 预算内完成；上方注释记录了由此得到的深度分辨率
+// （本场景中约 0.13–0.17 世界单位）。
 const DEPTH_STEPS = 6;
 const FILTER_SAMPLES = 12;
 
@@ -89,7 +82,7 @@ const MARKER_END = '#elif defined( SHADOWMAP_TYPE_VSM )';
 const BASIC_MARKER =
   'float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {';
 
-/** Generates the replacement `getShadow` with the configuration baked in. */
+/** 生成已固化配置的替换版 `getShadow`。 */
 export function pcssShadowFunction(config: PcssConfig): string {
   const worldPerTexel = config.frustumWidth / config.mapSize;
   const searchTexels = Math.max(1, config.searchRadius / worldPerTexel);
@@ -97,12 +90,12 @@ export function pcssShadowFunction(config: PcssConfig): string {
 
   const glsl = /* glsl */ `
 		float pcssDepthAt( sampler2DShadow shadowMap, vec2 uv, float receiver ) {
-			// The shadow sampler answers "is this point lit?"; a binary search
-			// over ref recovers the stored depth.
+			// 阴影采样器只回答“该点是否受光”；通过对 ref 做二分查找来恢复
+			// 存储深度。
 			#ifdef USE_REVERSED_DEPTH_BUFFER
-				// Reversed: near = 1, far = 0 and compare is GreaterEqual, so a
-				// lit sample means stored <= mid; search for the stored depth
-				// above the receiver (we already know the texel occludes it).
+				// 反向深度：near = 1、far = 0，比较方式为 GreaterEqual，因此
+				// 受光采样意味着 stored <= mid；在接收面之上搜索存储深度
+				// （我们已知道该 texel 遮挡了它）。
 				float lo = clamp( receiver, 0.0, 1.0 );
 				float hi = 1.0;
 				for ( int i = 0; i < ${DEPTH_STEPS}; i ++ ) {
@@ -111,8 +104,8 @@ export function pcssShadowFunction(config: PcssConfig): string {
 				}
 				return 0.5 * ( lo + hi );
 			#else
-				// Standard: near = 0, far = 1 and compare is LessEqual, so a
-				// lit sample means stored >= mid; search upwards from 0.
+				// 标准深度：near = 0、far = 1，比较方式为 LessEqual，因此
+				// 受光采样意味着 stored >= mid；从 0 向上搜索。
 				float lo = 0.0;
 				float hi = min( receiver, 1.0 );
 				for ( int i = 0; i < ${DEPTH_STEPS}; i ++ ) {
@@ -157,8 +150,7 @@ export function pcssShadowFunction(config: PcssConfig): string {
 				float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
 				float receiver = shadowCoord.z;
 
-				// 1) blocker search — a screen-space disc the modelled light
-				//    disc would project around this fragment.
+				// 1) 遮挡物搜索 —— 建模光源圆盘会围绕该片元投影出的屏幕空间圆盘。
 				float blockerSum = 0.0;
 				float blockerCount = 0.0;
 
@@ -167,8 +159,8 @@ export function pcssShadowFunction(config: PcssConfig): string {
 					vec2 uv = shadowCoord.xy + vogelDiskSample( i, ${SEARCH_SAMPLES}, phi ) * searchRadius;
 					if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ) continue;
 
-					// Cheap reject: if the sample is lit at the receiver's
-					// depth, nothing in that column is closer to the light.
+					// 快速剔除：若该采样点在接收面深度下受光，则该列中没有任何
+					// 东西比它更靠近光源。
 					if ( texture( shadowMap, vec3( uv, receiver ) ) > 0.5 ) continue;
 
 					blockerSum += pcssDepthAt( shadowMap, uv, receiver );
@@ -180,15 +172,14 @@ export function pcssShadowFunction(config: PcssConfig): string {
 
 					float blocker = blockerSum / blockerCount;
 
-					// 2) penumbra radius from similar triangles. Depth is
-					//    linear for the orthographic shadow camera, either
-					//    convention (see pcssDistance).
+					// 2) 由相似三角形求半影半径。对于正交阴影相机，无论采用哪种
+					//    深度约定，深度都是线性的（见 pcssDistance）。
 					float dR = pcssDistance( receiver );
 					float dB = pcssDistance( blocker );
 					float radiusWorld = ${config.lightRadius.toFixed(3)} * ( dR - dB ) / max( dB, 0.001 );
 					float radiusTexels = clamp( radiusWorld / ${worldPerTexel.toFixed(6)}, 1.0, ${searchTexels.toFixed(3)} );
 
-					// 3) variable-radius PCF over the penumbra.
+					// 3) 在半影范围内做可变半径 PCF。
 					shadow = 0.0;
 					for ( int i = 0; i < ${FILTER_SAMPLES}; i ++ ) {
 						vec2 uv = shadowCoord.xy + vogelDiskSample( i, ${FILTER_SAMPLES}, phi ) * radiusTexels * texelSize;
@@ -211,12 +202,11 @@ export function pcssShadowFunction(config: PcssConfig): string {
 }
 
 /**
- * Raw-depth variant of the PCSS `getShadow` for three's `#else`
- * (BasicShadowMap) branch. In that mode three binds the depth texture without
- * a compare function, so it is declared as a plain `sampler2D` and the stored
- * depth is read straight from the map. The helper functions are declared here
- * because three only defines `interleavedGradientNoise` / `vogelDiskSample`
- * under `SHADOWMAP_TYPE_PCF`.
+ * PCSS `getShadow` 的原始深度变体，用于 three 的 `#else`（BasicShadowMap）
+ * 分支。在该模式下，three 绑定深度纹理时不带比较函数，因此它以普通
+ * `sampler2D` 声明，存储深度可直接从贴图中读取。辅助函数在此处自行声明，
+ * 因为 three 只在 `SHADOWMAP_TYPE_PCF` 下定义 `interleavedGradientNoise` /
+ * `vogelDiskSample`。
  */
 export function rawPcssShadowFunction(config: PcssConfig): string {
   const worldPerTexel = config.frustumWidth / config.mapSize;
@@ -269,8 +259,8 @@ export function rawPcssShadowFunction(config: PcssConfig): string {
 				float phi = pcssRawNoise( gl_FragCoord.xy ) * 6.283185307179586;
 				float receiver = shadowCoord.z;
 
-				// 1) blocker search — average the stored depth of the texels
-				//    that occlude the receiver. Raw depth: one fetch each.
+				// 1) 遮挡物搜索 —— 对遮挡接收面的 texel 的存储深度取平均。
+				//    原始深度：每个 texel 只需一次取样。
 				float blockerSum = 0.0;
 				float blockerCount = 0.0;
 
@@ -296,15 +286,14 @@ export function rawPcssShadowFunction(config: PcssConfig): string {
 
 					float blocker = blockerSum / blockerCount;
 
-					// 2) penumbra radius from similar triangles. Depth is
-					//    linear for the orthographic shadow camera, either
-					//    convention (see pcssRawDistance).
+					// 2) 由相似三角形求半影半径。对于正交阴影相机，无论采用哪种
+					//    深度约定，深度都是线性的（见 pcssRawDistance）。
 					float dR = pcssRawDistance( receiver );
 					float dB = pcssRawDistance( blocker );
 					float radiusWorld = ${config.lightRadius.toFixed(3)} * ( dR - dB ) / max( dB, 0.001 );
 					float radiusTexels = clamp( radiusWorld / ${worldPerTexel.toFixed(6)}, 1.0, ${searchTexels.toFixed(3)} );
 
-					// 3) variable-radius PCF over the penumbra.
+					// 3) 在半影范围内做可变半径 PCF。
 					shadow = 0.0;
 					for ( int i = 0; i < ${FILTER_SAMPLES}; i ++ ) {
 						vec2 uv = shadowCoord.xy + pcssRawVogelDisk( i, ${FILTER_SAMPLES}, phi ) * radiusTexels * texelSize;
@@ -331,7 +320,7 @@ export function rawPcssShadowFunction(config: PcssConfig): string {
   return glsl;
 }
 
-/** Index of the matching `}` for the `{` at `open`. */
+/** 返回 `open` 处 `{` 所对应匹配 `}` 的索引。 */
 function matchingBrace(source: string, open: number): number {
   let depth = 0;
   for (let i = open; i < source.length; i++) {
@@ -344,7 +333,7 @@ function matchingBrace(source: string, open: number): number {
   return -1;
 }
 
-/** Replaces the PCF `getShadow` in a shadow chunk source. Null if markers are missing. */
+/** 替换阴影 chunk 源码中的 PCF `getShadow`。若找不到标记则返回 null。 */
 export function patchShadowChunk(source: string, config: PcssConfig): string | null {
   const start = source.indexOf(MARKER_START);
   if (start < 0) return null;
@@ -352,7 +341,7 @@ export function patchShadowChunk(source: string, config: PcssConfig): string | n
   const endMarker = source.indexOf(MARKER_END, start);
   if (endMarker < 0) return null;
 
-  // The original function ends with the last `}` before the next #elif.
+  // 原函数以下一个 #elif 之前的最后一个 `}` 结束。
   const close = source.lastIndexOf('}', endMarker);
   if (close < start) return null;
 
@@ -360,14 +349,13 @@ export function patchShadowChunk(source: string, config: PcssConfig): string | n
 }
 
 /**
- * Replaces the BasicShadowMap `getShadow` (the final `#else` branch of
- * `shadowmap_pars_fragment`, whose shadow map is a raw `sampler2D`) with the
- * raw-depth PCSS implementation. Null if the signature or its closing brace
- * cannot be located.
+ * 用原始深度版 PCSS 实现替换 BasicShadowMap 的 `getShadow`（即
+ * `shadowmap_pars_fragment` 最后的 `#else` 分支，其阴影贴图为原始
+ * `sampler2D`）。若无法定位函数签名或其右花括号则返回 null。
  */
 export function patchShadowChunkBasic(source: string, config: PcssConfig): string | null {
-  // The chunk has two sampler2D getShadow definitions (VSM and Basic); the
-  // Basic branch is the last one in the #if chain.
+  // 该 chunk 有两个 sampler2D 的 getShadow 定义（VSM 和 Basic）；Basic 分支是
+  // #if 链中的最后一个。
   const start = source.lastIndexOf(BASIC_MARKER);
   if (start < 0) return null;
 
@@ -380,20 +368,19 @@ export function patchShadowChunkBasic(source: string, config: PcssConfig): strin
 }
 
 /**
- * Installs the compare-based PCSS patch into three's shadow chunk (legacy
- * path, `?shadow=pcf`).
+ * 将基于比较的 PCSS 补丁安装到 three 的阴影 chunk 中（旧版路径，
+ * `?shadow=pcf`）。
  *
- * Must run before the first material compiles (materials compile lazily on the
- * first render). Safe to call more than once: the patch replaces only the
- * original three function, so a second call is a no-op on already patched
- * source.
+ * 必须在第一个材质编译之前运行（材质在首次渲染时才延迟编译）。可安全重复
+ * 调用：补丁只替换 three 的原始函数，因此对已打过补丁的源码再次调用不会产生
+ * 任何效果。
  */
 export function installPcss(config: PcssConfig = DEFAULT_PCSS): boolean {
   const chunks = THREE.ShaderChunk as unknown as Record<string, string>;
   const source = chunks.shadowmap_pars_fragment;
   if (typeof source !== 'string') return false;
 
-  // Already patched by an earlier call: keep the existing configuration.
+  // 之前调用已打过补丁：保留现有配置。
   if (source.includes('pcssDepthAt')) return true;
 
   const patched = patchShadowChunk(source, config);
@@ -404,8 +391,8 @@ export function installPcss(config: PcssConfig = DEFAULT_PCSS): boolean {
 }
 
 /**
- * Installs the raw-depth PCSS patch (default path, used with
- * `BasicShadowMap`). Safe to call more than once.
+ * 安装原始深度版 PCSS 补丁（默认路径，配合 `BasicShadowMap` 使用）。可安全
+ * 重复调用。
  */
 export function installPcssRawDepth(config: PcssConfig = DEFAULT_PCSS): boolean {
   const chunks = THREE.ShaderChunk as unknown as Record<string, string>;

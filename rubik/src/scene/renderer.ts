@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Creates the WebGL renderer with the colour pipeline used across the app:
- * ACES filmic tone mapping into an sRGB output, so materials authored in
- * linear space end up looking correct on screen.
+ * 创建应用统一使用的 WebGL 渲染器及其颜色管线：
+ * 先进行 ACES 电影级色调映射，再输出到 sRGB，从而让在线性空间中
+ * 编写的材质在屏幕上呈现正确的颜色。
  */
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   let renderer: THREE.WebGLRenderer;
@@ -29,7 +29,7 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   return renderer;
 }
 
-/** Radial studio backdrop baked into a canvas texture. */
+/** 烘焙到画布纹理中的径向影棚背景。 */
 function createBackdrop(): THREE.Texture {
   const size = 1024;
   const canvas = document.createElement('canvas');

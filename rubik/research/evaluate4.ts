@@ -1,17 +1,15 @@
 /**
- * Benchmark harness for the 4x4 reduction solver.
+ * 四阶降阶求解器的基准测试框架。
  *
- * Reproducible from a fixed seed:
+ * 使用固定种子即可复现：
  *   npm run evaluate4 -- 50
  *   npm run evaluate4 -- 100 --seed 42
  *   npm run evaluate4 -- 100 --finish layer
- * Results are printed as a markdown summary and written to
- * research/out/evaluation4.json.
+ * 结果会打印为 Markdown 摘要，并写入 research/out/evaluation4.json。
  *
- * By default both 3x3 finishes are measured on the same scrambles: the
- * near-optimal Kociemba finish (`两阶段收尾`) and the human-style layer method
- * (`层先收尾`). The reduction stages are identical; only the last stage
- * differs, so reporting both shows the move-count / time trade-off.
+ * 默认会在同一批打乱上同时测量两种三阶收尾方式：接近最优的 Kociemba
+ * 收尾（`两阶段收尾`）和人类风格的层先法（`层先收尾`）。降阶各阶段完全相同，
+ * 只有最后一个阶段不同，因此同时报告两者可以展示步数与耗时之间的权衡。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';
@@ -173,8 +171,8 @@ writeFileSync(
 );
 console.log('\n已写入 research/out/evaluation4.json');
 
-// Regression ceilings, not exact targets: deterministic move counts stay well
-// below them for the default seed, while a broken stage would blow past them.
+// 这是回归上限而非精确目标：对默认种子而言，确定性的步数会远低于这些上限，
+// 而一旦某个阶段损坏，步数就会远远突破它们。
 const BOUNDS: Record<Finish4, { mean: number; worst: number }> = {
   kociemba: { mean: 230, worst: 330 },
   layer: { mean: 340, worst: 430 },

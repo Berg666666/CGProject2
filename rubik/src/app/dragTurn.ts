@@ -1,32 +1,26 @@
 /**
- * Drag a sticker to turn its layer.
+ * 拖动贴纸以转动其所在层。
  *
- * The left button is reserved for the cube: dragging a sticker turns a layer,
- * dragging anywhere else does nothing. The view is orbited with the right
- * button (set up in `createControls`), so the two gestures cannot fight.
+ * 左键保留给魔方：拖动贴纸会转动对应层，拖动其他任何位置则不做任何事。
+ * 视角通过右键环绕（由 `createControls` 设置），因此两种手势不会相互冲突。
  *
- * Three rules keep the gesture predictable:
+ * 以下规则让手势保持可预期：
  *
- *   - The nearest surface wins. Whatever the ray hits first (sticker *or*
- *     plastic body) decides the piece; the ray is never allowed to travel
- *     through the cube and land on a sticker on the far side, and a grab on a
- *     black seam still turns the face it sits on.
- *   - The drag direction is the pointer's motion in the sticker's own plane,
- *     obtained by intersecting the pointer ray with that plane. Projecting the
- *     camera axes instead skews the direction whenever the face is seen at a
- *     steep angle, which is exactly where a wrong clockwise/counter-clockwise
- *     answer is most noticeable.
- *   - A sample only fires once the tangential component is decisive. The
- *     gesture stays alive while the sign is still noise, so both directions
- *     resolve instead of one of them silently doing nothing.
- *   - Where the geometry has no answer at all (a grab on the rotation axis, or
- *     a drag that runs straight out along the radius) the sign is read from the
- *     screen instead, in a basis fixed at grab time, so dragging back inverts
- *     the turn rather than repeating it.
+ *   - 最近的表面优先。光线最先击中的对象（贴纸*或*塑料本体）决定所选小块；
+ *     不允许光线穿过魔方落到背面的贴纸上，而且按在黑色缝隙上时，
+ *     仍会转动它所在的表面。
+ *   - 拖动方向是指针在贴纸自身平面内的运动，通过将指针光线与该平面求交得到。
+ *     如果改为投影相机坐标轴，当表面以陡峭角度被观察时方向就会偏斜，
+ *     而这恰恰是顺时针/逆时针判断错误最明显的情形。
+ *   - 只有切向分量足够明确时才会触发一次采样。当符号仍属噪声时手势会保持
+ *     存活，这样两个方向都能得到解析，而不会有一个方向悄无声息地什么都不做。
+ *   - 当几何完全给不出答案时（按在旋转轴上，或拖动沿半径直直向外），
+ *     改为在抓取时固定的基底中从屏幕读取符号，这样往回拖会反转转动，
+ *     而不是重复同一转动。
  *
- * The pointerdown listener sits on `window` in the capture phase: it has to run
- * before OrbitControls' own listener on the canvas, otherwise the orbit would
- * start on the same press and the camera would swing while the layer turns.
+ * pointerdown 监听器挂在 `window` 的捕获阶段：它必须在 OrbitControls
+ * 自己的 canvas 监听器之前运行，否则同一次按下就会开始环绕旋转，
+ * 转动层的时候相机会跟着摆动。
  */
 import * as THREE from 'three';
 import type { CubeState, Move } from '../cube/CubeState.ts';
@@ -43,29 +37,29 @@ import {
 
 const THRESHOLD_PX = 12;
 const HOVER_RECHECK_PX = 6;
-/** A 12 px sample this oblique is mostly radial: wait for a clearer one. */
+/** 12 px 的采样若如此倾斜，就主要是径向分量：等待更清晰的采样。 */
 const DECISIVE_ALIGNMENT = 0.45;
 
 export interface DragTurnConfig {
   element: HTMLCanvasElement;
   camera: THREE.PerspectiveCamera;
-  /** OrbitControls only needs its `enabled` flag, so it is not imported here. */
+  /** OrbitControls 只需要其 `enabled` 标志，因此不在这里导入。 */
   controls: { enabled: boolean };
   state: CubeState;
   view: CubeView;
   onMove: (move: Move) => void;
-  /** True while a solution is playing or the solver is busy. */
+  /** 正在播放解法或求解器忙时为 true。 */
   blocked: () => boolean;
   /**
-   * Sticker under the pointer (or null when the ray misses the cube), used for
-   * the hover cue. Only fires for mouse pointers and never while blocked.
+   * 指针下的贴纸（光线未击中魔方时为 null），用于悬停提示。
+   * 仅对鼠标指针触发，且在阻塞状态下从不触发。
    */
   onHover?: (pick: { cubieIndex: number; localNormal: Vec3 } | null) => void;
 }
 
 interface Grab {
   pointerId: number;
-  /** Touch pointers need a larger slop so a tap does not become a turn. */
+  /** 触摸指针需要更大的容差，避免一次轻点变成转动。 */
   thresholdPx: number;
   startX: number;
   startY: number;
@@ -73,9 +67,8 @@ interface Grab {
   localNormal: Vec3;
   point: THREE.Vector3;
   /**
-   * Pixel projections of the face-plane axes (`toward` the camera and its
-   * companion), fixed at grab time. Only used when the grab lands on the
-   * rotation axis, where the geometry cannot decide a direction.
+   * 表面平面坐标轴的像素投影（`toward` 指向相机，另一个与其配对），
+   * 在抓取时固定。仅在抓取点落在旋转轴上、几何无法判断方向时使用。
    */
   screenBasis: { toward: [number, number]; side: [number, number] } | null;
 }
@@ -91,7 +84,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   let lastHoverX = Number.NaN;
   let lastHoverY = Number.NaN;
 
-  /** Grabbed sticker under the pointer, or null when the ray misses the cube. */
+  /** 指针下被抓取的贴纸，光线未击中魔方时为 null。 */
   type Picked = Omit<Grab, 'pointerId' | 'thresholdPx'>;
 
   const pickAt = (clientX: number, clientY: number): Picked | null => {
@@ -104,9 +97,8 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObject(view.group, true);
 
-    // Nearest surface wins. Walking further down this list would let the ray
-    // pass through the cube and grab a sticker on the far side, which is how a
-    // seam on the U face used to turn the B layer.
+    // 最近的表面优先。继续沿列表往后查找会让光线穿过魔方，
+    // 抓到背面的贴纸，这正是之前 U 面上的缝隙会转动 B 层的原因。
     const nearest = hits[0];
     if (!nearest) return null;
 
@@ -157,9 +149,8 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   };
 
   /**
-   * Pixel displacement produced by moving one unit along a world axis, so a
-   * drag can be compared against the face's own axes in a basis that does not
-   * change while the drag grows.
+   * 沿世界坐标轴移动一个单位所产生的像素位移，使拖动可以在一个
+   * 拖动过程中保持不变的基底中与表面自身的坐标轴比较。
    */
   const projectAxis = (origin: THREE.Vector3, axis: Vec3): [number, number] => {
     const rect = element.getBoundingClientRect();
@@ -175,7 +166,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     ];
   };
 
-  /** World normal of the grabbed sticker, recomputed against the live state. */
+  /** 被抓取贴纸的世界法线，根据实时状态重新计算。 */
   const grabNormal = (current: Grab): Vec3 | null => {
     const cubie = state.cubies[current.cubieIndex];
     if (!cubie) return null;
@@ -183,13 +174,11 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   };
 
   /**
-   * Pointer motion expressed in the plane of the grabbed sticker.
+   * 以被抓取贴纸所在平面表示的指针运动。
    *
-   * The pointer ray is intersected with that plane, so the result is the exact
-   * world displacement of the finger over the surface. Projecting the camera's
-   * right/up vectors instead (the previous approach) skews the angle between
-   * them on an oblique face, which flips or blurs the clockwise/counter
-   * clockwise decision precisely where it matters most.
+   * 将指针光线与该平面求交，因此结果是指尖在表面上的精确世界位移。
+   * 如果改为投影相机的右/上向量（之前的做法），在倾斜表面上它们之间的
+   * 夹角会发生偏斜，从而恰好在最关键的场合翻转或模糊顺时针/逆时针判断。
    */
   const dragDirection = (current: Grab, clientX: number, clientY: number): Vec3 | null => {
     const n = grabNormal(current);
@@ -204,8 +193,8 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
     const ray = raycaster.ray;
     const facing = ray.direction.dot(new THREE.Vector3(n[0], n[1], n[2]));
-    // Nearly edge-on: the intersection races off to infinity and the direction
-    // is meaningless. Wait for a sample the user can actually see.
+    // 几乎侧对视线：交点飞奔到无穷远，方向毫无意义。
+    // 等待一个用户确实能看清的采样。
     if (Math.abs(facing) < 1e-3) return null;
 
     const toPlane = new THREE.Vector3(n[0], n[1], n[2]).dot(
@@ -220,7 +209,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     return [moved.x, moved.y, moved.z];
   };
 
-  /** Centre / fallback path: the screen decides, the sticker names the layer. */
+  /** 中心/回退路径：由屏幕决定方向，由贴纸确定层。 */
   const screenMove = (current: Grab, clientX: number, clientY: number): Move | null => {
     if (!current.screenBasis) return null;
     const cubie = state.cubies[current.cubieIndex];
@@ -235,9 +224,9 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   };
 
   /**
-   * Turns the gesture so far into a move, or null while the sign is still
-   * undecided. `decisive` demands a clear tangential component; the release
-   * path passes false so a long, mostly radial drag still commits.
+   * 将目前的手势转换为一步转动；符号仍未确定时返回 null。
+   * `decisive` 要求明确的切向分量；释放路径传入 false，
+   * 这样较长且主要为径向的拖动仍然能够提交。
    */
   const tryResolve = (
     current: Grab,
@@ -250,8 +239,8 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
     const hit: Vec3 = [current.point.x, current.point.y, current.point.z];
 
-    // A centre sticker sits on the rotation axis; no rotation about it moves
-    // the grabbed point, so the geometry has no answer and the screen decides.
+    // 中心贴纸位于旋转轴上；绕该轴旋转不会移动抓取点，
+    // 因此几何无法给出答案，由屏幕来决定。
     if (isOnAxis(n, hit)) return screenMove(current, clientX, clientY);
 
     const direction = dragDirection(current, clientX, clientY);
@@ -259,10 +248,9 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
     const resolved = resolveDragTurn(state, current.cubieIndex, current.localNormal, hit, direction);
     if (!resolved) {
-      // The drag is (nearly) radial for this face, so the geometry cannot pick
-      // a direction anywhere, not just at the centre. Fall back to the screen
-      // reading rather than dropping the gesture: that is what keeps the
-      // reverse drag from silently doing nothing.
+      // 对该表面而言拖动（几乎）是径向的，所以不仅中心处，
+      // 几何在任何位置都无法选出方向。回退到屏幕读数，而不是丢弃手势：
+      // 这保证了反向拖动不会悄无声息地什么都不做。
       return screenMove(current, clientX, clientY);
     }
 
@@ -285,21 +273,18 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    // Only presses that start on the canvas itself can turn a layer; clicks on
-    // the HUD and other buttons are left alone.
+    // 只有从 canvas 本身开始的按下方能转动层；HUD 和其他按钮上的点击不作处理。
     if (event.target !== element) return;
 
-    // A second finger means "pinch / orbit": drop the layer grab without
-    // turning so the pointerdown reaches OrbitControls and two-finger gestures
-    // are not blocked by a disabled control.
+    // 第二根手指意味着“捏合/环绕”：放弃抓取层而不转动，
+    // 让 pointerdown 到达 OrbitControls，避免双指手势被禁用的控件挡住。
     if (event.pointerType === 'touch' && grab && event.pointerId !== grab.pointerId) {
       release();
       return;
     }
 
-    // Touching the cube hands the keyboard back: a select or the speed slider
-    // keeps focus after being used, and a focused control silently swallows
-    // every shortcut (Space, arrows, letters).
+    // 触摸魔方会把键盘交还回来：下拉框或速度滑块使用后会保留焦点，
+    // 而获得焦点的控件会悄悄吞掉所有快捷键（空格、方向键、字母）。
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
     if (event.button !== 0 || !event.isPrimary || config.blocked()) return;
@@ -308,7 +293,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     const picked = pickAt(event.clientX, event.clientY);
     if (!picked) return;
 
-    // Claim the gesture before OrbitControls sees it.
+    // 在 OrbitControls 看到之前先占用该手势。
     event.stopPropagation();
 
     grab = {
@@ -325,8 +310,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
 
   const onPointerMove = (event: PointerEvent) => {
     if (!grab) {
-      // Hover affordance, re-checked only once the pointer has moved far enough
-      // to possibly change the answer.
+      // 悬停反馈：只有指针移动到足以可能改变结果时，才重新检查。
       if (event.pointerType !== 'mouse' || config.blocked()) {
         config.onHover?.(null);
         return;
@@ -358,9 +342,8 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
   const onPointerUp = (event: PointerEvent) => {
     if (!grab || event.pointerId !== grab.pointerId) return;
 
-    // The pointer stopped moving before the sign became decisive (a slow,
-    // mostly radial drag). Commit whatever the final position says instead of
-    // dropping the gesture: that is what makes both directions reachable.
+    // 指针在符号变得明确之前就停止了移动（缓慢且主要为径向的拖动）。
+    // 按照最终位置所表示的结果提交，而不是丢弃手势：这样两个方向都能触发。
     const distance = Math.hypot(event.clientX - grab.startX, event.clientY - grab.startY);
     const move = distance >= grab.thresholdPx ? tryResolve(grab, event.clientX, event.clientY, false) : null;
 
@@ -368,7 +351,7 @@ export function bindDragTurn(config: DragTurnConfig): () => void {
     if (move) config.onMove(move);
   };
 
-  /** A cancelled pointer (system gesture, lost capture) must not commit a turn. */
+  /** 被取消的指针（系统手势、丢失捕获）绝不能提交一次转动。 */
   const onPointerCancel = (event: PointerEvent) => {
     if (!grab || event.pointerId !== grab.pointerId) return;
     release();

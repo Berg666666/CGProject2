@@ -1,11 +1,10 @@
 /**
- * Setup-search table for 3-cycles on one family of slots.
+ * 某一类槽位上三循环的 setup 搜索表。
  *
- * A single base macro cycles three slots a→b→c→a. Conjugating that macro by a
- * setup sequence S (`S⁻¹ · base · S`) cycles the images of those three slots
- * under S, so any ordered triple of slots is reachable once a path from the
- * base triple to it is known. There are only 24·23·22 = 12144 ordered triples,
- * so a one-off BFS gives O(1) setup lookups.
+ * 一个基础公式循环三个槽位 a→b→c→a。用 setup 序列 S 共轭这个公式
+ * （`S⁻¹ · base · S`）会循环这三个槽位在 S 作用下的像，因此只要知道从基础
+ * 三元组到目标三元组的路径，就能到达任意槽位有序三元组。有序三元组总共只有
+ * 24·23·22 = 12144 个，所以一次性 BFS 即可实现 O(1) 的 setup 查询。
  */
 import { Cube4State, type Move4 } from '../cube4/Cube4State.ts';
 import {
@@ -46,7 +45,7 @@ export function sequencePermutation(moves: readonly Move4[], kind: 1 | 2 | 3): I
   return perm;
 }
 
-/** Extracts the ordered 3-cycle of a base macro, rejecting anything else. */
+/** 提取基础公式的有序三循环，其他任何情况都会报错。 */
 export function cycleTripleOf(moves: readonly Move4[], kind: 1 | 2 | 3): [number, number, number] {
   return cycleTripleFromPermutation(
     sequencePermutation(moves, kind),

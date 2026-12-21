@@ -1,11 +1,10 @@
 /**
- * Launches a headless Chromium for the browser checks with a local fallback.
+ * 为浏览器检查启动无头 Chromium，并在不可用时回退到本地已安装的浏览器。
  *
- * Playwright's bundled Chromium is the default. If it is not installed (a
- * fresh clone that only ran `npm ci`), fall back to an installed Edge or
- * Chrome via the `channel` option so `npm run check:browser` works on a normal
- * dev machine without downloading another browser. Set `PLAYWRIGHT_CHANNEL` to
- * pin one channel explicitly.
+ * 默认使用 Playwright 自带的 Chromium。如果它没有安装（例如全新克隆的仓库
+ * 只执行过 `npm ci`），则通过 `channel` 选项回退到已安装的 Edge 或 Chrome，
+ * 这样普通开发机无需再下载一个浏览器即可运行 `npm run check:browser`。
+ * 设置 `PLAYWRIGHT_CHANNEL` 可以显式固定使用某一个 channel。
  */
 import { chromium, type Browser } from 'playwright';
 

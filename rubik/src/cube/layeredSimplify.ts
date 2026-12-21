@@ -1,15 +1,14 @@
 /**
- * Move cancellation for layered (4x4 / 5x5) notation.
+ * 分层记号（4x4 / 5x5）下的转动抵消。
  *
- * Two rules are applied until neither changes anything:
- *   1. Consecutive turns of the same face are summed per layer, so `Rw R'`
- *      becomes `2R` and `R R` becomes `R2`.
- *   2. Opposite faces (R/L, U/D, F/B) act on disjoint layers and therefore
- *      commute, so `R L R'` collapses to `L`. Only moves on the opposite face
- *      may sit between the two same-face moves for the merge to be valid.
+ * 反复应用以下两条规则，直到两者都不再产生任何变化：
+ *   1. 同一面的连续转动按层求和，因此 `Rw R'` 变成 `2R`，`R R` 变成 `R2`。
+ *   2. 相对两面（R/L、U/D、F/B）作用于互不相交的层，因此可交换，所以
+ *      `R L R'` 可以合并为 `L`。要使合并有效，两个同面转动之间只能夹有
+ *      相对面的转动。
  *
- * Stage tags follow the earlier move so a merge across a stage boundary still
- * attributes the result to the stage that introduced the layer turn.
+ * 阶段标签跟随较早的那个转动，这样跨阶段边界合并后，结果仍归属于引入该
+ * 层转动的那一阶段。
  */
 import type { Face } from './CubeState.ts';
 
@@ -53,8 +52,7 @@ function fromComponents<M extends LayeredMove>(
 
   if (outer !== 0 && inner !== 0) {
     if (outer === inner) return [make('wide', outer)];
-    // Outer and inner layers on one face also commute, so two separate moves
-    // are an exact representation.
+    // 同一面的外层与内层也可以交换，因此拆成两个独立转动是精确等价的表示。
     return [make('outer', outer), make('inner', inner)];
   }
   return outer !== 0 ? [make('outer', outer)] : [make('inner', inner)];
@@ -89,7 +87,7 @@ export function simplifyLayeredTagged<M extends LayeredMove>(
   while (changed && guard++ < maxPasses) {
     changed = false;
 
-    // 1. Adjacent moves on the same face.
+    // 1. 同一面上相邻的转动。
     const out: TaggedLayeredMove<M>[] = [];
     for (const entry of list) {
       const last = out[out.length - 1];
@@ -110,7 +108,7 @@ export function simplifyLayeredTagged<M extends LayeredMove>(
     }
     list = out;
 
-    // 2. Same-face moves separated only by opposite-face moves.
+    // 2. 仅由相对面转动隔开的同面转动。
     outer: for (let i = 0; i < list.length; i++) {
       const face = list[i].move.face;
       const axis = AXIS[face];
@@ -119,8 +117,8 @@ export function simplifyLayeredTagged<M extends LayeredMove>(
         if (betweenFace === face) {
           const combined = combine(list[j], list[i]);
           const between = list.slice(j + 1, i);
-          // The merged move commutes with every opposite-face move in between,
-          // so it can be placed at the earlier position.
+          // 合并后的转动与中间每一个相对面转动都可交换，因此可以把它放在
+          // 更早的位置。
           list = [...list.slice(0, j), ...combined, ...between, ...list.slice(i + 1)];
           changed = true;
           break outer;

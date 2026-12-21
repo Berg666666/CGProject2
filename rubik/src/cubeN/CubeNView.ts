@@ -17,8 +17,8 @@ function sameSlices(a: readonly SliceHighlightN[], b: readonly SliceHighlightN[]
 }
 
 /**
- * Owns every N x N cubie object and mirrors `CubeNState` onto them.
- * Hover highlighting follows the same per-slice easing as the 3x3 and 4x4 views.
+ * 持有所有 N x N 小块对象，并将 `CubeNState` 同步映射到这些对象上。
+ * 悬停高亮采用与 3x3、4x4 视图相同的按层缓动方式。
  */
 export class CubeNView {
   readonly group = new THREE.Group();
@@ -31,7 +31,7 @@ export class CubeNView {
   private highlighted: SliceHighlightN[] = [];
   private highlightIdle = true;
 
-  /** 0 = closed, 1 = fully separated. Driven by the explode tween. */
+  /** 0 = 闭合，1 = 完全分离。由爆炸展开补间驱动。 */
   explode = 0;
 
   constructor(state: CubeNState) {

@@ -1,10 +1,9 @@
 /**
- * Slot tables and move helpers for N x N solvers.
+ * N x N 求解器的槽位表与转动辅助函数。
  *
- * Slots are identified by the sorted absolute coordinates of their home
- * position, which is the orbit invariant under every legal move. All tables
- * are derived from `CubeNState` itself so the solver and the view can never
- * disagree about a turn.
+ * 槽位由归位位置按绝对值排序后的坐标来标识，这是所有合法转动下保持不变的
+ * 轨道不变量。所有表都直接由 `CubeNState` 推导得到，因此求解器与视图在
+ * 转动的理解上绝不会产生分歧。
  */
 import {
   CubeNState,
@@ -14,7 +13,7 @@ import {
 import { FACES, FACE_NORMAL, type Face } from '../cube/CubeState.ts';
 import type { Vec3 } from '../cube/math.ts';
 
-/** Sorted absolute coordinate key, e.g. "4,4,2" for a 5x5 wing. */
+/** 按绝对值排序的坐标键，例如 5x5 翼棱的 "4,4,2"。 */
 export function orbitKey(v: Vec3): string {
   return [Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])]
     .sort((a, b) => b - a)
@@ -26,7 +25,7 @@ export function slotsForOrbit(n: number, key: string): readonly Vec3[] {
   return state.cubies.filter((c) => orbitKey(c.home) === key).map((c) => c.home);
 }
 
-/** All 54 moves: 6 faces x outer/inner/wide x 1/2/3 turns. */
+/** 全部 54 种转动：6 个面 × outer/inner/wide × 1/2/3 圈。 */
 export function allMovesN(): readonly MoveN[] {
   const slices: SliceN[] = ['outer', 'inner', 'wide'];
   const turns = [1, 2, 3] as const;
@@ -51,7 +50,7 @@ function sameVec(a: Vec3, b: Vec3): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
-/** Maps each slot of `slots` to the slot its piece occupies after `move`. */
+/** 将 `slots` 中的每个槽位映射到执行 `move` 后其小块所处的槽位。 */
 export function movePermutationN(move: MoveN, slots: readonly Vec3[], n: number): Int32Array {
   const state = new CubeNState(n);
   state.applyMove(move);
@@ -68,7 +67,7 @@ export function movePermutationN(move: MoveN, slots: readonly Vec3[], n: number)
   return perm;
 }
 
-/** `pieceAt[slot] = home slot index` for pieces of the given orbit. */
+/** 对于指定轨道的小块，`pieceAt[slot]` 表示其归位槽索引。 */
 export function pieceAtOrbit(state: CubeNState, slots: readonly Vec3[]): Int32Array {
   const index = new Map(slots.map((p, i) => [p.join(','), i]));
   const out = new Int32Array(slots.length).fill(-1);
@@ -82,7 +81,7 @@ export function pieceAtOrbit(state: CubeNState, slots: readonly Vec3[]): Int32Ar
   return out;
 }
 
-/** Face index (in FACES order) of a center/sticker slot home. */
+/** 中心/贴纸槽归位位置所属的面索引（按 FACES 顺序）。 */
 export function faceIndexOfSlot(home: Vec3, n: number): number {
   const max = n - 1;
   for (let f = 0; f < FACES.length; f++) {
@@ -93,14 +92,14 @@ export function faceIndexOfSlot(home: Vec3, n: number): number {
 }
 
 export interface EdgeGroupN {
-  /** Wing slot indices belonging to this edge group. */
+  /** 属于这个棱组的翼棱槽索引。 */
   wingSlots: number[];
-  /** Midge slot index, or -1 when the cube has no midge (even N). */
+  /** 中棱（midge）槽索引；当魔方没有中棱（N 为偶数）时为 -1。 */
   midgeSlot: number;
   faces: [Face, Face];
 }
 
-/** Edge groups for a cube size: adjacent face pairs and their edge slots. */
+/** 给定阶数的棱组：相邻面构成了对，以及它们对应的棱槽。 */
 export function edgeGroupsN(
   n: number,
   wingSlots: readonly Vec3[],

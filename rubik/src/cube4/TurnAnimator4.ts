@@ -1,5 +1,5 @@
 /**
- * 4x4 turn animator — the generic N x N animator (`cubeN/TurnAnimatorN.ts`).
+ * 4x4 转动动画器——即通用的 N x N 动画器（`cubeN/TurnAnimatorN.ts`）。
  */
 import { TurnAnimatorN } from '../cubeN/TurnAnimatorN.ts';
 import type { CubeNView } from '../cubeN/CubeNView.ts';

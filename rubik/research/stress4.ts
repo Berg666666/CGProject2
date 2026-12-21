@@ -1,11 +1,11 @@
 /**
- * Deep-scramble stress test for the 4x4 reduction solver.
+ * 四阶降阶求解器的深度打乱压测。
  *
- *   npm run stress4                          # 30 scrambles of 200 moves
+ *   npm run stress4                          # 30 个 200 步打乱
  *   npm run stress4 -- 60 --length 500
  *   npm run stress4 -- 30 --seed 42
  *
- * Exit code is the result: 0 = every answer replayed to a solved cube.
+ * 退出码即结果：0 表示每个答案回放后都能还原魔方。
  */
 import { Cube4State, formatMoves4 } from '../src/cube4/Cube4State.ts';
 import { randomScramble4 } from '../src/app/scramble4.ts';
@@ -66,8 +66,8 @@ console.log(
   `| ${failures} | ${replayFailures} | ${meanMoves.toFixed(1)} | ${worstMoves} | ${meanMs.toFixed(0)} ms | ${worstMs.toFixed(0)} ms | ${ollCount} / ${pllCount} |`,
 );
 
-// Deterministic regression guard (fixed seed): the reduction solver averages
-// ~158 moves on this batch, so a broken stage would blow past these ceilings.
+// 确定性的回归防线（固定种子）：降阶求解器在这批样本上平均约 158 步，
+// 因此一旦某个阶段损坏，步数就会远远突破这些上限。
 const MAX_MEAN_MOVES = 220;
 const MAX_WORST_MOVES = 330;
 const overBound = meanMoves > MAX_MEAN_MOVES || worstMoves > MAX_WORST_MOVES;

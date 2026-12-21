@@ -1,23 +1,19 @@
 /**
- * 4x4 centre solver.
+ * 4x4 中心求解器。
  *
- * Centres only need to end up with the right colour on each face, not in a
- * particular permutation, so the solver picks the cheapest 3-cycle that
- * increases the number of correctly coloured slots anywhere on the cube
- * (a global greedy instead of a fixed slot order).
+ * 中心块只要求每个面最终是正确颜色，而不要求特定的排列，因此求解器会
+ * 选择代价最小的三循环，只要它能增加整个魔方上颜色正确的槽位数量
+ * （全局贪心，而非固定的槽位顺序）。
  *
- * Two families of macros are available:
- *   - single 3-cycles: conjugation of `2U R 2U' R' 2U' B 2U B'` (cycles three
- *     centre slots; also moves wings, which are solved later);
- *   - double 3-cycles: conjugation of `2U R2 2U' R2` (4 moves, cycles six
- *     centre slots as two disjoint 3-cycles, again with wings only as
- *     collateral). Each double is only considered when all six of its slots
- *     are currently wrong, so applying one can only increase the correct
- *     count.
+ * 有两类公式可用：
+ *   - 单三循环：共轭 `2U R 2U' R' 2U' B 2U B'`（循环三个中心槽；同时也会
+ *     移动翼棱，翼棱稍后再还原）；
+ *   - 双三循环：共轭 `2U R2 2U' R2`（4 步，以两个不相交三循环的方式循环
+ *     六个中心槽，同样只把翼棱作为附带影响）。只有当某个双三循环的六个
+ *     槽位当前全部错误时才会考虑它，这样应用它必然只能增加正确数量。
  *
- * Conjugating a base macro by a setup sequence S (found in an ordered-triple
- * BFS) moves the base cycles to any target slots; the setup and the macro are
- * simplified before their length is charged.
+ * 用 setup 序列 S（由有序三元组 BFS 求得）共轭基础公式，可把基础循环移动
+ * 到任意目标槽位；在计算步数之前，setup 和公式都会先化简。
  */
 import { Cube4State, parseMoves4, type Move4 } from '../cube4/Cube4State.ts';
 import type { Face } from '../cube/CubeState.ts';
@@ -31,10 +27,10 @@ import {
   type DoubleCycleTable,
 } from '../solverCommon/doubleCycleTable.ts';
 
-/** 2U R 2U' R' 2U' B 2U B' cycles three centre positions (slot 14→23→21→14). */
+/** `2U R 2U' R' 2U' B 2U B'` 循环三个中心位置（槽 14→23→21→14）。 */
 export const CENTER_BASE_MACRO: readonly Move4[] = parseMoves4("2U R 2U' R' 2U' B 2U B'");
 
-/** 4-move double 3-cycle on centres: two disjoint 3-cycles, wings as collateral. */
+/** 4 步中心双三循环：两个不相交的三循环，翼棱只受附带影响。 */
 export const CENTER_DOUBLE_MACRO: readonly Move4[] = parseMoves4("2U R2 2U' R2");
 
 const SLOT_COUNT = 24;
@@ -58,10 +54,9 @@ export type CenterDoubleTable = DoubleCycleTable<Move4>;
 let doubleTable: CenterDoubleTable | null = null;
 
 /**
- * Builds the lookup of every double 3-cycle reachable by a setup sequence of
- * at most three moves (the pair orbit explodes at depth four). The setup path
- * is reconstructed from the BFS parents, then the conjugated macro is
- * simplified so its length reflects what the solver actually emits.
+ * 构建所有可由至多三步 setup 序列到达的双三循环查找表（到深度四时，
+ * 配对轨道会急剧膨胀）。setup 路径由 BFS 的父节点回溯重构，然后对共轭后的
+ * 公式做化简，使其长度反映求解器实际输出的步数。
  */
 export function centerDoubleTable(): CenterDoubleTable {
   if (doubleTable) return doubleTable;
@@ -92,7 +87,7 @@ export function centerDoubleTable(): CenterDoubleTable {
 
 export interface CenterSolution {
   moves: Move4[];
-  /** Number of macros applied (single or double 3-cycles). */
+  /** 应用的公式数量（单三循环或双三循环）。 */
   cycles: number;
 }
 
@@ -115,7 +110,7 @@ export function solveCenters4(input: Cube4State): CenterSolution {
     }
     if (wrong === 0) break;
 
-    // Best double 3-cycle whose six slots are all wrong right now.
+    // 六个槽位当前全部错误的最佳双三循环。
     let bestDouble = -1;
     let bestDoubleScore = -Infinity;
     let bestDoubleCost = 0;
@@ -154,7 +149,7 @@ export function solveCenters4(input: Cube4State): CenterSolution {
       }
     }
 
-    // Best single 3-cycle (movement a→b→c→a) by net change in correct slots.
+    // 按正确槽位净增量选出的最佳单三循环（移动方向 a→b→c→a）。
     let bestA = -1;
     let bestB = -1;
     let bestC = -1;

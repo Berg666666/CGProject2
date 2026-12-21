@@ -1,10 +1,9 @@
 /**
- * Presentation query parameters that survive switching cube size.
+ * 在切换魔方尺寸时保留的展示查询参数。
  *
- * Lighting, shadow backend and post-processing toggles are mode-independent
- * A/B settings, so a link such as `?size=4&post=off&shadow=pcf` keeps them
- * when the user clicks "五阶 5×5" in the header. Parameters already present on
- * the target link are left untouched.
+ * 光照、阴影后端和后处理开关是与模式无关的 A/B 设置，
+ * 因此诸如 `?size=4&post=off&shadow=pcf` 的链接会在用户点击页眉中的
+ * “五阶 5×5”时保留这些设置。目标链接上已有的参数保持不变。
  */
 export const PRESENTATION_PARAMS = ['light', 'post', 'shadow', 'nopcss'] as const;
 

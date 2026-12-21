@@ -1,6 +1,6 @@
 /**
- * Entry selection: `?size=4` boots the 4x4 mode, `?size=5` boots the 5x5
- * mode, and everything else boots the 3x3 mode. All modes share the UI shell.
+ * 入口选择：`?size=4` 启动 4x4 模式，`?size=5` 启动 5x5 模式，
+ * 其他情况均启动 3x3 模式。所有模式共用同一套 UI 外壳。
  */
 import { carryPresentationParams } from './app/urlParams.ts';
 
@@ -25,17 +25,16 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a'
     link.setAttribute('aria-current', 'page');
   }
 
-  // Fade the current page out before the reload. Without it the browser snaps
-  // from one mode's shell to the next; the old HTML (3x3 controls / brand)
-  // would also paint for a frame before the new entry script corrects it.
+  // 在重新加载前先将当前页淡出。否则浏览器会直接从一种模式的外壳跳到另一种；
+  // 而且在新入口脚本修正之前，旧的 HTML（3x3 控件 / 品牌标识）还会先绘制一帧。
   link.addEventListener('click', (event) => {
     if (event.defaultPrevented) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (event.button !== 0 && event.type === 'click') return;
 
     const target = new URL(link.href, location.href);
-    // Carry presentation settings (lighting preset, post-processing toggles,
-    // shadow backend) across modes so an A/B link survives a size switch.
+    // 将展示相关设置（光照预设、后处理开关、阴影后端）带到目标模式，
+    // 这样 A/B 对比链接在切换尺寸后仍能保留这些参数。
     carryPresentationParams(location.search, target);
 
     if (link.dataset.mode === size) {
@@ -54,7 +53,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('.mode-switch a'
   });
 }
 
-// Returning through the back/forward cache must not restore a faded-out page.
+// 通过前进/后退缓存返回页面时，不能恢复成已经淡出的状态。
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) root.classList.remove('is-leaving');
 });
