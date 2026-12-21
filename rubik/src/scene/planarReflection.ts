@@ -1,13 +1,13 @@
 /**
  * 虚拟桌面的平面反射。
  *
- * 在桌面平面（y = DESKTOP_Y）两侧镜像出第二台相机，并从这台相机将场景渲染到
- * 半分辨率的 HDR 目标中。桌面材质随后用其世界坐标的屏幕空间投影对该目标采样，
- * 使魔方（以及房间）看起来倒映在哑光桌面板上。该渲染通道遵循 three.js 自带的
- * `Reflector`：理想平面被用作斜近裁剪面，避免桌面下方的几何体渗入反射。
+ * 在桌面平面（y = DESKTOP_Y）两侧镜像出第二台相机，并从这台相机将场景渲染到半分辨率的 HDR 目标中。
+ * 桌面材质随后用其世界坐标的屏幕空间投影对该目标采样，使魔方（以及房间）看起来倒映在哑光桌面板上。
+ * 该渲染通道遵循 three.js 自带的 `Reflector`：
+ * 理想平面被用作斜近裁剪面，避免桌面下方的几何体渗入反射。
  *
- * 反射是一个*细微*的附加效果（按 Fresnel 加权），而不是一面镜子：桌面必须
- * 保留足够的漫反射响应，才能让接触阴影依然清晰可辨。在主场景通道之外，
+ * 反射是一个*细微*的附加效果（按 Fresnel 加权），而不是一面镜子：
+ * 桌面必须保留足够的漫反射响应，才能让接触阴影依然清晰可辨。在主场景通道之外，
  * strength 为 0，因此直接像素检查和常规的直绘 canvas 路径不受影响。
  */
 import * as THREE from 'three';
@@ -171,8 +171,8 @@ export class PlanarReflection {
     mirror.projectionMatrix.elements[8] *= -1;
     mirror.projectionMatrix.elements[12] *= -1;
 
-    // 根据未修改的投影矩阵构建纹理矩阵：平面上的点在镜像视图中
-    // 会映射到相同的 NDC 坐标。
+    // 根据未修改的投影矩阵构建纹理矩阵：
+    // 平面上的点在镜像视图中会映射到相同的 NDC 坐标。
     this.textureMatrix.set(
       0.5, 0.0, 0.0, 0.5,
       0.0, 0.5, 0.0, 0.5,
@@ -182,8 +182,8 @@ export class PlanarReflection {
     this.textureMatrix.multiply(mirror.projectionMatrix);
     this.textureMatrix.multiply(mirror.matrixWorldInverse);
 
-    // 在桌面处设置斜近裁剪面（Lengyel），使桌面下方的物体
-    // 不会渗入反射。
+    // 在桌面处设置斜近裁剪面（Lengyel），
+    // 使桌面下方的物体不会渗入反射。
     this.plane.setFromNormalAndCoplanarPoint(this.normal, this.planePoint);
     this.plane.applyMatrix4(mirror.matrixWorldInverse);
     this.clipPlane.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant);

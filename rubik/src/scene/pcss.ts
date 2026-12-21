@@ -1,42 +1,31 @@
 /**
- * PCSS（percentage-closer soft shadows，百分比渐近软阴影）：半影随遮挡物与
- * 接收面之间距离的增大而变宽，因此立方体贴近桌面处阴影锐利，悬浮于桌面上方
- * 时阴影柔和。
+ * PCSS（percentage-closer soft shadows，百分比渐近软阴影）：
+ * 半影随遮挡物与接收面之间距离的增大而变宽，因此立方体贴近桌面处阴影锐利，
+ * 悬浮于桌面上方时阴影柔和。
  *
- * three.js 会把主光源的阴影贴图渲染到一张深度纹理中，而 shader 只能对其
- * 进行*比较*（`sampler2DShadow`）：片元询问“该点是否比存储的深度更靠近
- * 光源？”，得到的只是 0 或 1，永远拿不到存储的深度本身。PCSS 需要遮挡物的
- * 深度，因此这里在不改动 three 阴影 pass 的前提下改造经典算法：
- *
- *   1. 遮挡物搜索（Blocker search）—— 对阴影贴图的一个圆盘区域采样；若某个
- *      采样点在接收面深度下被遮挡，则通过对比较参考值做二分查找来恢复存储
- *      深度（在 [0, receiver] 上迭代 6 步：对当前场景的 near/far 范围而言，
- *      在立方体和桌面深度处约为 0.13–0.17 世界单位的分辨率）。
- *   2. 半影估计（Penumbra estimate）—— 利用建模光源圆盘（半径 R）、距离
- *      d_b 处的遮挡物与距离 d_r 处的接收面之间的相似三角形：
- *      半影半径 = R * (d_r - d_b) / d_b。对于正交阴影相机，深度缓冲与距离
- *      呈线性关系，因此可直接换算。
- *   3. 可变半径 PCF —— 在半影半径范围内取 Vogel 圆盘采样（每个像素用交错
- *      梯度噪声旋转采样图案）。
+ * three.js 会把主光源的阴影贴图渲染到一张深度纹理中，而 shader 只能对其进行*比较*（`sampler2DShadow`）：
+ * 片元询问“该点是否比存储的深度更靠近光源？”，得到的只是 0 或 1，永远拿不到存储的深度本身。
+ * PCSS 需要遮挡物的深度，因此这里在不改动 three 阴影 pass 的前提下改造经典算法：
+ *   1. 遮挡物搜索（Blocker search）—— 对阴影贴图的一个圆盘区域采样；若某个采样点在接收面深度下被遮挡，
+ *      则通过对比较参考值做二分查找来恢复存储深度（在 [0, receiver] 上迭代 6 步：
+ *      对当前场景的 near/far 范围而言，在立方体和桌面深度处约为 0.13–0.17 世界单位的分辨率）。
+ *   2. 半影估计（Penumbra estimate）—— 利用建模光源圆盘（半径 R）、距离 d_b 处的遮挡物与距离 d_r 处的接收面之间的相似三角形：
+ *      半影半径 = R * (d_r - d_b) / d_b。对于正交阴影相机，深度缓冲与距离呈线性关系，因此可直接换算。
+ *   3. 可变半径 PCF —— 在半影半径范围内取 Vogel 圆盘采样（每个像素用交错梯度噪声旋转采样图案）。
  *
  * 补丁是对 three 的 `shadowmap_pars_fragment` shader chunk 做字符串替换，
  * 在任何材质编译之前执行一次。共有两种变体：
- *
- *   - 原始深度（默认，`BasicShadowMap`）：three 以不带比较函数的普通
- *     `sampler2D` 绑定阴影贴图的深度纹理，因此注入的 `getShadow` 可直接读取
- *     存储深度，遮挡物搜索每个采样只需一次纹理取样，而不必做 6 步二分查找。
+ *   - 原始深度（默认，`BasicShadowMap`）：three 以不带比较函数的普通`sampler2D` 绑定阴影贴图的深度纹理，
+ *     因此注入的 `getShadow` 可直接读取存储深度，遮挡物搜索每个采样只需一次纹理取样，而不必做 6 步二分查找。
  *     打过补丁的 Basic 分支保留其 `sampler2D` 签名。
- *   - 比较模式（旧版，`PCFShadowMap`，`?shadow=pcf`）：PCF 分支接收的是
- *     `sampler2DShadow`；存储深度通过上面第 1 步所述的二分查找恢复。保留为
- *     A/B 对照的备用路径。
+ *   - 比较模式（旧版，`PCFShadowMap`，`?shadow=pcf`）：PCF 分支接收的是`sampler2DShadow`；
+ *     存储深度通过上面第 1 步所述的二分查找恢复。保留为 A/B 对照的备用路径。
+ *     
+ * 它保留了 three 的 `getShadow` 签名、视锥测试和 bias 处理，因此阴影遮罩、“无阴影”调试模式以及桌面阴影检查都能照常工作。
  *
- * 它保留了 three 的 `getShadow` 签名、视锥测试和 bias 处理，因此阴影遮罩、
- * “无阴影”调试模式以及桌面阴影检查都能照常工作。
- *
- * 两种深度约定均受支持。标准深度随离光源距离增大而增大；反向深度
- * （`USE_REVERSED_DEPTH_BUFFER`，即启用 EXT_clip_control 的 three.js）
- * 将近平面存为 1、远平面存为 0。补丁会在该宏定义下切换遮挡测试 / 二分查找
- * 的方向以及深度到距离的换算，因此无论哪种约定，半影估计都是正确的。
+ * 两种深度约定均受支持。标准深度随离光源距离增大而增大；
+ * 反向深度（`USE_REVERSED_DEPTH_BUFFER`，即启用 EXT_clip_control 的 three.js）将近平面存为 1、远平面存为 0。
+ * 补丁会在该宏定义下切换遮挡测试 / 二分查找的方向以及深度到距离的换算，因此无论哪种约定，半影估计都是正确的。
  */
 import * as THREE from 'three';
 
@@ -60,10 +49,9 @@ export const DEFAULT_PCSS: PcssConfig = {
   frustumWidth: 18,
   near: 1,
   far: 44,
-  // 立方体是较厚的遮挡物：阴影贴图记录的是它的顶面（距光源约 8.4-9.3 世界
-  // 单位），而桌面位于约 12 处，因此按 R * (dR - dB) / dB 计算，半影半径在
-  // R = 0.8 时约为 0.25-0.36 世界单位，即 28-41 个阴影 texel。这既柔和得
-  // 足以被感知为面光源，又能在立方体下方保持扎实的本影。
+  // 立方体是较厚的遮挡物：阴影贴图记录的是它的顶面（距光源约 8.4-9.3 世界单位），
+  // 而桌面位于约 12 处，因此按 R * (dR - dB) / dB 计算，半影半径在 R = 0.8 时约为 0.25-0.36 世界单位，
+  // 即 28-41 个阴影 texel。这既柔和得足以被感知为面光源，又能在立方体下方保持扎实的本影。
   lightRadius: 0.8,
   // 0.4 世界单位足以覆盖本场景中仍能遮挡到桌面的最远遮挡物的横向偏移；
   // 同时也作为下方 PCF 半径的上限。
@@ -71,8 +59,7 @@ export const DEFAULT_PCSS: PcssConfig = {
 };
 
 const SEARCH_SAMPLES = 8;
-// 6 步可在调优后的 60 fps 预算内完成；上方注释记录了由此得到的深度分辨率
-// （本场景中约 0.13–0.17 世界单位）。
+// 6 步可在调优后的 60 fps 预算内完成；上方注释记录了由此得到的深度分辨率（本场景中约 0.13–0.17 世界单位）。
 const DEPTH_STEPS = 6;
 const FILTER_SAMPLES = 12;
 
@@ -202,11 +189,10 @@ export function pcssShadowFunction(config: PcssConfig): string {
 }
 
 /**
- * PCSS `getShadow` 的原始深度变体，用于 three 的 `#else`（BasicShadowMap）
- * 分支。在该模式下，three 绑定深度纹理时不带比较函数，因此它以普通
- * `sampler2D` 声明，存储深度可直接从贴图中读取。辅助函数在此处自行声明，
- * 因为 three 只在 `SHADOWMAP_TYPE_PCF` 下定义 `interleavedGradientNoise` /
- * `vogelDiskSample`。
+ * PCSS `getShadow` 的原始深度变体，用于 three 的 `#else`（BasicShadowMap）分支。
+ * 在该模式下，three 绑定深度纹理时不带比较函数，因此它以普通 `sampler2D` 声明，
+ * 存储深度可直接从贴图中读取。辅助函数在此处自行声明，
+ * 因为 three 只在 `SHADOWMAP_TYPE_PCF` 下定义 `interleavedGradientNoise` / `vogelDiskSample`。
  */
 export function rawPcssShadowFunction(config: PcssConfig): string {
   const worldPerTexel = config.frustumWidth / config.mapSize;
@@ -349,9 +335,8 @@ export function patchShadowChunk(source: string, config: PcssConfig): string | n
 }
 
 /**
- * 用原始深度版 PCSS 实现替换 BasicShadowMap 的 `getShadow`（即
- * `shadowmap_pars_fragment` 最后的 `#else` 分支，其阴影贴图为原始
- * `sampler2D`）。若无法定位函数签名或其右花括号则返回 null。
+ * 用原始深度版 PCSS 实现替换 BasicShadowMap 的 `getShadow`（即 `shadowmap_pars_fragment` 最后的 `#else` 分支，其阴影贴图为原始 `sampler2D`）。
+ * 若无法定位函数签名或其右花括号则返回 null。
  */
 export function patchShadowChunkBasic(source: string, config: PcssConfig): string | null {
   // 该 chunk 有两个 sampler2D 的 getShadow 定义（VSM 和 Basic）；Basic 分支是
@@ -368,12 +353,10 @@ export function patchShadowChunkBasic(source: string, config: PcssConfig): strin
 }
 
 /**
- * 将基于比较的 PCSS 补丁安装到 three 的阴影 chunk 中（旧版路径，
- * `?shadow=pcf`）。
+ * 将基于比较的 PCSS 补丁安装到 three 的阴影 chunk 中（旧版路径，`?shadow=pcf`）。
  *
- * 必须在第一个材质编译之前运行（材质在首次渲染时才延迟编译）。可安全重复
- * 调用：补丁只替换 three 的原始函数，因此对已打过补丁的源码再次调用不会产生
- * 任何效果。
+ * 必须在第一个材质编译之前运行（材质在首次渲染时才延迟编译）。可安全重复调用：
+ * 补丁只替换 three 的原始函数，因此对已打过补丁的源码再次调用不会产生任何效果。
  */
 export function installPcss(config: PcssConfig = DEFAULT_PCSS): boolean {
   const chunks = THREE.ShaderChunk as unknown as Record<string, string>;
@@ -391,8 +374,7 @@ export function installPcss(config: PcssConfig = DEFAULT_PCSS): boolean {
 }
 
 /**
- * 安装原始深度版 PCSS 补丁（默认路径，配合 `BasicShadowMap` 使用）。可安全
- * 重复调用。
+ * 安装原始深度版 PCSS 补丁（默认路径，配合 `BasicShadowMap` 使用）。可安全重复调用。
  */
 export function installPcssRawDepth(config: PcssConfig = DEFAULT_PCSS): boolean {
   const chunks = THREE.ShaderChunk as unknown as Record<string, string>;

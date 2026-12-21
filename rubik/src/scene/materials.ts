@@ -1,8 +1,8 @@
 /**
  * 3x3 和 4x4 小块共用的 PBR 材质。
  *
- * 将颜色、塑料本体和贴纸参数集中放在一处，可以让两种尺寸的魔方保持外观
- * 一致，并且对光照模型的修正只需做一次。
+ * 将颜色、塑料本体和贴纸参数集中放在一处，
+ * 可以让两种尺寸的魔方保持外观一致，并且对光照模型的修正只需做一次。
  */
 import * as THREE from 'three';
 import { FACE_NORMAL, type Face } from '../cube/CubeState.ts';
@@ -22,8 +22,8 @@ export const STICKER_COLORS: Record<Face, number> = {
 /**
  * 黑色塑料本体，并装入了烘焙 AO 的着色器钩子。
  *
- * 烘焙场描述的是组装好的魔方；`bakeAoAmount` 让视图可以在魔方拆解时逐渐
- * 淡出遮蔽，因为小块一旦分离，烘焙时所依赖的接缝就不复存在了。
+ * 烘焙场描述的是组装好的魔方；`bakeAoAmount` 让视图可以在魔方拆解时逐渐淡出遮蔽，
+ * 因为小块一旦分离，烘焙时所依赖的接缝就不复存在了。
  */
 export function createBodyMaterial(cacheKey: string): THREE.MeshPhysicalMaterial {
   const bakeAoAmount = { value: 1 };

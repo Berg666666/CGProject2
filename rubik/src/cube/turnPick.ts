@@ -4,8 +4,7 @@
  * 纯几何逻辑，不依赖 DOM 和 three.js，因此可在 Node 中测试。
  *
  * 拖动贴纸始终转动该贴纸所属的层，因此旋转轴就是贴纸的外法线 `n`；
- * 拖动只决定转动方向。使用 `n`（而不是 `n x drag`）也能避免一次拖动
- * 在用户并未抓取的情况下悄悄选中其他层。
+ * 拖动只决定转动方向。使用 `n`（而不是 `n x drag`）也能避免一次拖动在用户并未抓取的情况下悄悄选中其他层。
  */
 import {
   FACE_AXIS,
@@ -32,14 +31,15 @@ export interface DragTurn {
   alignment: number;
 }
 
+/** 叉积 */
 function cross(a: Vec3, b: Vec3): Vec3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
-
+/** 点积 */
 function dot(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
-
+/** 归一化 */
 function normalize(v: Vec3): Vec3 | null {
   const length = Math.hypot(v[0], v[1], v[2]);
   if (length < 1e-9) return null;

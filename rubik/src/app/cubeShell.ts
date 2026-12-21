@@ -1,10 +1,10 @@
 /**
  * 所有魔方尺寸（3x3、4x4、5x5）共用的应用外壳。
  *
- * 场景、面板、回放状态机（plan / cursor / pause / seek / speed）、URL hash
- * 分享、面片导入对话框、对比模式相机处理、键盘绑定和渲染循环在各种尺寸下
- * 都相同。只有魔方模型、求解器和尺寸专属 UI 文案不同，因此它们通过
- * `CubeAppConfig` 注入，其余一切由本模块负责。
+ * 场景、面板、回放状态机（plan / cursor / pause / seek / speed）、URL hash 分享、
+ * 面片导入对话框、对比模式相机处理、键盘绑定和渲染循环在各种尺寸下都相同。
+ * 只有魔方模型、求解器和尺寸专属 UI 文案不同，因此它们通过`CubeAppConfig` 注入，
+ * 其余一切由本模块负责。
  */
 import * as THREE from 'three';
 import type { Face } from '../cube/CubeState.ts';
@@ -336,8 +336,7 @@ export function createCubeApp<
 
   function applySpeed(): void {
     animator.speed = playing ? solutionSpeed() : baseSpeed;
-    // 对比模式拥有自己的动画器，因此滑块也必须作用于它们——
-    // 否则在对比过程中移动滑块不会有任何效果。
+    // 对比模式拥有自己的动画器，因此滑块也必须作用于它们——否则在对比过程中移动滑块不会有任何效果。
     comparison.setSpeed(solutionSpeed());
   }
 
@@ -385,9 +384,8 @@ export function createCubeApp<
   }
 
   /**
-   * 空格：仅播放 / 暂停。打乱移至 `R`，使最常用的按键是一次明确的主动按键，
-   * 而不是“暂时没有可播放内容”的副产品。对比模式运行期间由其自行管理播放，
-   * 因此那里不响应空格，Esc 是唯一退出方式。
+   * 空格：仅播放 / 暂停。打乱移至 `R`，使最常用的按键是一次明确的主动按键，而不是“暂时没有可播放内容”的副产品。
+   * 对比模式运行期间由其自行管理播放，因此那里不响应空格，Esc 是唯一退出方式。
    */
   function togglePlay(): void {
     if (solving || comparison.active) return;
@@ -408,8 +406,7 @@ export function createCubeApp<
       return;
     }
 
-    // Worker 求解是唯一没有可见“暂停”的状态：取消它，让魔方重新可用，
-    // 而不是一直锁定到搜索结束。
+    // Worker 求解是唯一没有可见“暂停”的状态：取消它，让魔方重新可用，而不是一直锁定到搜索结束。
     if (solving) {
       cancelPendingSolve?.();
       return;
@@ -445,8 +442,7 @@ export function createCubeApp<
   }
 
   function toggleHelp(): void {
-    // 对比模式用 CSS 隐藏该卡片，所以此时切换看起来会像死键，
-    // 而且对比结束后卡片还会保持隐藏。
+    // 对比模式用 CSS 隐藏该卡片，所以此时切换看起来会像死键，而且对比结束后卡片还会保持隐藏。
     if (comparison.active) return;
 
     const visible = panel.toggleHelp();
@@ -458,8 +454,8 @@ export function createCubeApp<
     if (plan) {
       plan.cursor++;
       publishPlan();
-      // 正在播放的解法若每步都调用 replaceState 会过于频繁；播放时节流，
-      // 并在暂停或结束时立即发布精确状态（跳转和手动转动已经同步发布）。
+      // 正在播放的解法若每步都调用 replaceState 会过于频繁；
+      // 播放时节流，并在暂停或结束时立即发布精确状态（跳转和手动转动已经同步发布）。
       if (wasPlaying) scheduleHash();
       else publishHash();
       return;
@@ -491,8 +487,7 @@ export function createCubeApp<
 
     const solved = state.isSolved();
     if (solved) {
-      // 把步数保留在屏幕上：否则解法摘要会在回放结束的瞬间丢失，
-      // 而这恰恰是它最有用的时刻。
+      // 把步数保留在屏幕上：否则解法摘要会在回放结束的瞬间丢失，而这恰恰是它最有用的时刻。
       panel.setStatus(plan ? `已还原 · ${plan.moves.length} 步` : '已还原', 'solved');
       return;
     }
@@ -630,8 +625,8 @@ export function createCubeApp<
   }
 
   /**
-   * 将魔方镜像到 URL hash（`#state=<facelets>`），还原时清空它，使普通访问
-   * 保持干净地址。`replaceState` 从不新增历史记录，因此播放不会灌满后退按钮。
+   * 将魔方镜像到 URL hash（`#state=<facelets>`），还原时清空它，使普通访问保持干净地址。
+   * `replaceState` 从不新增历史记录，因此播放不会灌满后退按钮。
    */
   function publishHash(): void {
     if (hashTimer !== null) {
@@ -642,8 +637,9 @@ export function createCubeApp<
     const facelets = state.toFacelets();
     const base = `${location.pathname}${location.search}`;
     const target = facelets === config.solvedFacelets ? base : `${base}#state=${facelets}`;
-    // 与地址栏而非缓存副本比较：启动时被拒绝（或被手动编辑）的非法 hash
-    // 仍必须在下次发布时被清除，即使魔方本身没有变化。
+    // 与地址栏而非缓存副本比较：
+    // 启动时被拒绝（或被手动编辑）的非法 hash 仍必须在下次发布时被清除，
+    // 即使魔方本身没有变化。
     if (`${base}${location.hash}` === target) return;
     window.history.replaceState(null, '', target);
   }
@@ -665,8 +661,8 @@ export function createCubeApp<
 
   /**
    * 用经过校验的状态替换魔方，并放弃所有回放或爆炸状态。
-   * 粘贴框、URL hash 及其 `hashchange` 处理器共用此逻辑，因此三者会以
-   * 相同方式重置时间线和历史。
+   * 粘贴框、URL hash 及其 `hashchange` 处理器共用此逻辑，
+   * 因此三者会以相同方式重置时间线和历史。
    */
   function loadState(next: S, label: string): void {
     collapseExplode();
@@ -709,9 +705,8 @@ export function createCubeApp<
     }
   }
 
-  // 对话框就是普通表单：在 textarea 中按 Enter 会插入换行（全局快捷键处理器
-  // 会忽略文本输入框），而导入会在关闭前校验，因此非法字符串会让用户留在
-  // 对话框中并看到原因。
+  // 对话框就是普通表单：在 textarea 中按 Enter 会插入换行（全局快捷键处理器会忽略文本输入框），
+  // 而导入会在关闭前校验，因此非法字符串会让用户留在对话框中并看到原因。
   stateForm.addEventListener('submit', (event) => {
     event.preventDefault();
     submitImport();
@@ -768,8 +763,8 @@ export function createCubeApp<
     url.hash = facelets === config.solvedFacelets ? '' : `state=${facelets}`;
 
     // 剪贴板写入是异步的，可能在用户继续操作（打乱、重置、开始求解）后才完成。
-    // 此时报告结果会用过期的“已复制”消息覆盖更新的状态，因此仅当写入期间
-    // 状态和魔方都未变化时才写入结果。
+    // 此时报告结果会用过期的“已复制”消息覆盖更新的状态，
+    // 因此仅当写入期间状态和魔方都未变化时才写入结果。
     const version = panel.statusVersion();
     void copyText(url.href).then((ok) => {
       if (panel.statusVersion() !== version || state.toFacelets() !== facelets) return;
@@ -783,8 +778,7 @@ export function createCubeApp<
   function widenForCompare(): void {
     const offset = camera.position.clone().sub(controls.target);
     const distance = offset.length();
-    // 绝不拉远超过轨道限制：否则进入时被钳制会在退出后留下
-    // 与用户开始时不同的距离。
+    // 绝不拉远超过轨道限制：否则进入时被钳制会在退出后留下与用户开始时不同的距离。
     const target = Math.min(distance * COMPARE_ZOOM_OUT, controls.maxDistance);
     compareZoom = distance > 0 ? target / distance : 1;
     camera.position.copy(controls.target).addScaledVector(offset, compareZoom);
@@ -958,8 +952,7 @@ export function createCubeApp<
       return;
     }
 
-    // 即使第一次转动已经播放完毕，合并仍可能作用于历史记录项
-    // （见 `onTurnApplied`）。
+    // 即使第一次转动已经播放完毕，合并仍可能作用于历史记录项（见 `onTurnApplied`）。
     mergingTap = merge;
     panel.setStatus('转动中…', 'busy');
     animator.enqueueMove(move);
@@ -1095,8 +1088,8 @@ export function createCubeApp<
       // 对比魔方是独立的视图；它们移动时刷新阴影贴图，
       // 使阴影跟随转动。
       renderer.shadowMap.needsUpdate = true;
-      // 每个半屏渲染时只显示各自的魔方，因此整帧 AO 预通道和桌面反射
-      // 不适用于这里；bloom + FXAA 仍然适用。
+      // 每个半屏渲染时只显示各自的魔方，因此整帧 AO 预通道和桌面反射不适用于这里；
+      // bloom + FXAA 仍然适用。
       postfx.render(
         camera,
         (r, cam, width, height) => comparison.render(r, cam, width, height),
@@ -1120,8 +1113,8 @@ export function createCubeApp<
       animator.update(delta);
       cameraTween.update(camera, delta);
 
-      // 悬停提示只在手势能够对其生效时才真实；回放、求解或对比会让边缘提示
-      // 承诺下一次按键不会执行的转动。
+      // 悬停提示只在手势能够对其生效时才真实；
+      // 回放、求解或对比会让边缘提示承诺下一次按键不会执行的转动。
       if (solving || animator.isBusy) view.clearHighlight();
       view.update(delta);
 
@@ -1150,8 +1143,7 @@ export function createCubeApp<
     renderer.info.reset();
     quality.sample(rawDelta);
 
-    // 仅在真正渲染完一帧后显示，确保淡入不会露出空画布
-    // 或尚未填充完的 HUD。
+    // 仅在真正渲染完一帧后显示，确保淡入不会露出空画布或尚未填充完的 HUD。
     if (!revealed) {
       revealed = true;
       document.documentElement.classList.add('is-ready');
@@ -1161,8 +1153,8 @@ export function createCubeApp<
   renderer.setAnimationLoop(renderFrame);
 
   // GPU 上下文丢失（驱动重置、标签页被回收）会停止动画循环；
-  // 没有这些处理器，页面会一直冻结在黑画布上。three.js 会在恢复时
-  // 重新初始化 GL 状态，下一帧的阴影刷新会使场景恢复。
+  // 没有这些处理器，页面会一直冻结在黑画布上。
+  // three.js 会在恢复时重新初始化 GL 状态，下一帧的阴影刷新会使场景恢复。
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     renderer.setAnimationLoop(null);

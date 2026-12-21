@@ -1,24 +1,21 @@
 /**
  * 后处理链：屏幕空间环境光遮蔽（SSAO）+ 泛光（bloom）+ FXAA。
  *
- * 场景先渲染一次到半浮点 HDR 目标（线性空间，不做色调映射）；后续所有 pass
- * 都在该线性 HDR 空间中工作，最终合成时应用 ACES 色调映射和 sRGB 传输函数，
+ * 场景先渲染一次到半浮点 HDR 目标（线性空间，不做色调映射）；
+ * 后续所有 pass 都在该线性 HDR 空间中工作，最终合成时应用 ACES 色调映射和 sRGB 传输函数，
  * 与关闭后处理时 three.js 自身的输出路径保持一致。
  *
  * 普通帧的 pass 顺序：
  *
  *   1. 平面反射（仅桌面，可选；半分辨率 HDR 目标）
- *   2. AO 预渲染（半分辨率视图空间法线 + 深度，通过 normal 材质覆盖测量）
- *      → 半分辨率 AO → 深度感知模糊
- *   3. 主场景渲染到 HDR 目标；材质在间接光项中采样 AO 纹理
- *      （`screenAo.ts`），桌面采样其反射（`planarReflection.ts`）
+ *   2. AO 预渲染（半分辨率视图空间法线 + 深度，通过 normal 材质覆盖测量）→ 半分辨率 AO → 深度感知模糊
+ *   3. 主场景渲染到 HDR 目标；材质在间接光项中采样 AO 纹理（`screenAo.ts`），桌面采样其反射（`planarReflection.ts`）
  *   4. 泛光：1/4 分辨率亮部提取 → 可分离模糊 → 两级 mip
  *   5. 合成：场景 × 曝光 + 泛光 → ACES → sRGB
  *   6. FXAA（在 LDR 结果上做边缘导向抗锯齿）
  *
- * `?post=off` 关闭整条后处理链并恢复直接渲染到画布的路径；`?post=ao,bloom`
- * 选择子集用于 A/B 截图。在 `?check` 下，像素级检查可通过此类将单帧渲染到
- * 一个小目标（强制尺寸），并逐一对比各特效开启与关闭的效果。
+ * `?post=off` 关闭整条后处理链并恢复直接渲染到画布的路径；`?post=ao,bloom` 选择子集用于 A/B 截图。
+ * 在 `?check` 下，像素级检查可通过此类将单帧渲染到一个小目标（强制尺寸），并逐一对比各特效开启与关闭的效果。
  */
 import * as THREE from 'three';
 import { PlanarReflection, reflectionUniforms } from './planarReflection.ts';
@@ -539,8 +536,8 @@ export class PostFx {
   }
 
   /**
-   * 画质减负：在降低渲染器像素比之前，先去掉最昂贵的特效。当已无可关闭项时
-   * 返回 false。
+   * 画质减负：在降低渲染器像素比之前，先去掉最昂贵的特效。
+   * 当已无可关闭项时 返回 false。
    */
   relieve(): boolean {
     if (!this.settings.enabled) return false;
@@ -600,8 +597,8 @@ export class PostFx {
     const bloomStrength = overrides.bloomStrength ?? this.settings.bloomStrength;
     const reflectionStrength = overrides.reflectionStrength ?? this.settings.reflectionStrength;
 
-    // 只有 `?post=off` 或分解模式才会绕过整条链。即使所有可选特效都关闭，帧仍会
-    // 经过合成（ACES + sRGB），这正是 A/B 像素检查所需的正确基线。
+    // 只有 `?post=off` 或分解模式才会绕过整条链。即使所有可选特效都关闭，
+    // 帧仍会经过合成（ACES + sRGB），这正是 A/B 像素检查所需的正确基线。
     const active = this.settings.enabled && !this.bypass;
     const output = options.outputTarget ?? null;
 
@@ -638,8 +635,8 @@ export class PostFx {
     screenAoUniforms.strength.value = aoActive ? aoStrength : 0;
     reflectionUniforms.strength.value = reflectionActive ? reflectionStrength : 0;
 
-    // 纯 2D 背景纹理从场景 pass 中移出：场景目标改为清除为全透明黑，使合成阶段
-    // 能让背景不进入 ACES，并通过覆盖率将其与半透明表面区分开（见合成 shader）。
+    // 纯 2D 背景纹理从场景 pass 中移出：场景目标改为清除为全透明黑，
+    // 使合成阶段能让背景不进入 ACES，并通过覆盖率将其与半透明表面区分开（见合成 shader）。
     const savedBackground = this.scene.background;
     const savedClearAlpha = renderer.getClearAlpha();
     const backdrop =
@@ -752,8 +749,8 @@ export class PostFx {
     this.aoBlurUniforms.tAo.value = this.aoTarget.texture;
     this.aoBlurUniforms.tDepth.value = depth;
     this.aoBlurUniforms.uTexelSize.value.set(1 / aoWidth, 1 / aoHeight);
-    // 即使下一次渲染绕过了 AO，也要把共享的材质 uniform 指向新建的目标；否则
-    // 它会一直持有已销毁的纹理。
+    // 即使下一次渲染绕过了 AO，也要把共享的材质 uniform 指向新建的目标；
+    // 否则它会一直持有已销毁的纹理。
     screenAoUniforms.map.value = this.aoBlurTarget.texture;
   }
 

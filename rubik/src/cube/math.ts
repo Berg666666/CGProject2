@@ -1,8 +1,8 @@
 /**
  * 魔方状态的整数精确三维数学。
  *
- * 小块位置位于网格 {-1, 0, 1}^3 上，朝向为 3x3 正交矩阵，元素始终是
- * -1、0 或 1。两者都保持整数意味着转动永远不会累积浮点漂移。
+ * 小块位置位于网格 {-1, 0, 1}^3 上，朝向为 3x3 正交矩阵，
+ * 元素始终是 -1 或 0 或 1。两者都保持整数意味着转动永远不会累积浮点漂移。
  */
 
 export type Vec3 = readonly [number, number, number];
@@ -41,6 +41,7 @@ export function matVec(m: Mat3, v: Vec3): Vec3 {
   ];
 }
 
+/** 矩阵相等 `a = b`。 */
 export function vecEquals(a: Vec3, b: Vec3): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }

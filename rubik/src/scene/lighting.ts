@@ -194,8 +194,8 @@ export function mountLightingPreset(
 /**
  * 基于图像的光照（IBL）加一盏投射阴影的主光源。
  *
- * 环境贴图承担了大部分工作：它让塑料表面的清漆层有东西可反射，正是这一点
- * 让材质显得真实。方向光只负责提供方向和柔和的接触阴影。
+ * 环境贴图承担了大部分工作：它让塑料表面的清漆层有东西可反射，正是这一点让材质显得真实。
+ * 方向光只负责提供方向和柔和的接触阴影。
  */
 export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer): LightingRig {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -208,8 +208,9 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   pmrem.dispose();
 
   // 主光源。故意放在立方体的右后方（方位角约 120 度，即在 z 方向与相机相反），
-  // 这样它投出的阴影会落在立方体*前方*，相机能看到。放在相机一侧的光虽然能很好地
-  // 照亮 R/F 面，却会把阴影完全藏在立方体后面 —— 之前的位置正是如此。
+  // 这样它投出的阴影会落在立方体*前方*，相机能看到。
+  // 放在相机一侧的光虽然能很好地照亮 R/F 面，
+  // 却会把阴影完全藏在立方体后面 —— 之前的位置正是如此。
   const keyLight = new THREE.DirectionalLight(0xfff3e0, 1.45);
   keyLight.position.set(6.1, 7.1, -3.5);
   keyLight.castShadow = true;
@@ -229,9 +230,8 @@ export function setupLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer)
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
 
-  // 接触硬化的阴影：半影由遮挡物与接收面之间的距离推导，因此阴影越靠近立方体
-  // 越锐利。视锥/贴图参数与 shader 补丁共享，这样用于半影估计的线性化深度与
-  // 阴影相机存储的深度保持一致。
+  // 接触硬化的阴影：半影由遮挡物与接收面之间的距离推导，因此阴影越靠近立方体越锐利。
+  // 视锥/贴图参数与 shader 补丁共享，这样用于半影估计的线性化深度与阴影相机存储的深度保持一致。
   const shadowBackend = configureShadows(renderer, parseShadowMode(location.search), {
     ...DEFAULT_PCSS,
     mapSize: keyLight.shadow.mapSize.x,

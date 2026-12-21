@@ -2,13 +2,11 @@
  * 贴纸高亮：在某一层被转动前将其点亮的 GLSL。
  *
  * 悬停提示回答的是光标本身无法表达的问题（“这次拖拽会转动哪一层？”），
- * 因此当指针停留在某一层的任意贴纸上时，整层都会发光。这里采用*注入*而非
- * `emissive`，因为边缘光必须遵循贴纸自身的局部坐标系：统一的 emissive 会把
- * 整个面都冲亮，而这种方式只在贴纸边缘附近增加光照，看起来像一条描边，又不会
- * 改变渲染检查所分类的颜色。
+ * 因此当指针停留在某一层的任意贴纸上时，整层都会发光。这里采用*注入*而非 `emissive`，
+ * 因为边缘光必须遵循贴纸自身的局部坐标系：统一的 emissive 会把整个面都冲亮，
+ * 而这种方式只在贴纸边缘附近增加光照，看起来像一条描边，又不会改变渲染检查所分类的颜色。
  *
- * uniform 是按材质分别设置的，所以每张贴纸都有自己的强度；当悬停层变化时，
- * 视图会独立地对它们做缓动。
+ * uniform 是按材质分别设置的，所以每张贴纸都有自己的强度；当悬停层变化时，视图会独立地对它们做缓动。
  */
 import * as THREE from 'three';
 import { injectScreenAo } from './screenAo.ts';
@@ -49,14 +47,14 @@ varying vec3 vHLNormal;
 `;
 
 /**
- * 附加在 `#include <emissivemap_fragment>` 之后，即在
- * `vec3 totalEmissiveRadiance = emissive;` 作用域内。
+ * 附加在 `#include <emissivemap_fragment>` 之后，
+ * 即在`vec3 totalEmissiveRadiance = emissive;` 作用域内。
  *
  * 三个项，全部位于贴纸的局部坐标系中：
- *   - `hlRim` 是边缘带，取自未经拉伸的 `position` 而非 UV（圆角盒的 UV 是按面
- *     划分的，会把接缝放在斜边上的不同位置）。
- *   - `hlFacing` 让斜边保持暗色：物体空间的 +z 是贴纸朝外的面，而盒子的侧壁
- *     z ~ 0，否则从侧向相机看时它们也会发光。
+ *   - `hlRim` 是边缘带，取自未经拉伸的 `position` 而非 UV（圆角盒的 UV 是按面划分的，
+ *     会把接缝放在斜边上的不同位置）。
+ *   - `hlFacing` 让斜边保持暗色：物体空间的 +z 是贴纸朝外的面，而盒子的侧壁 z ~ 0，
+ *     否则从侧向相机看时它们也会发光。
  *   - `hlPulse` 是缓慢的正弦波，避免提示看起来像静态染色。
  */
 const FRAGMENT_BODY = /* glsl */ `
@@ -69,9 +67,8 @@ totalEmissiveRadiance += uHLColor * uHLAmount * hlFacing * hlPulse * ( 0.14 + 0.
 /**
  * 将边缘光注入贴纸材质并返回其 uniform。
  *
- * 每张贴纸都有自己的材质实例（正因如此才能为每个块单独设置 `uHLAmount`），但它们
- * 共享同一个编译后的 program：`customProgramCacheKey` 是常量，且注入的源码完全
- * 相同。黑色本体从不走这条路径，因此保留内置 program。
+ * 每张贴纸都有自己的材质实例（正因如此才能为每个块单独设置 `uHLAmount`），但它们共享同一个编译后的 program：
+ * `customProgramCacheKey` 是常量，且注入的源码完全相同。黑色本体从不走这条路径，因此保留内置 program。
  */
 export function withHighlight(
   material: THREE.MeshPhysicalMaterial,

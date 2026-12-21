@@ -2,8 +2,6 @@
 
 浏览器里的 3D 魔方：PBR/IBL 光照、光照预设、拖拽转层、三套自研求解器（层先法 / 两阶段 / 降阶法，四/五阶降阶法支持层先或两阶段收尾）、逐帧回放与三阶/四阶/五阶多解法同屏对比。
 
-> 计算机图形学期末大作业（2026 秋）
-
 **在线体验（GitHub Pages）**：<https://berg666666.github.io/CGProject2/>  
 四阶 / 五阶直达：<https://berg666666.github.io/CGProject2/?size=4> · <https://berg666666.github.io/CGProject2/?size=5>
 

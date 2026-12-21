@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /**
  * 创建应用统一使用的 WebGL 渲染器及其颜色管线：
- * 先进行 ACES 电影级色调映射，再输出到 sRGB，从而让在线性空间中
- * 编写的材质在屏幕上呈现正确的颜色。
+ * 先进行 ACES 电影级色调映射，再输出到 sRGB，
+ * 从而让在线性空间中编写的材质在屏幕上呈现正确的颜色。
  */
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   let renderer: THREE.WebGLRenderer;

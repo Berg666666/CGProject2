@@ -4,11 +4,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 /** 轨道中心。略低于立方体，使模型不会被底部工具栏遮挡。 */
 export const ORBIT_TARGET = new THREE.Vector3(0, -0.42, 0);
 
-const CAMERA_FOV = 40;
-const BASE_POSITION = new THREE.Vector3(5.0, 4.25, 6.35);
-const BASE_OFFSET = BASE_POSITION.clone().sub(ORBIT_TARGET);
-const BASE_DISTANCE = BASE_OFFSET.length();
-const BASE_DIRECTION = BASE_OFFSET.clone().normalize();
+const CAMERA_FOV = 40;                                        // 45 度视角
+const BASE_POSITION = new THREE.Vector3(5.0, 4.25, 6.35);     // 预设视角
+const BASE_OFFSET = BASE_POSITION.clone().sub(ORBIT_TARGET);  // 相对轨道中心的偏移
+const BASE_DISTANCE = BASE_OFFSET.length();                   // 相对轨道中心的距离
+const BASE_DIRECTION = BASE_OFFSET.clone().normalize();       // 相对轨道中心的朝向
 
 /** 立方体周围必须保持可见的世界空间半宽。 */
 const FIT_HALF_WIDTH = 2.35;
@@ -29,17 +29,15 @@ export function createCamera(aspect: number): THREE.PerspectiveCamera {
 /**
  * OrbitControls 可达到的最大距离。
  *
- * 通常是固定的 18 单位上限，但在极窄视口下，水平方向框住立方体所需的距离会
- * 超过它；若强行钳制，无论 `ensureCameraFits` 怎么做立方体都会被裁剪，因此
- * 该上限改为跟随取景需求，而不是与之对抗。
+ * 通常是固定的 18 单位上限，但在极窄视口下，水平方向框住立方体所需的距离会超过它；
+ * 若强行钳制，无论 `ensureCameraFits` 怎么做立方体都会被裁剪，因此该上限改为跟随取景需求，而不是与之对抗。
  */
 export function maxOrbitDistance(aspect: number): number {
   return Math.max(18, framingDistance(aspect));
 }
 
 /**
- * 如果视口变得过窄、无法水平框住立方体，则将相机后拉。绝不会拉近，因此除非
- * 会裁剪模型，否则保留用户当前的距离。
+ * 如果视口变得过窄、无法水平框住立方体，则将相机后拉。绝不会拉近，因此除非会裁剪模型，否则保留用户当前的距离。
  */
 export function ensureCameraFits(camera: THREE.PerspectiveCamera, aspect: number): void {
   const offset = camera.position.clone().sub(ORBIT_TARGET);
@@ -57,8 +55,8 @@ export const VIEW_PRESETS: Record<string, { label: string; offset: [number, numb
 };
 
 /**
- * 平滑地将相机移动到预设位置。补间期间 OrbitControls 仍掌控相机（它会从当前
- * 位置重新计算），因此每帧都需要直接写入位置，而不是把控制权交出去。
+ * 平滑地将相机移动到预设位置。补间期间 OrbitControls 仍掌控相机（它会从当前位置重新计算），
+ * 因此每帧都需要直接写入位置，而不是把控制权交出去。
  */
 export class CameraTween {
   private from = new THREE.Vector3();

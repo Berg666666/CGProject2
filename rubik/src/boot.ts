@@ -1,6 +1,6 @@
 /**
- * 入口选择：`?size=4` 启动 4x4 模式，`?size=5` 启动 5x5 模式，
- * 其他情况均启动 3x3 模式。所有模式共用同一套 UI 外壳。
+ * 入口选择：`?size=4` 启动 4x4 模式，`?size=5` 启动 5x5 模式，其他情况均启动 3x3 模式。
+ * 所有模式共用同一套 UI 外壳。
  */
 import { carryPresentationParams } from './app/urlParams.ts';
 

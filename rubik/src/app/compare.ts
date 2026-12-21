@@ -185,11 +185,10 @@ export class Comparison<StateT extends CompareStateLike<StateT, MoveT>, MoveT> {
    * `width`/`height` 使用当前目标下 `renderer.setViewport` 所期望的单位：
    * 对 canvas 是 CSS 像素，对 `postfx` 渲染到离屏 HDR 目标时是目标像素。
    *
-   * 渲染到渲染目标（后处理路径）时，半区矩形写入目标自己的
-   * `viewport` / `scissor` / `scissorTest` 字段，而不是 `renderer.setViewport`：
+   * 渲染到渲染目标（后处理路径）时，
+   * 半区矩形写入目标自己的`viewport` / `scissor` / `scissorTest` 字段，而不是 `renderer.setViewport`：
    * three.js 的阴影贴图通道会重置 GL 剪裁状态并恢复当前绑定目标保存的视口，
-   * 因此只在 renderer 上设置的视口状态会在帧中途丢失，
-   * 第二半的清除会擦掉第一半。
+   * 因此只在 renderer 上设置的视口状态会在帧中途丢失，第二半的清除会擦掉第一半。
    */
   render(
     renderer: THREE.WebGLRenderer,

@@ -52,8 +52,8 @@ interface ActiveTurn<TurnT> {
  *
  * 转动层中的每个小块都直接绕世界坐标轴旋转；
  * 动画结束时更新逻辑状态，并让视图吸附回整数坐标，
- * 因此任何漂移都不会在一次转动后残留。与尺寸相关的层归属判定
- * 和角度约定通过 `hooks` 注入。
+ * 因此任何漂移都不会在一次转动后残留。
+ * 与尺寸相关的层归属判定和角度约定通过 `hooks` 注入。
  */
 export class TurnAnimatorCore<
   TurnT extends { turns: number; axis: 0 | 1 | 2 },
@@ -118,8 +118,8 @@ export class TurnAnimatorCore<
     const active = this.active;
     active.elapsed += deltaSeconds * 1000;
 
-    // 在读取时缩放时长，而不是在转动开始时：这样拖动速度滑块会立即改变
-    // 正在进行的转动，而不只是下一次转动。
+    // 在读取时缩放时长，而不是在转动开始时：
+    // 这样拖动速度滑块会立即改变正在进行的转动，而不只是下一次转动。
     const duration = active.duration / Math.max(this.speed, 0.01);
     const progress = duration <= 0 ? 1 : Math.min(1, active.elapsed / duration);
     const eased = easeInOutCubic(progress);
@@ -146,9 +146,8 @@ export class TurnAnimatorCore<
    * 这样连按两次同一面看起来就像一次 180° 转动。
    *
    * 运动从已经到达的角度继续，而不是重新开始，
-   * 因此屏幕上的块不会跳回原位。只有同一层尚未开始或仍为四分之一转的
-   * 动画符合条件；其他情况返回 false，调用方只需再入队一次
-   * 四分之一转即可。
+   * 因此屏幕上的块不会跳回原位。只有同一层尚未开始或仍为四分之一转的动画符合条件；
+   * 其他情况返回 false，调用方只需再入队一次四分之一转即可。
    */
   extendToHalfTurn(turn: TurnT): boolean {
     const active = this.active;
