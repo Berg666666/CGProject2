@@ -69,7 +69,7 @@ export function baseStickerMaterial(face: Face): THREE.MeshPhysicalMaterial {
       clearcoatRoughness: 0.2,
       envMapIntensity: 0.5,
       // 拉丝薄膜各向异性：光泽高光沿贴纸的某一个方向拉伸，
-      // 而不是保持为一个圆点。
+      // 而不是保持为一个圆点。方向按世界空间面法线对齐，见 stickerAnisotropy.ts。
       anisotropy: 0.6,
       anisotropyRotation: Math.PI / 4,
     });

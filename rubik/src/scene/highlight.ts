@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { injectScreenAo } from './screenAo.ts';
+import { injectStickerAnisotropy } from './stickerAnisotropy.ts';
 
 /** 悬停边缘光的颜色；与 HUD 强调色一致。 */
 export const HIGHLIGHT_COLOR = 0x6f9bff;
@@ -95,6 +96,7 @@ export function withHighlight(
       .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FRAGMENT_BODY}`);
     injectScreenAo(shader);
+    injectStickerAnisotropy(shader);
   };
 
   // 默认缓存键是 `onBeforeCompile.toString()`，会与本体材质的内置 shader 冲突；
