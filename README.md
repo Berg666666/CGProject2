@@ -5,7 +5,16 @@
 **在线体验（GitHub Pages）**：<https://berg666666.github.io/CGProject2/>  
 四阶 / 五阶直达：<https://berg666666.github.io/CGProject2/?size=4> · <https://berg666666.github.io/CGProject2/?size=5>
 
-![主界面](docs/screenshot-main.webp)
+![主界面](docs/Screenshot/screenshot-main.webp)
+
+## 演示成片与配套材料
+
+- [项目演示.mp4](项目演示.mp4)：最终成片，**3 分 48.76 秒 · 1920×1080 · 60 fps · H.264 + AAC 立体声**。含中文神经合成旁白、烧录字幕、章节卡、求解器数据图卡、后处理 A/B 对比、渲染分解与验证体系，并补录了真实鼠标悬停亮层、拖拽转层和视角环绕。
+- [项目演示成片-旁白字幕.srt](docs/视频脚本/项目演示成片-旁白字幕.srt)：可独立加载或修改的逐句字幕。
+- [项目演示成片-旁白稿.md](docs/视频脚本/项目演示成片-旁白稿.md)：完整旁白文案与分镜时间。
+- [项目演示成片-封面.png](docs/视频脚本/项目演示成片-封面.png)：成片封面。
+
+> 成片以原录屏为素材重新剪辑，其中交互章节为当前版本应用的硬件加速实录；旁白只包含中文讲解，没有背景音乐。报告第 10.4 节已同步为以上实际文件与规格。
 
 ## 特点
 
@@ -26,25 +35,25 @@
 
 | 双解法对比 | 爆炸视图 |
 |---|---|
-| ![对比](docs/screenshot-compare.webp) | ![爆炸](docs/screenshot-explode.webp) |
+| ![对比](docs/Screenshot/screenshot-compare.webp) | ![爆炸](docs/Screenshot/screenshot-explode.webp) |
 
 指针停在任意贴纸上时，**这一拖会转的那一整层**会亮起蓝色描边（自写 GLSL 注入），并在左上角给出实时帧率与绘制调用：
 
-![悬停高亮](docs/screenshot-hover.webp)
+![悬停高亮](docs/Screenshot/screenshot-hover.webp)
 
 四阶 / 五阶模式与渲染分解（仅直接光 / 仅 IBL / 无阴影 / 法线）：
 
 | 四阶 4×4 | 五阶 5×5 |
 |---|---|
-| ![四阶](docs/screenshot-4x4.webp) | ![五阶](docs/screenshot-5x5.webp) |
+| ![四阶](docs/Screenshot/screenshot-4x4.webp) | ![五阶](docs/Screenshot/screenshot-5x5.webp) |
 
-![渲染分解](docs/screenshot-decompose.webp)
+![渲染分解](docs/Screenshot/screenshot-decompose.webp)
 
 HDR 后处理管线开关对比（左：`?post=off`；右：AO + Bloom + FXAA + 桌面平面反射全开）：
 
-![后处理对比](docs/screenshot-postfx.webp)
+![后处理对比](docs/Screenshot/screenshot-postfx.webp)
 
-> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`?check` / `?size=4&check` / `?size=5&check` 浏览器输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 100`）完整输出。
+> 自检实测记录：[docs/check-results.txt](docs/check-results.txt)（`npm run check:all` 的 typecheck / 三阶+四阶+五阶逻辑自检 / 短压测 / build 结果，以及 `?check` / `?size=4&check` / `?size=5&check` 浏览器渲染自检输出）；求解器评测归档：[docs/evaluation-3x3.txt](docs/evaluation-3x3.txt)（`npm run evaluate -- 800`）、[docs/evaluation-4x4.txt](docs/evaluation-4x4.txt)（`npm run evaluate4 -- 100`）、[docs/evaluation-5x5.txt](docs/evaluation-5x5.txt)（`npm run evaluate5 -- 100`）完整输出。
 
 ## 快速开始
 
@@ -142,7 +151,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 四/五阶评测均带回归阈值断言（平均步数与最长步数上限），失败、回放不一致或超界时退出码非零。
 
-剪枝表合计 8.5 MB，构建约 0.65 s，跑在 Web Worker 里，主线程不掉帧。
+剪枝表合计 8.5 MB，归档三阶评测中构建约 0.81 s（浏览器自检约 1.1 s，随负载波动），跑在 Web Worker 里，不阻塞主线程渲染与交互。
 
 ## 目录
 
@@ -151,7 +160,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 ├─ rubik/                 应用源码与文档（见 rubik/README.md）
 │  ├─ src/
 │  │  ├─ cube/            三阶状态、面片编解码与合法性、几何、转动动画、拖拽求解、分层化简
-│  │  ├─ cube4/           四阶薄别名（复用 cubeN 的状态 / 视图 / 拖拽 / AO / 动画器）
+│  │  ├─ cube4/           四阶薄封装（状态 / 视图 / 动画器继承 cubeN，其余为转接别名与 4×4 常量）
 │  │  ├─ cubeN/           通用 N×N 状态 / 视图 / 拖拽 / AO 与 codecN 面片编解码
 │  │  ├─ solver/          层先法 + Kociemba 两阶段
 │  │  ├─ solver4/         四阶降阶法（中心 → 棱配对 → 奇偶修正 → 三阶收尾）
@@ -172,7 +181,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 - **整数状态**：方块位置恒在 `{-1,0,1}³`，朝向是元素只为 `-1/0/1` 的正交矩阵。转动即矩阵乘，动画结束后强制吸附回整数网格，浮点误差不会累积。
 - **求解器与渲染器共用一套移动表**：紧凑状态 `FastCube` 的移动表由 `CubeState` 推导，两侧不可能对"一步转动做了什么"产生分歧。
 - **多方法选择与对比**：三阶在「解法」下拉选择层先法 / 两阶段；四/五阶共用同一降阶流程，在「收尾」下拉选择层先收尾 / 两阶段收尾，`X` 对比模式由通用 `Comparison` 驱动两套独立的同阶魔方与动画器。
-- **一份分层魔方实现**：四/五阶的状态、视图、动画器、拖拽切片与烘焙 AO 都走 `cubeN/` 的通用实现，`cube4/` 只保留命名别名与求解器使用的 4×4 常量（`verify4.ts` 的 lockstep 测试保证 `Cube4State` 与 `CubeNState(4)` 一致）。
+- **一份分层魔方实现**：四/五阶的状态、视图、动画器、拖拽切片与烘焙 AO 都走 `cubeN/` 的通用实现，`cube4/` 只保留 `Cube4State`、`Cube4View`、`TurnAnimator4` 等薄子类、转接别名与求解器使用的 4×4 常量（`verify4.ts` 的 lockstep 测试保证 `Cube4State` 与 `CubeNState(4)` 一致）。
 - **单一外壳，多阶注入**：回放状态机、时间轴、碰撞/接管规则、状态链接、导入弹窗、对比镜头与渲染循环只在 `app/cubeShell.ts` 维护一份；`main.ts` / `main4.ts` / `main5.ts` 只注入尺寸相关的模型、求解器与文案，`nativeMode.ts` 再收敛四/五阶的共用装配。
 - **渲染可验证**：离屏渲染六个面、回读像素、按色相分类，与 `toFacelets()` 逐格比对，保证"看到的颜色"与"求解器读到的状态"一致；另有检查把四帧像素做差，断言魔方的影子真的落在虚拟桌面上且带可测的半影，两项差分分别断言悬停描边真的画出来了（且只覆盖 9 块）、烘焙 AO 真的压暗了缝隙。
 - **面片串双向且受检**：三阶 `fromFacelets` 反解状态并校验角块朝向和、棱块朝向和、置换奇偶性；四/五阶 `cubeN/codecN.ts` 用 24 个正旋转逐块匹配并校验长度、颜色计数、固定中心与角块朝向和；非法输入被拒绝并给出原因，而不是让求解器在深搜里崩掉。

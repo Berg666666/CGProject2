@@ -189,7 +189,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 三阶的拖拽方向只决定顺逆时针，所以悬停只点亮一个面层。四阶 / 五阶的拖拽方向会决定绕哪条面内轴转动，因此悬停时**同时点亮横、纵两个候选切片**（经过手指下方那一行与那一列的两个整层；四阶共 16+16−4=28 块，五阶共 25+25−5=45 块；五阶抓住固定中心贴纸时点亮外层）：无论往哪个方向拖，真正转动的都是这两个高亮层之一。三种模式共用同一份着色器注入与同一套缓动逻辑（`CubeView` / `Cube4View` / `CubeNView` 逐贴纸缓动 `uHLAmount`）。
 
-![悬停高亮](../docs/screenshot-hover.webp)
+![悬停高亮](../docs/Screenshot/screenshot-hover.webp)
 
 这是项目里唯一一处手写 GLSL：`scene/highlight.ts` 通过 `onBeforeCompile` 往 `MeshPhysicalMaterial` 里注入三个东西——
 
@@ -227,7 +227,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 着色器侧不用 `vertexColors`（那会连直接光一起乘暗，阴影里会发脏），而是把 AO 存成自定义顶点属性 `aBakeAo`，在 `#include <aomap_fragment>` 处只乘 three 的间接光项（`indirectDiffuse`、`indirectSpecular` 与 clearcoat 的间接高光），与 three 自己用 `aoMap` 的位置一致：直接光和阴影贴图完全不受影响，缝隙里暗掉的是环境反射。
 
-**??????**?????? `anisotropy: 0.6`?`anisotropyRotation: ?/4`???? 45? ?????????????????????????????????????`scene/stickerAnisotropy.ts` ?? `lights_physical_fragment`????????? UV ???N ?????????????????? 90? ?????? UV ????????????????????????????????????????????????????????????????????? program?
+**贴纸各向异性高光**：贴纸使用 `anisotropy: 0.6`、`anisotropyRotation: π/4`，让高光沿固定方向拉长成薄膜质感。若直接沿用几何 UV 切线，N 阶中心块在面内旋转 90° 或多个贴纸朝向不同，会让同一面上的高光方向不一致。`scene/stickerAnisotropy.ts` 在 `lights_physical_fragment` 处改写 `anisotropyT/B`：用世界空间面法线 `normal` 与固定极点 `(1,1,1)/√3` 做叉积重建切/副切线，再乘 `anisotropyV`；`normal` 来自几何法线，不依赖贴纸 UV，因此同一面贴纸共享一致的高光方向，转动动画中基向量也随面法线连续变化。补丁找不到 three 的原始赋值串时会保留默认 UV 切线并告警；`highlight.ts` 调用注入后，全部贴纸仍通过固定 `customProgramCacheKey` 共用同一份编译 program。
 
 ### HDR 后处理管线（SSAO / Bloom / FXAA / 桌面平面反射）
 
@@ -244,7 +244,7 @@ npm run check:all          # typecheck + check + 短压测 + build 一键回归
 
 - **自带合成而非黑盒 composer**：`PostFx.render(camera, drawScene, options)` 把"怎么画场景"作为回调传入，对比模式把自己的 `comparison.render(renderer, camera, width, height)` 交给同一管线，分屏剪裁与后处理天然兼容（对比模式禁用整帧 AO 与桌面反射，保留 Bloom / FXAA）。渲染进离屏 HDR 目标时，两半的视口 / 剪裁矩形写在 `renderTarget.viewport / scissor / scissorTest` 上：three 的阴影 pass 会重置 GL scissor 并在恢复目标时套用目标自己保存的视口，只调 `renderer.setViewport` 会让左半屏被右半屏的清屏覆盖（见 `checkCompareSplit` 的像素断言）。
 - **失败可回退**：`?post=off` 恢复直接输出画布；渲染分解各档自动绕过管线；`scene/quality.ts` 在帧率持续低于 40 fps 时先要求 `postfx.relieve()` 依次关闭 Bloom → SSAO → 桌面反射，全部关完才降低像素比。
-- **像素级自检**：`research/renderCheck.ts` 的 `checkPostFx` 固定机位，通过真实管线分别渲染"关全部效果"的基线与单独开启 Bloom / SSAO / FXAA / 反射四帧做差分，断言 Bloom 提亮、SSAO 只压暗不增亮（最大压暗 > 3/255）、FXAA 改变边缘像素、反射提亮桌面；另用直接路径找出桌面无贡献的背景像素，断言切换桌面可见性时这些像素在合成结果里**字节一致**（防止背景被桌面淡出区的深度拖进 ACES）。三阶 / 四阶 / 五阶的 `?check` 都会跑，实测三阶 Bloom +7487 px、AO 压暗 4931 px（最大 40/255）、FXAA 2705 px、反射 +4145 px。
+- **像素级自检**：`research/renderCheck.ts` 的 `checkPostFx` 固定机位，通过真实管线分别渲染"关全部效果"的基线与单独开启 Bloom / SSAO / FXAA / 反射四帧做差分，断言 Bloom 提亮、SSAO 只压暗不增亮（最大压暗 > 3/255）、FXAA 改变边缘像素、反射提亮桌面；另用直接路径找出桌面无贡献的背景像素，断言切换桌面可见性时这些像素在合成结果里**字节一致**（防止背景被桌面淡出区的深度拖进 ACES）。三阶 / 四阶 / 五阶的 `?check` 都会跑，实测三阶 Bloom +6777 px、AO 压暗 4970 px（最大 39/255）、FXAA 2778 px、反射 +4141 px。
 
 ### 帧率与绘制调用
 
@@ -335,7 +335,7 @@ src/
     turnAnimatorCore.ts 3x3 / N×N 共用的转动动画引擎（队列、缓动、180° 升级）
     TurnAnimator.ts    3x3 转动动画（注入三阶层语义）
     turnPick.ts        拖拽 -> 转动（纯几何 + 屏幕判据，可单测）
-  cube4/     4x4 薄别名：全部复用 cubeN 的实现，只保留 4x4 命名与常量
+  cube4/     4x4 薄封装：复用 cubeN；状态 / 视图 / 动画器为子类，其余为转接别名与 4×4 常量
     Cube4State.ts      CubeNState(4) 子类 + 4x4 记法/面片常量（56 块，{-3,-1,1,3}³）
     Cube4View.ts       CubeNView 子类
     TurnAnimator4.ts   TurnAnimatorN 子类
@@ -488,7 +488,7 @@ G1 = ⟨U, D, R2, L2, F2, B2⟩，再在 G1 内收尾：
 | cornerPerm × slicePerm | 40320 × 24 | 14 |
 | edgePerm × slicePerm | 40320 × 24 | 12 |
 
-合计 8.5 MB、构建约 0.65 s，全部放在 Worker 里，主线程不会被卡住。
+合计 8.5 MB；归档三阶评测建表约 0.81 s（浏览器自检约 1.1 s，随负载波动），全部放在 Worker 里，不阻塞主线程渲染与交互。
 
 两阶段搜索的**预算按目标长度分配**，而不是"先接受一条长尾巴再想办法改进"：
 
@@ -550,13 +550,13 @@ npm run check
 
 一项 **悬停高亮** 检查：同一机位渲染"关掉高亮"和"点亮 R 层"两帧做像素差，并核对被点亮的贴纸恰好属于 9 个块。自写 GLSL 有两种不报错的坏法——注入的源码编译失败（three 只在控制台记一条，材质静静地按原样渲染），或编译通过但 uniform 永远停在 0；两次渲染的差分把这两种都抓住。
 
-一项 **烘焙 AO** 检查：把每块本体的 `aBakeAo` 顶点属性压平回 1（等于没有遮挡）再渲染同一帧，要求画面**可测地变亮**且没有像素变暗。AO 也是注入进片元的，属性名写错或乘法挂错位置同样不会报错；实测 1713 个像素变暗、最大 34/255、反向（变亮）的像素为 0。
+一项 **烘焙 AO** 检查：把每块本体的 `aBakeAo` 顶点属性压平回 1（等于没有遮挡）再渲染同一帧，要求画面**可测地变亮**且没有像素变暗。AO 也是注入进片元的，属性名写错或乘法挂错位置同样不会报错；实测 1717 个像素变暗、最大 33/255、反向（变亮）的像素为 0。
 
 一项 **后处理** 检查（`checkPostFx`）：固定机位，用真实 `PostFx` 管线渲染"四效果全关"的基线与单独开启 Bloom / SSAO / FXAA / 桌面平面反射的帧，逐项差分并断言方向——Bloom 必须提亮、SSAO 只能压暗不能增亮且最大压暗 > 3/255、FXAA 必须改变边缘像素、反射必须提亮桌面；另用直接渲染找出桌面对其没有颜色贡献的背景像素（桌面淡出到 alpha = 0 的区域等），断言切换桌面可见性时这些像素在合成结果里字节一致（桌面淡出区不能把背景拖进 ACES）。三套 `?check` 都会跑。
 
 逻辑层第 13 组用例断言 AO 场本身：26 块分成 8 角 / 12 棱 / 6 心；标准帧映射是保长的符号置换；贴纸与外表面值为 1；朝向缝隙的侧面 < 0.2；圆角倒角上单调下降；镜像块烘焙值完全相等；清缓存重算结果不变。第 14e 组断言 `?post` 参数解析、屏幕 AO 与平面反射注入的位置与乘法对象（只乘间接光 / 在 `opaque_fragment` 之前叠加），以及低帧率时"先卸后处理、再降像素比"的降级顺序（第 14c 组）；第 14f 组断言切换阶数时 `light` / `post` / `shadow` / `nopcss` 参数会带到目标链接且不覆盖目标已有参数。
 
-这一步是为了保证**用户看到的颜色和求解器读到的状态一致**——这是魔方项目里最难靠肉眼发现、代价最高的一类 bug。当前结果：6 个面 × 9 格 × 6 个状态全部一致，对比模式两侧均还原、分屏左右贴纸像素 6489 / 6491（四阶 / 五阶分别为 4253 / 4212 与 4234 / 4199），求解取消与重建正常，桌面投影 7118/30909 像素被压暗、最深 13/255、半影 20%，悬停高亮约 4.5 千像素、9 块全部点亮，烘焙 AO 1717 个像素变暗、0 个变亮，后处理 Bloom +7487 px / AO 压暗 4931 px（最大 40/255）/ FXAA 2705 px / 桌面反射 +4145 px，背景接缝 0 px。
+这一步是为了保证**用户看到的颜色和求解器读到的状态一致**——这是魔方项目里最难靠肉眼发现、代价最高的一类 bug。当前结果：6 个面 × 9 格 × 6 个状态全部一致，对比模式两侧均还原、分屏左右贴纸像素 6314 / 6312（四阶 / 五阶分别为 6238 / 6237 与 6032 / 6029），求解取消与重建正常，桌面投影 7118/30909 像素被压暗、最深 13/255、半影 20%，悬停高亮 4673 px、9 块全部点亮，烘焙 AO 1717 个像素变暗、0 个变亮，后处理 Bloom +6777 px / AO 压暗 4970 px（最大 39/255）/ FXAA 2778 px / 桌面反射 +4141 px，背景接缝 0 px。以上为最近一次 `npm run check:browser` 的实测值，完整输出归档在 `docs/check-results.txt`。
 
 ## 技术说明
 

@@ -1,19 +1,33 @@
+### npm run check:all
+status: 通过
+[log] tsc -p tsconfig.research.json → ok
+[log] ALL CHECKS PASSED
+[log] ALL 4x4 CHECKS PASSED
+[log] ALL 5x5 CHECKS PASSED
+[log] 压测：20 个 100 步打乱 · 种子 539365921
+[log] | 求解器 | 失败 | 回放不一致 | 平均步数 | 最长 | 平均耗时 | 最慢 |
+[log] |---|---|---|---|---|---|---|
+[log] | 层先法 | 0 | 0 | 126.1 | 148 | 2.7 ms | 17 ms |
+[log] | 两阶段 | 0 | 0 | 19.95 | 21 | 103 ms | 594 ms |
+[log] 压测通过
+[log] ✓ built in 154ms[39m
+
 ### ?check
 status: 自检通过
 [log] 已还原 → ok
-[log] U2 D2 R' F2 B R' B2 D' R' D B' F' D R' F' R2 F2 D R L' → ok
-[log] U L2 F' R B' R F2 U' L F2 B2 U2 B R L' F D2 B U D → ok
-[log] U' L2 U' D U F B D L D2 R L' F U R2 D2 R' B L U → ok
-[log] U L' R B' R' F R B' D B' L F2 U' L2 U' B' L B' R2 F → ok
-[log] U2 F' L' F2 R U' L' U' L2 R U' R' L' D' R D2 U R2 L' U → ok
-[log] 悬停高亮 → ok（4556 px 变化，9 块）
+[log] U2 F' U2 F2 R L2 R B' F L D2 B F2 L U' R' L2 D2 R2 D' → ok
+[log] U' B U2 L' D L' B2 U2 D' F2 D2 B F2 D2 F' B' D2 B D2 B → ok
+[log] U2 D2 F' D2 B' R2 D L' D' U B R B' R2 U' B' F2 R D F' → ok
+[log] U2 B U2 F R' L' U2 F L' U R2 F' L' U L2 R B' U R' L2 → ok
+[log] U F' B' L' U2 L F' U' D' R F2 D L' D2 B2 R U' L2 U' D2 → ok
+[log] 悬停高亮 → ok（4673 px 变化，9 块）
 [log] 烘焙 AO → ok（1717 px 变暗，最大 33/255，78 块）
-[log] [two-phase] 8.5 MB, 1373 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
-[log] 对比模式 → ok（左右贴纸像素 6489 / 6491）
-[log] [two-phase] 8.5 MB, 1300 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
-[log] 求解取消与重建 → ok（已取消求解 → 20 步（9+11）· 3ms）
+[log] [two-phase] 8.5 MB, 1147 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
+[log] 对比模式 → ok（左右贴纸像素 6314 / 6312）
+[log] [two-phase] 8.5 MB, 1098 ms {twistFlip: 9, flipSlice: 9, twistSlice: 9, cornerSlice: 14, edgeSlice: 12}
+[log] 求解取消与重建 → ok（已取消求解 → 20 步（11+9）· 31ms）
 [log] 桌面投影 → ok（7118/30909 暗 13/255，半影 20%）
-[log] 后处理 → ok（Bloom +7487 px，AO 压暗 4931 px / 最大 40/255，FXAA 2705 px，桌面反射 +4145 px）
+[log] 后处理 → ok（Bloom +6777 px，AO 压暗 4970 px / 最大 39/255，FXAA 2778 px，桌面反射 +4141 px）
 
 ### ?size=4&check
 status: 4×4 渲染自检通过
@@ -21,12 +35,12 @@ status: 4×4 渲染自检通过
 [log] [4×4 check] #1 → ok
 [log] [4×4 check] #2 → ok
 [log] [4×4 check] #3 → ok
-[log] [4×4 check] 悬停高亮 → ok（5034 px 变化，28 块）
+[log] [4×4 check] 悬停高亮 → ok（5328 px 变化，28 块）
 [log] [4×4 check] 烘焙 AO → ok（1977 px 变暗，最大 34/255，168 块）
 [log] [4×4 check] 桌面投影 → ok（7157/30861 暗 13/255，半影 20%）
-[log] [4×4 check] 后处理 → ok（Bloom +7445 px，AO 压暗 5812 px / 最大 37/255，FXAA 3349 px，桌面反射 +4094 px）
-[log] [4×4 check] 对比分屏 → ok（左右贴纸像素 4253 / 4212）
-[log] [solver4] tables built in 1527 ms
+[log] [4×4 check] 后处理 → ok（Bloom +6681 px，AO 压暗 5894 px / 最大 37/255，FXAA 3423 px，桌面反射 +4136 px）
+[log] [4×4 check] 对比分屏 → ok（左右贴纸像素 6238 / 6237）
+[log] [solver4] tables built in 1144 ms
 
 ### ?size=5&check
 status: 5×5 渲染自检通过
@@ -34,9 +48,9 @@ status: 5×5 渲染自检通过
 [log] [5×5 check] #1 → ok
 [log] [5×5 check] #2 → ok
 [log] [5×5 check] #3 → ok
-[log] [5×5 check] 悬停高亮 → ok（4673 px 变化，45 块）
+[log] [5×5 check] 悬停高亮 → ok（4959 px 变化，45 块）
 [log] [5×5 check] 烘焙 AO → ok（2110 px 变暗，最大 32/255，294 块）
 [log] [5×5 check] 桌面投影 → ok（7196/30827 暗 13/255，半影 20%）
-[log] [5×5 check] 后处理 → ok（Bloom +7412 px，AO 压暗 6197 px / 最大 38/255，FXAA 3874 px，桌面反射 +4108 px）
-[log] [5×5 check] 对比分屏 → ok（左右贴纸像素 4234 / 4199）
-[log] [solver5] tables built in 1817 ms
+[log] [5×5 check] 后处理 → ok（Bloom +6591 px，AO 压暗 6303 px / 最大 37/255，FXAA 3927 px，桌面反射 +4149 px）
+[log] [5×5 check] 对比分屏 → ok（左右贴纸像素 6032 / 6029）
+[log] [solver5] tables built in 1384 ms
